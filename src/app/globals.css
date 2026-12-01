@@ -1,0 +1,492 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light dark;
+
+  --text-primary-light: #0f172a;
+  --text-primary-dark: #e0e8f0;
+  --text-secondary-light: #475569;
+  --text-secondary-dark: #a0b4c4;
+  --text-muted-light: #64748b;
+  --text-muted-dark: #7d93ab;
+
+  --accent-light: #4f46e5;
+  --accent-dark: #7dd3fc;
+  --emerald-light: #059669;
+  --emerald-dark: #34d399;
+
+  --canvas-bg-light: #f8fafc;
+  --canvas-bg-dark: #0a0e1a;
+
+  --glass-bg-light: rgba(255, 255, 255, 0.72);
+  --glass-bg-dark: rgba(15, 21, 36, 0.68);
+  --glass-border-light: rgba(255, 255, 255, 0.88);
+  --glass-border-dark: rgba(125, 211, 252, 0.16);
+  --glass-specular-light: rgba(255, 255, 255, 0.94);
+  --glass-specular-dark: rgba(125, 211, 252, 0.24);
+
+  --glass-inset-light: rgba(241, 245, 249, 0.68);
+  --glass-inset-dark: rgba(20, 28, 46, 0.74);
+  --glass-inset-border-light: rgba(255, 255, 255, 0.84);
+  --glass-inset-border-dark: rgba(125, 211, 252, 0.12);
+
+  --glass-pill-light: rgba(255, 255, 255, 0.82);
+  --glass-pill-dark: rgba(26, 36, 56, 0.82);
+  --glass-pill-border-light: rgba(255, 255, 255, 0.92);
+  --glass-pill-border-dark: rgba(125, 211, 252, 0.2);
+
+  --chip-bg-light: rgba(238, 242, 255, 0.9);
+  --chip-bg-dark: rgba(30, 41, 66, 0.85);
+
+  --scrollbar-thumb-light: rgba(79, 70, 229, 0.36);
+  --scrollbar-thumb-dark: rgba(125, 211, 252, 0.42);
+  --scrollbar-track-light: rgba(226, 232, 240, 0.55);
+  --scrollbar-track-dark: rgba(15, 21, 36, 0.75);
+
+  /* Resolved fallback tokens (light default) */
+  --text-primary: var(--text-primary-light);
+  --text-secondary: var(--text-secondary-light);
+  --text-muted: var(--text-muted-light);
+  --accent-color: var(--accent-light);
+  --emerald-color: var(--emerald-light);
+  --canvas-bg: var(--canvas-bg-light);
+  --glass-bg: var(--glass-bg-light);
+  --glass-border: var(--glass-border-light);
+  --glass-specular: var(--glass-specular-light);
+  --glass-inset-bg: var(--glass-inset-light);
+  --glass-inset-border: var(--glass-inset-border-light);
+  --glass-pill-bg: var(--glass-pill-light);
+  --glass-pill-border: var(--glass-pill-border-light);
+  --chip-bg: var(--chip-bg-light);
+  --scrollbar-thumb: var(--scrollbar-thumb-light);
+  --scrollbar-track: var(--scrollbar-track-light);
+  --aurora-image:
+    radial-gradient(at 12% 8%, #e0f2fe 0px, transparent 48%),
+    radial-gradient(at 88% 12%, #ede9fe 0px, transparent 46%),
+    radial-gradient(at 52% 48%, #d1fae5 0px, transparent 52%),
+    radial-gradient(at 15% 84%, #ede9fe 0px, transparent 48%),
+    radial-gradient(at 88% 82%, #e0f2fe 0px, transparent 48%);
+  --glass-shadow:
+    inset 0 1px 0 var(--glass-specular),
+    0 20px 44px -16px rgba(15, 23, 42, 0.08),
+    0 8px 24px -8px rgba(79, 70, 229, 0.06);
+  --glass-shadow-hover:
+    inset 0 1px 0 var(--glass-specular),
+    0 28px 56px -14px rgba(79, 70, 229, 0.16),
+    0 12px 30px -10px rgba(15, 23, 42, 0.1);
+
+  /* Fallback for OS dark preference when light-dark() is unsupported */
+  @media (prefers-color-scheme: dark) {
+    --text-primary: var(--text-primary-dark);
+    --text-secondary: var(--text-secondary-dark);
+    --text-muted: var(--text-muted-dark);
+    --accent-color: var(--accent-dark);
+    --emerald-color: var(--emerald-dark);
+    --canvas-bg: var(--canvas-bg-dark);
+    --glass-bg: var(--glass-bg-dark);
+    --glass-border: var(--glass-border-dark);
+    --glass-specular: var(--glass-specular-dark);
+    --glass-inset-bg: var(--glass-inset-dark);
+    --glass-inset-border: var(--glass-inset-border-dark);
+    --glass-pill-bg: var(--glass-pill-dark);
+    --glass-pill-border: var(--glass-pill-border-dark);
+    --chip-bg: var(--chip-bg-dark);
+    --scrollbar-thumb: var(--scrollbar-thumb-dark);
+    --scrollbar-track: var(--scrollbar-track-dark);
+    --aurora-image:
+      radial-gradient(at 12% 10%, rgba(56, 189, 248, 0.18) 0px, transparent 46%),
+      radial-gradient(at 88% 12%, rgba(167, 139, 250, 0.16) 0px, transparent 48%),
+      radial-gradient(at 52% 50%, rgba(16, 185, 129, 0.12) 0px, transparent 52%),
+      radial-gradient(at 18% 85%, rgba(99, 102, 241, 0.15) 0px, transparent 48%),
+      radial-gradient(at 86% 84%, rgba(14, 165, 233, 0.14) 0px, transparent 46%);
+    --glass-shadow:
+      inset 0 1px 0 var(--glass-specular),
+      0 22px 48px -14px rgba(0, 0, 0, 0.55),
+      0 0 32px rgba(125, 211, 252, 0.06);
+    --glass-shadow-hover:
+      inset 0 1px 0 var(--glass-specular),
+      0 30px 60px -12px rgba(0, 0, 0, 0.68),
+      0 0 40px rgba(125, 211, 252, 0.14);
+  }
+
+  /* Modern light-dark() adaptive tokens */
+  @supports (color: light-dark(white, black)) {
+    --text-primary: light-dark(var(--text-primary-light), var(--text-primary-dark));
+    --text-secondary: light-dark(var(--text-secondary-light), var(--text-secondary-dark));
+    --text-muted: light-dark(var(--text-muted-light), var(--text-muted-dark));
+    --accent-color: light-dark(var(--accent-light), var(--accent-dark));
+    --emerald-color: light-dark(var(--emerald-light), var(--emerald-dark));
+    --canvas-bg: light-dark(var(--canvas-bg-light), var(--canvas-bg-dark));
+    --glass-bg: light-dark(var(--glass-bg-light), var(--glass-bg-dark));
+    --glass-border: light-dark(var(--glass-border-light), var(--glass-border-dark));
+    --glass-specular: light-dark(var(--glass-specular-light), var(--glass-specular-dark));
+    --glass-inset-bg: light-dark(var(--glass-inset-light), var(--glass-inset-dark));
+    --glass-inset-border: light-dark(var(--glass-inset-border-light), var(--glass-inset-border-dark));
+    --glass-pill-bg: light-dark(var(--glass-pill-light), var(--glass-pill-dark));
+    --glass-pill-border: light-dark(var(--glass-pill-border-light), var(--glass-pill-border-dark));
+    --chip-bg: light-dark(var(--chip-bg-light), var(--chip-bg-dark));
+    --scrollbar-thumb: light-dark(var(--scrollbar-thumb-light), var(--scrollbar-thumb-dark));
+    --scrollbar-track: light-dark(var(--scrollbar-track-light), var(--scrollbar-track-dark));
+  }
+
+  /* Reflect manual theme override from <meta name="color-scheme"> */
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+    --aurora-image:
+      radial-gradient(at 12% 10%, rgba(56, 189, 248, 0.18) 0px, transparent 46%),
+      radial-gradient(at 88% 12%, rgba(167, 139, 250, 0.16) 0px, transparent 48%),
+      radial-gradient(at 52% 50%, rgba(16, 185, 129, 0.12) 0px, transparent 52%),
+      radial-gradient(at 18% 85%, rgba(99, 102, 241, 0.15) 0px, transparent 48%),
+      radial-gradient(at 86% 84%, rgba(14, 165, 233, 0.14) 0px, transparent 46%);
+    --glass-shadow:
+      inset 0 1px 0 var(--glass-specular),
+      0 22px 48px -14px rgba(0, 0, 0, 0.55),
+      0 0 32px rgba(125, 211, 252, 0.06);
+    --glass-shadow-hover:
+      inset 0 1px 0 var(--glass-specular),
+      0 30px 60px -12px rgba(0, 0, 0, 0.68),
+      0 0 40px rgba(125, 211, 252, 0.14);
+  }
+
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+    --aurora-image:
+      radial-gradient(at 12% 8%, #e0f2fe 0px, transparent 48%),
+      radial-gradient(at 88% 12%, #ede9fe 0px, transparent 46%),
+      radial-gradient(at 52% 48%, #d1fae5 0px, transparent 52%),
+      radial-gradient(at 15% 84%, #ede9fe 0px, transparent 48%),
+      radial-gradient(at 88% 82%, #e0f2fe 0px, transparent 48%);
+    --glass-shadow:
+      inset 0 1px 0 var(--glass-specular),
+      0 20px 44px -16px rgba(15, 23, 42, 0.08),
+      0 8px 24px -8px rgba(79, 70, 229, 0.06);
+    --glass-shadow-hover:
+      inset 0 1px 0 var(--glass-specular),
+      0 28px 56px -14px rgba(79, 70, 229, 0.16),
+      0 12px 30px -10px rgba(15, 23, 42, 0.1);
+  }
+}
+
+@theme inline {
+  --color-background: var(--canvas-bg);
+  --color-foreground: var(--text-primary);
+  --font-sans: var(--font-plus-jakarta), ui-sans-serif, system-ui, sans-serif;
+}
+
+html {
+  scroll-behavior: smooth;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  scrollbar-width: thin;
+  accent-color: var(--accent-color);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+body {
+  background-color: var(--canvas-bg);
+  color: var(--text-primary);
+  font-family: var(--font-plus-jakarta), ui-sans-serif, system-ui, sans-serif;
+  overflow-x: clip;
+  transition: background-color 220ms ease, color 220ms ease;
+}
+
+/* Luminous pearlescent pastel / Glacier dark aurora canvas (fixed GPU layer avoids scroll repaints) */
+.aurora-canvas {
+  position: relative;
+  background-color: var(--canvas-bg);
+}
+
+.aurora-canvas::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: var(--aurora-image);
+  transform: translateZ(0);
+}
+
+/* Signature liquid-glass card surface */
+.glass-card {
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  contain: layout style;
+  transition:
+    box-shadow 240ms ease,
+    border-color 240ms ease,
+    background-color 220ms ease,
+    translate 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.glass-card:hover {
+  box-shadow: var(--glass-shadow-hover);
+  border-color: light-dark(
+    rgba(99, 102, 241, 0.34),
+    rgba(125, 211, 252, 0.36)
+  );
+}
+
+/* Interactive FAQ native <details> accordion animation */
+.faq-item {
+  border-radius: 1.5rem;
+}
+
+.faq-summary {
+  list-style: none;
+}
+
+.faq-summary::-webkit-details-marker {
+  display: none;
+}
+
+.faq-chevron {
+  transition: rotate 220ms ease;
+}
+
+.faq-item[open] > .faq-summary .faq-chevron {
+  rotate: 180deg;
+}
+
+.faq-item::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+
+.faq-item:not([open])::details-content {
+  block-size: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .faq-item::details-content {
+    transition:
+      block-size 280ms ease-in-out,
+      content-visibility 280ms ease-in-out,
+      display 280ms ease-in-out;
+    transition-behavior: allow-discrete;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .faq-chevron {
+    transition: none;
+  }
+}
+
+/* Floating levitation effect for glass containers (compositor-friendly transform) */
+@keyframes glass-float-idle {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -4px, 0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .glass-float {
+    animation: glass-float-idle 6.5s ease-in-out infinite;
+  }
+
+  .glass-float-delay-1 {
+    animation-delay: 0.7s;
+  }
+
+  .glass-float-delay-2 {
+    animation-delay: 1.4s;
+  }
+
+  .glass-float-delay-3 {
+    animation-delay: 2.1s;
+  }
+}
+
+.glass-float:hover,
+.glass-float:focus-within {
+  animation-play-state: paused;
+}
+
+.glass-inset {
+  background: var(--glass-inset-bg);
+  border: 1px solid var(--glass-inset-border);
+  box-shadow:
+    inset 0 2px 6px rgba(15, 23, 42, 0.05),
+    inset 0 1px 0 var(--glass-specular);
+}
+
+.glass-pill {
+  background: var(--glass-pill-bg);
+  border: 1px solid var(--glass-pill-border);
+  box-shadow:
+    inset 0 1px 0 var(--glass-specular),
+    0 8px 20px -8px rgba(15, 23, 42, 0.12);
+}
+
+/* Semantic theme-aware typography & surfaces */
+.theme-text-primary {
+  color: var(--text-primary);
+}
+
+.theme-text-secondary {
+  color: var(--text-secondary);
+}
+
+.theme-text-muted {
+  color: var(--text-muted);
+}
+
+.theme-text-accent {
+  color: var(--accent-color);
+}
+
+.theme-text-emerald {
+  color: var(--emerald-color);
+}
+
+.theme-chip {
+  background: var(--chip-bg);
+  color: var(--accent-color);
+  border: 1px solid var(--glass-border);
+}
+
+.theme-divider {
+  border-color: var(--glass-border);
+}
+
+/* Theme toggle icon visibility driven purely by <meta name="color-scheme"> + OS fallback */
+.theme-icon-sun {
+  display: none;
+}
+
+.theme-icon-moon {
+  display: inline-flex;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-icon-sun {
+    display: inline-flex;
+  }
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-icon-moon {
+    display: none;
+  }
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-icon-sun {
+  display: inline-flex;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-icon-moon {
+  display: none;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="light"]) .theme-icon-sun {
+  display: none;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="light"]) .theme-icon-moon {
+  display: inline-flex;
+}
+
+/* Custom scrollable containers */
+.custom-scrollbar {
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  scrollbar-width: thin;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .custom-scrollbar {
+    scrollbar-width: none;
+  }
+}
+
+@supports not (scrollbar-color: auto) {
+  html,
+  .custom-scrollbar {
+    scrollbar-width: auto;
+  }
+
+  html::-webkit-scrollbar,
+  .custom-scrollbar::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  html::-webkit-scrollbar-thumb,
+  .custom-scrollbar::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 9999px;
+  }
+
+  html::-webkit-scrollbar-track,
+  .custom-scrollbar::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+    border-radius: 9999px;
+  }
+}
+
+/* Accessible visually hidden utility with focus-within opt-out */
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+/* High-contrast keyboard focus rings */
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: 3px;
+}
+
+/* Top-layer popover toast positioning */
+[popover].toast-popover {
+  inset: auto 1rem 1.25rem auto;
+  margin: 0;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  overflow: visible;
+}
+
+@media (min-width: 640px) {
+  [popover].toast-popover {
+    inset: auto 1.5rem 1.5rem auto;
+  }
+}
+
+[popover].toast-popover:not(:is(:popover-open, .\:popover-open)) {
+  display: none;
+}
+
+/* Popover mobile nav styling */
+[popover].mobile-nav-popover {
+  margin-block: 0;
+  margin-inline: auto;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+}
+
+[popover].mobile-nav-popover::backdrop {
+  background: rgba(15, 23, 42, 0.24);
+  backdrop-filter: blur(4px);
+}
+
+/* Native dialog cart drawer animation */
+dialog.cart-dialog::backdrop {
+  background: rgba(15, 23, 42, 0.3);
+  backdrop-filter: blur(6px);
+}

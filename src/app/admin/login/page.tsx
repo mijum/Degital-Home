@@ -1,0 +1,212 @@
+'use client';
+
+import React, { Suspense, useId, useState } from 'react';
+import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { ArrowLeft, Eye, EyeOff, Lock, ShieldCheck } from 'lucide-react';
+
+function sanitizeAdminNextPath(raw: string | null | undefined): string {
+  if (!raw || !raw.startsWith('/')) return '/admin';
+  if (
+    raw.startsWith('//') ||
+    raw.includes('\\') ||
+    /[\u0000-\u001f\u007f]/.test(raw)
+  ) {
+    return '/admin';
+  }
+  try {
+    const parsed = new URL(raw, 'http://localhost');
+    if (parsed.origin !== 'http://localhost') {
+      return '/admin';
+    }
+    const { pathname, search } = parsed;
+    if (pathname !== '/admin' && !pathname.startsWith('/admin/')) {
+      return '/admin';
+    }
+    if (
+      pathname === '/admin/login' ||
+      pathname.startsWith('/admin/login/')
+    ) {
+      return '/admin';
+    }
+    return `${pathname}${search}`;
+  } catch {
+    return '/admin';
+  }
+}
+
+function AdminLoginForm() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const nextPath = sanitizeAdminNextPath(searchParams.get('next'));
+
+  const emailId = useId();
+  const passwordId = useId();
+
+  const [email, setEmail] = useState('admin@digitalhome.local');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [error, setError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setIsSubmitting(true);
+
+    try {
+      const res = await fetch('/api/admin/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      });
+
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        setError(data.error || `Authentication failed (HTTP ${res.status}).`);
+        setIsSubmitting(false);
+        return;
+      }
+
+      router.push(nextPath);
+      router.refresh();
+    } catch {
+      setError('Network error while signing in.');
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <form
+      onSubmit={handleSubmit}
+      className="glass-card mx-auto w-full max-w-md rounded-3xl p-7 sm:p-9"
+    >
+      <div className="mb-6 flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-lg shadow-indigo-500/25">
+            <Lock className="h-5 w-5" aria-hidden="true" />
+          </div>
+          <div>
+            <h1 className="theme-text-primary text-xl font-extrabold tracking-tight">
+              Digital Home CMS
+            </h1>
+            <p className="theme-text-muted text-xs font-medium">
+              Admin Portal Sign In
+            </p>
+          </div>
+        </div>
+
+        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-1 text-[11px] font-bold text-emerald-500 ring-1 ring-emerald-500/30">
+          <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+          Protected
+        </span>
+      </div>
+
+      {error && (
+        <div
+          role="alert"
+          className="mb-4 rounded-2xl bg-rose-500/15 px-4 py-3 text-xs font-bold text-rose-500 ring-1 ring-rose-500/30"
+        >
+          {error}
+        </div>
+      )}
+
+      <div className="space-y-4">
+        <div className="flex flex-col gap-1.5">
+          <label
+            htmlFor={emailId}
+            className="theme-text-primary text-xs font-bold"
+          >
+            Admin Email
+          </label>
+          <input
+            id={emailId}
+            name="email"
+            type="email"
+            autoComplete="username"
+            autoCorrect="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="admin@digitalhome.bd"
+            className="glass-inset theme-text-primary h-11 rounded-2xl px-4 text-sm font-medium"
+          />
+          <span className="theme-text-muted text-[11px]">
+            Used for Supabase Auth; optional in local `.env.local` dev mode.
+          </span>
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <label
+            htmlFor={passwordId}
+            className="theme-text-primary text-xs font-bold"
+          >
+            Password <span aria-hidden="true">*</span>
+          </label>
+          <div className="relative flex items-center">
+            <input
+              id={passwordId}
+              name="password"
+              type={showPassword ? 'text' : 'password'}
+              autoComplete="current-password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Enter admin password"
+              className="glass-inset theme-text-primary h-11 w-full rounded-2xl pl-4 pr-11 text-sm font-medium"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((v) => !v)}
+              aria-pressed={showPassword}
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              className="theme-text-muted absolute right-2 flex h-8 w-8 items-center justify-center rounded-full transition hover:text-indigo-500"
+            >
+              {showPassword ? (
+                <EyeOff className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Eye className="h-4 w-4" aria-hidden="true" />
+              )}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <button
+        type="submit"
+        disabled={isSubmitting}
+        className="mt-6 flex h-12 w-full items-center justify-center rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 text-sm font-bold text-white shadow-lg shadow-indigo-500/25 transition hover:from-indigo-500 hover:to-violet-500 disabled:opacity-60"
+      >
+        {isSubmitting ? 'Signing in...' : 'Sign In to Admin CMS'}
+      </button>
+
+      <div className="mt-5 flex items-center justify-between text-xs font-semibold">
+        <Link
+          href="/"
+          className="theme-text-secondary inline-flex items-center gap-1.5 transition hover:text-indigo-500"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+          Back to Storefront
+        </Link>
+        <span className="theme-text-muted text-[11px]">
+          Local dev: `ADMIN_PASSWORD`
+        </span>
+      </div>
+    </form>
+  );
+}
+
+export default function AdminLoginPage() {
+  return (
+    <section className="mx-auto flex min-h-[calc(100vh-140px)] max-w-5xl items-center justify-center px-4 py-12 sm:px-6">
+      <Suspense
+        fallback={
+          <div className="glass-card h-80 w-full max-w-md animate-pulse rounded-3xl p-8" />
+        }
+      >
+        <AdminLoginForm />
+      </Suspense>
+    </section>
+  );
+}

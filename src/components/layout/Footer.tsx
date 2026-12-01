@@ -1,0 +1,184 @@
+import Link from 'next/link';
+import { MessageCircle, Send, ShieldCheck, Sparkles } from 'lucide-react';
+import { DEFAULT_SITE_SETTINGS, PRODUCTS, formatBDT } from '@/data/products';
+import type { Product, SiteSettings } from '@/types/store';
+
+interface FooterProps {
+  siteSettings?: SiteSettings;
+  products?: Product[];
+}
+
+export function Footer({ siteSettings, products }: FooterProps) {
+  const settings = siteSettings ?? DEFAULT_SITE_SETTINGS;
+  const catalog = products && products.length > 0 ? products : PRODUCTS;
+  const popularLinks = catalog.slice(0, 5);
+
+  return (
+    <footer className="mx-auto w-full max-w-7xl px-4 pb-24 pt-6 sm:px-6">
+      <div className="glass-card glass-float rounded-3xl p-6 sm:p-9">
+        <div className="grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-4">
+          {/* Column 1: Brand */}
+          <div className="space-y-3">
+            <Link href="/" className="inline-flex items-center gap-2.5">
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-indigo-600 via-violet-600 to-sky-500 text-white shadow-md shadow-indigo-500/25">
+                <Sparkles className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <span className="theme-text-primary text-base font-extrabold tracking-tight">
+                Digital <span className="theme-text-accent">Home</span>
+              </span>
+            </Link>
+            <p className="theme-text-secondary text-xs font-medium leading-relaxed">
+              Bangladesh&apos;s trusted liquid-glass digital subscription hub.
+              Genuine streaming &amp; AI plans delivered in minutes with
+              full-term replacement protection.
+            </p>
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3 py-1 text-[11px] font-bold text-emerald-500 ring-1 ring-emerald-500/30">
+              <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>50k+ Verified Subscribers</span>
+            </div>
+          </div>
+
+          {/* Column 2: Quick Navigation */}
+          <div>
+            <h2 className="theme-text-primary text-xs font-extrabold uppercase tracking-wider">
+              Explore
+            </h2>
+            <ul className="theme-text-secondary mt-3 space-y-2 text-xs font-semibold">
+              <li>
+                <Link href="/" className="transition hover:text-indigo-500">
+                  Home
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/products"
+                  className="transition hover:text-indigo-500"
+                >
+                  All Subscriptions
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/#how-it-works"
+                  className="transition hover:text-indigo-500"
+                >
+                  How It Works
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/#reviews"
+                  className="transition hover:text-indigo-500"
+                >
+                  Customer Reviews
+                </Link>
+              </li>
+              <li>
+                <Link href="/#faq" className="transition hover:text-indigo-500">
+                  FAQ &amp; Warranty
+                </Link>
+              </li>
+            </ul>
+          </div>
+
+          {/* Column 3: Popular Plans */}
+          <div>
+            <h2 className="theme-text-primary text-xs font-extrabold uppercase tracking-wider">
+              Popular Plans
+            </h2>
+            <ul className="theme-text-secondary mt-3 space-y-2 text-xs font-semibold">
+              {popularLinks.map((plan) => (
+                <li key={plan.id}>
+                  <Link
+                    href={`/products/${plan.slug}`}
+                    className="transition hover:text-indigo-500"
+                  >
+                    {plan.name} · {formatBDT(plan.starting_price_bdt)}/mo
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {/* Column 4: Payments & Direct Support */}
+          <div className="space-y-4">
+            <div>
+              <h2 className="theme-text-primary text-xs font-extrabold uppercase tracking-wider">
+                Local Payments (BDT ৳)
+              </h2>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <span className="glass-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-extrabold text-pink-600">
+                  <span className="h-1.5 w-1.5 rounded-full bg-pink-500" />
+                  bKash
+                </span>
+                <span className="glass-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-extrabold text-orange-500">
+                  <span className="h-1.5 w-1.5 rounded-full bg-orange-500" />
+                  Nagad
+                </span>
+                <span className="glass-pill theme-text-secondary inline-flex items-center rounded-full px-3 py-1 text-[11px] font-bold">
+                  Rocket
+                </span>
+              </div>
+            </div>
+
+            <div>
+              <h2 className="theme-text-primary text-xs font-extrabold uppercase tracking-wider">
+                24/7 Dhaka Support
+              </h2>
+              <div className="mt-2.5 flex flex-wrap gap-2">
+                <a
+                  href={settings.whatsapp_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="glass-inset theme-text-primary inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold transition hover:scale-105"
+                >
+                  <MessageCircle
+                    className="h-3.5 w-3.5 text-emerald-500"
+                    aria-hidden="true"
+                  />
+                  WhatsApp
+                </a>
+                <a
+                  href={settings.telegram_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="glass-inset theme-text-primary inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold transition hover:scale-105"
+                >
+                  <Send
+                    className="h-3.5 w-3.5 text-sky-500"
+                    aria-hidden="true"
+                  />
+                  Telegram
+                </a>
+                <a
+                  href={settings.facebook_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="glass-inset theme-text-primary inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold transition hover:scale-105"
+                >
+                  <MessageCircle
+                    className="h-3.5 w-3.5 text-blue-500"
+                    aria-hidden="true"
+                  />
+                  Facebook
+                </a>
+              </div>
+              <p className="theme-text-muted mt-2 text-[10px] font-medium">
+                bKash: {settings.bkash_number} · Nagad: {settings.nagad_number}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="theme-divider mt-7 flex flex-col items-center justify-between gap-2 border-t pt-5 text-center sm:flex-row sm:text-left">
+          <p className="theme-text-muted text-xs font-medium">
+            © 2026 Digital Home Bangladesh. All rights reserved.
+          </p>
+          <p className="theme-text-muted text-xs font-medium">
+            Instant WhatsApp &amp; Email delivery across all 64 districts
+          </p>
+        </div>
+      </div>
+    </footer>
+  );
+}

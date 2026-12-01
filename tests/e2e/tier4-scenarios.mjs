@@ -1,0 +1,382 @@
+import assert from 'node:assert/strict';
+import { after, before, describe, it } from 'node:test';
+import { CdpBrowser } from './lib/cdp-browser.mjs';
+import { getBaseUrl, getTestAdminPassword } from './lib/env.mjs';
+import { loginAsAdmin, request } from './lib/http.mjs';
+import {
+  captureStoreSnapshot,
+  findLeftoverTempFiles,
+  restoreStoreSnapshot,
+} from './lib/snapshot.mjs';
+
+const BASE_URL = getBaseUrl();
+
+let suiteSnapshot = null;
+let browser = null;
+
+function assertZeroBrowserErrors(cdp, contextLabel) {
+  const errs = cdp.getErrors();
+  assert.deepEqual(errs.hydrationErrors, [], `${contextLabel}: hydration errors: ${errs.hydrationErrors.join('; ')}`);
+  assert.deepEqual(errs.exceptions, [], `${contextLabel}: uncaught exceptions: ${errs.exceptions.join('; ')}`);
+  assert.deepEqual(errs.consoleErrors, [], `${contextLabel}: console errors: ${errs.consoleErrors.join('; ')}`);
+  assert.deepEqual(errs.logErrors, [], `${contextLabel}: browser log errors: ${errs.logErrors.join('; ')}`);
+  assert.deepEqual(errs.serverErrors, [], `${contextLabel}: >=500 responses: ${errs.serverErrors.join('; ')}`);
+}
+
+async function loginInBrowser(cdp) {
+  const pwd = getTestAdminPassword();
+  assert.ok(pwd, 'Test admin password must be configured for browser login');
+  await cdp.goto(`${BASE_URL}/admin/login`);
+  const curUrl = await cdp.currentUrl();
+  if (!curUrl.includes('/admin/login')) {
+    return; // Already logged in
+  }
+  await cdp.fill('input[name="password"]', pwd);
+  await cdp.click('button[type="submit"]');
+  await cdp.waitForFunction(() => !window.location.pathname.startsWith('/admin/login'), 10000);
+  await cdp.waitForSelector('aside[aria-label="Admin navigation"]', 8000);
+}
+
+before(async () => {
+  suiteSnapshot = captureStoreSnapshot();
+  browser = await CdpBrowser.launch();
+});
+
+after(async () => {
+  if (browser) {
+    await browser.close();
+  }
+  restoreStoreSnapshot(suiteSnapshot);
+});
+
+describe('Tier 4 — Real-World End-to-End Scenarios (Headless Chrome/Edge CDP)', () => {
+  it('T4-S1: Storefront Visitor Browse Flow (/, FAQ toggle, /products filter/search/sort, /products/netflix-premium, FloatingSupport)', async () => {
+    browser.clearErrors();
+
+    await browser.goto(`${BASE_URL}/`);
+    await browser.waitForSelector('h1');
+
+    // FAQ Expand all / Collapse all
+    await browser.clickByText('#faq button', 'Expand all');
+    const allOpen = await browser.evaluate(() => {
+      const ds = Array.from(document.querySelectorAll('#faq details'));
+      return ds.length > 0 && ds.every((d) => d.open);
+    });
+    assert.equal(allOpen, true, 'All FAQ details should open on Expand all');
+
+    await browser.clickByText('#faq button', 'Collapse all');
+    const anyOpen = await browser.evaluate(() =>
+      Array.from(document.querySelectorAll('#faq details')).some((d) => d.open)
+    );
+    assert.equal(anyOpen, false, 'All FAQ details should collapse on Collapse all');
+
+    // /products filter + search + sort
+    await browser.goto(`${BASE_URL}/products`);
+    await browser.waitForSelector('#catalog-search');
+    await browser.clickByText('section[aria-label="Catalog filters"] button', 'AI & Productivity');
+    await browser.fill('#catalog-search', 'Claude');
+    await browser.select('#catalog-sort', 'price-low');
+    await browser.waitForFunction(() =>
+      (document.querySelector('#catalog-grid')?.textContent || '').includes('Claude')
+    );
+
+    // /products/netflix-premium variant selection -> Total Payable update
+    await browser.goto(`${BASE_URL}/products/netflix-premium`);
+    await browser.waitForSelector('h1');
+    await browser.clickByText('button', 'Private Account');
+    await browser.waitForFunction(() =>
+      (document.body.textContent || '').includes('1,290')
+    );
+
+    // FloatingSupport safe https:// links
+    await browser.clickByText('button', '24/7 Help');
+    await browser.waitForSelector('[role="dialog"][aria-label="24/7 Support channels"]');
+    const supportHrefs = await browser.evaluate(() =>
+      Array.from(document.querySelectorAll('[role="dialog"][aria-label="24/7 Support channels"] a')).map((a) =>
+        a.getAttribute('href') || ''
+      )
+    );
+    assert.ok(supportHrefs.length >= 3);
+    for (const href of supportHrefs) {
+      assert.match(href, /^https:\/\//i, `Expected https:// support link, got ${href}`);
+    }
+
+    assertZeroBrowserErrors(browser, 'T4-S1 Storefront Browse');
+  });
+
+  it('T4-S2: Cart, canvas-confetti & Native Popover/Dialog Persistence Flow', async () => {
+    browser.clearErrors();
+    await browser.goto(`${BASE_URL}/`);
+    await browser.evaluate(() => {
+      localStorage.removeItem('digital_home_cart_v1');
+    });
+    await browser.reload();
+
+    // Add item from PopularStrip
+    await browser.clickByText('#popular-plans article button', 'Add');
+    await browser.waitForFunction(() => {
+      const toast = document.querySelector('#cart-celebration-toast');
+      return Boolean(toast && (toast.textContent || '').includes('Added to Cart!'));
+    }, 8000);
+
+    await browser.waitForFunction(() =>
+      (document.querySelector('button[aria-label^="Open cart with"]')?.textContent || '').includes('Cart (1)')
+    );
+
+    // Reload -> localStorage persistence
+    await browser.reload();
+    await browser.waitForFunction(() =>
+      (document.querySelector('button[aria-label^="Open cart with"]')?.textContent || '').includes('Cart (1)')
+    );
+
+    // Open native <dialog> cart drawer, increment -> Cart (2), remove -> Cart (0)
+    await browser.click('button[aria-label^="Open cart with"]');
+    await browser.waitForSelector('dialog[open]');
+    await browser.click('button[aria-label^="Increase quantity of"]');
+    await browser.waitForFunction(() =>
+      (document.querySelector('button[aria-label^="Open cart with"]')?.textContent || '').includes('Cart (2)')
+    );
+
+    await browser.click('button[aria-label^="Remove "]');
+    await browser.waitForFunction(() =>
+      (document.querySelector('button[aria-label^="Open cart with"]')?.textContent || '').includes('Cart (0)')
+    );
+
+    assertZeroBrowserErrors(browser, 'T4-S2 Cart & Confetti');
+  });
+
+  it('T4-S3: Admin Auth Lifecycle in Headless Browser (redirect -> login -> KPI -> logout -> 401)', async () => {
+    browser.clearErrors();
+
+    // Unauthenticated /admin -> redirects to /admin/login
+    await browser.goto(`${BASE_URL}/admin`);
+    const redirectedUrl = await browser.currentUrl();
+    assert.ok(redirectedUrl.includes('/admin/login'), `Expected /admin/login, got ${redirectedUrl}`);
+
+    // Login
+    await loginInBrowser(browser);
+    await browser.waitForFunction(() => (document.body.textContent || '').includes('Total Products'));
+    assertZeroBrowserErrors(browser, 'T4-S3 Admin Login & Dashboard');
+
+    // Logout
+    await browser.clickByText('aside button', 'Log Out');
+    await browser.waitForFunction(() => window.location.pathname.startsWith('/admin/login'), 10000);
+
+    // Verify API returns 401 in browser context after logout
+    const apiStatus = await browser.evaluate(async () => {
+      const r = await fetch('/api/admin/products');
+      return r.status;
+    });
+    assert.equal(apiStatus, 401);
+  });
+
+  it('T4-S4: Full Admin Product CRUD -> Storefront Reflection -> Cleanup', async () => {
+    const snap = captureStoreSnapshot();
+    const uniqueSlug = `e2e-crud-plan-${Date.now()}`;
+    const uniqueName = `E2E CRUD Plan ${Date.now().toString().slice(-4)}`;
+    browser.clearErrors();
+
+    try {
+      await loginInBrowser(browser);
+      await browser.goto(`${BASE_URL}/admin/products`);
+      await browser.clickByText('button', 'Add Subscription');
+      await browser.waitForSelector('dialog[open] #prod-name');
+
+      await browser.fill('#prod-name', uniqueName);
+      await browser.fill('#prod-slug', uniqueSlug);
+      await browser.fill('#prod-tagline', 'Automated E2E verification plan');
+      await browser.click('dialog[open] button[type="submit"]');
+
+      await browser.waitForFunction(
+        (slug) => (document.body.textContent || '').includes(`/products/${slug}`),
+        10000,
+        uniqueSlug
+      );
+
+      // Verify on /products and /products/<slug>
+      await browser.goto(`${BASE_URL}/products`);
+      const onCatalog = await browser.evaluate((name) => (document.body.textContent || '').includes(name), uniqueName);
+      assert.equal(onCatalog, true, 'Created product should appear on /products');
+
+      await browser.goto(`${BASE_URL}/products/${uniqueSlug}`);
+      const onDetail = await browser.evaluate((name) => (document.body.textContent || '').includes(name), uniqueName);
+      assert.equal(onDetail, true, 'Created product detail page should render');
+
+      // Toggle Active -> Hidden, then Delete
+      await browser.goto(`${BASE_URL}/admin/products`);
+      await browser.evaluate((name) => {
+        const rows = Array.from(document.querySelectorAll('tbody tr'));
+        const row = rows.find((r) => (r.textContent || '').includes(name));
+        const toggleBtn = row?.querySelector('button[aria-pressed]');
+        toggleBtn?.click();
+      }, uniqueName);
+      await browser.waitForFunction(
+        (name) => {
+          const rows = Array.from(document.querySelectorAll('tbody tr'));
+          const row = rows.find((r) => (r.textContent || '').includes(name));
+          return (row?.textContent || '').includes('Hidden');
+        },
+        8000,
+        uniqueName
+      );
+
+      await browser.click(`button[aria-label="Delete ${uniqueName}"]`);
+      await browser.waitForFunction(
+        (slug) => !(document.body.textContent || '').includes(`/products/${slug}`),
+        8000,
+        uniqueSlug
+      );
+
+      assertZeroBrowserErrors(browser, 'T4-S4 Admin Product CRUD');
+    } finally {
+      restoreStoreSnapshot(snap);
+    }
+  });
+
+  it('T4-S5: Admin Settings & Content Lifecycle -> Storefront Reflection -> Cleanup', async () => {
+    const snap = captureStoreSnapshot();
+    const testHeadline = `E2E Verified Headline ${Date.now().toString().slice(-4)}`;
+    const testFaqQ = `E2E FAQ ${Date.now()}?`;
+    const testRevName = `E2E Reviewer ${Date.now().toString().slice(-4)}`;
+    browser.clearErrors();
+
+    try {
+      await loginInBrowser(browser);
+      await browser.goto(`${BASE_URL}/admin/settings`);
+      await browser.fill('#set-headline', testHeadline);
+      await browser.click('button[type="submit"]');
+      await browser.waitForFunction(() => (document.body.textContent || '').includes('Site settings saved'), 8000);
+
+      // Verify javascript: URL rejected via API in authenticated browser session
+      const xssRejectStatus = await browser.evaluate(async () => {
+        const r = await fetch('/api/admin/settings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            hero_headline: 'Test',
+            whatsapp_url: 'javascript:alert(1)',
+          }),
+        });
+        return r.status;
+      });
+      assert.equal(xssRejectStatus, 400);
+
+      // Verify updated headline on /
+      await browser.goto(`${BASE_URL}/`);
+      const heroText = await browser.textContent('h1');
+      assert.ok(heroText.includes(testHeadline), `Expected hero h1 to include ${testHeadline}`);
+
+      // Add & delete Review + FAQ on /admin/content
+      await browser.goto(`${BASE_URL}/admin/content`);
+      await browser.fill('#rev-name', testRevName);
+      await browser.fill('#rev-plan', 'Netflix 4K');
+      await browser.fill('#rev-comment', 'Verified E2E review text.');
+      await browser.clickByText('form button[type="submit"]', 'Add Review');
+      await browser.waitForFunction(
+        (name) => (document.body.textContent || '').includes(name),
+        8000,
+        testRevName
+      );
+
+      await browser.clickByText('button', 'FAQs (');
+      await browser.fill('#faq-question', testFaqQ);
+      await browser.fill('#faq-answer', 'Verified E2E FAQ answer.');
+      await browser.clickByText('form button[type="submit"]', 'Add FAQ');
+      await browser.waitForFunction(
+        (q) => (document.body.textContent || '').includes(q),
+        8000,
+        testFaqQ
+      );
+
+      // Verify FAQ & Review appear on /
+      await browser.goto(`${BASE_URL}/`);
+      const homeBody = await browser.evaluate(() => document.body.textContent || '');
+      assert.ok(homeBody.includes(testFaqQ));
+      assert.ok(homeBody.includes(testRevName));
+
+      // Cleanup via UI
+      await browser.goto(`${BASE_URL}/admin/content`);
+      await browser.click(`button[aria-label="Delete review by ${testRevName}"]`);
+      await browser.waitForFunction(
+        (name) => !(document.body.textContent || '').includes(name),
+        8000,
+        testRevName
+      );
+      await browser.clickByText('button', 'FAQs (');
+      await browser.click(`button[aria-label="Delete FAQ ${testFaqQ}"]`);
+      await browser.waitForFunction(
+        (q) => !(document.body.textContent || '').includes(q),
+        8000,
+        testFaqQ
+      );
+
+      assertZeroBrowserErrors(browser, 'T4-S5 Settings & Content');
+    } finally {
+      restoreStoreSnapshot(snap);
+    }
+  });
+
+  it('T4-S6: Admin Order Status Management & Persistence Across Reload', async () => {
+    const snap = captureStoreSnapshot();
+    browser.clearErrors();
+
+    try {
+      await loginInBrowser(browser);
+      await browser.goto(`${BASE_URL}/admin/orders`);
+      await browser.waitForSelector('#status-ord_1003');
+
+      await browser.clickByText('button', 'pending');
+      await browser.select('#status-ord_1003', 'delivered');
+      await browser.waitForFunction(() => (document.body.textContent || '').includes('Order updated to "delivered"'));
+
+      await browser.reload();
+      await browser.waitForSelector('#status-ord_1003');
+      const persisted = await browser.evaluate(() => document.querySelector('#status-ord_1003')?.value);
+      assert.equal(persisted, 'delivered');
+
+      // Restore back to pending
+      await browser.select('#status-ord_1003', 'pending');
+      await browser.waitForFunction(() => (document.body.textContent || '').includes('Order updated to "pending"'));
+
+      assertZeroBrowserErrors(browser, 'T4-S6 Order Status');
+    } finally {
+      restoreStoreSnapshot(snap);
+    }
+  });
+
+  it('T4-S7: Security Posture Regression Across All 9 Pages & Byte-Exact Store Restore', async () => {
+    browser.clearErrors();
+    await loginInBrowser(browser);
+
+    const allPages = [
+      '/',
+      '/products',
+      '/products/netflix-premium',
+      '/admin/login',
+      '/admin',
+      '/admin/products',
+      '/admin/orders',
+      '/admin/content',
+      '/admin/settings',
+    ];
+
+    for (const route of allPages) {
+      await browser.goto(`${BASE_URL}${route}`);
+      const hRes = await request(BASE_URL, route, {
+        cookie: (await loginAsAdmin(BASE_URL, { ip: '198.51.100.40' })).cookieHeader,
+      });
+      assert.equal(hRes.status, 200, `Expected HTTP 200 for ${route}`);
+      assert.equal(hRes.headers.get('x-frame-options')?.toUpperCase(), 'DENY');
+      assert.equal(hRes.headers.get('x-content-type-options')?.toLowerCase(), 'nosniff');
+      assert.equal(hRes.headers.get('x-powered-by'), null);
+    }
+
+    assertZeroBrowserErrors(browser, 'T4-S7 All 9 Pages Regression');
+
+    // Verify store restore produces byte-exact SHA-256 and zero .tmp files
+    restoreStoreSnapshot(suiteSnapshot);
+    const restored = captureStoreSnapshot();
+    assert.equal(restored.sha256, suiteSnapshot.sha256);
+    assert.deepEqual(findLeftoverTempFiles(), []);
+  });
+});
