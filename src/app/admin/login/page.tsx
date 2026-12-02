@@ -3,7 +3,7 @@
 import React, { Suspense, useId, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ArrowLeft, Eye, EyeOff, Lock, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff, Loader2, Lock, ShieldCheck } from 'lucide-react';
 
 function sanitizeAdminNextPath(raw: string | null | undefined): string {
   if (!raw || !raw.startsWith('/')) return '/admin';
@@ -176,15 +176,19 @@ function AdminLoginForm() {
       <button
         type="submit"
         disabled={isSubmitting}
-        className="mt-6 flex h-12 w-full items-center justify-center rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 text-sm font-bold text-white shadow-lg shadow-indigo-500/25 transition hover:from-indigo-500 hover:to-violet-500 disabled:opacity-60"
+        className="mt-6 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 text-sm font-bold text-white shadow-lg shadow-indigo-500/25 transition-transform duration-150 hover:from-indigo-500 hover:to-violet-500 active:scale-[0.97] disabled:opacity-60"
       >
-        {isSubmitting ? 'Signing in...' : 'Sign In to Admin CMS'}
+        {isSubmitting && (
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+        )}
+        <span>{isSubmitting ? 'Signing in...' : 'Sign In to Admin CMS'}</span>
       </button>
 
       <div className="mt-5 flex items-center justify-between text-xs font-semibold">
         <Link
           href="/"
-          className="theme-text-secondary inline-flex items-center gap-1.5 transition hover:text-indigo-500"
+          prefetch={true}
+          className="theme-text-secondary inline-flex items-center gap-1.5 transition-transform duration-150 hover:text-indigo-500 active:scale-[0.97]"
         >
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
           Back to Storefront

@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { CheckCircle2, Save } from 'lucide-react';
+import { Check, CheckCircle2, Loader2, Save } from 'lucide-react';
 import type { SiteSettings } from '@/types/store';
 
 interface AdminSettingsClientProps {
@@ -15,12 +15,20 @@ export function AdminSettingsClient({
   const router = useRouter();
   const [form, setForm] = useState<SiteSettings>(initialSettings);
   const [saving, setSaving] = useState(false);
+  const [justSaved, setJustSaved] = useState(false);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!justSaved) return;
+    const t = window.setTimeout(() => setJustSaved(false), 1400);
+    return () => window.clearTimeout(t);
+  }, [justSaved]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
+    setJustSaved(false);
     setStatus('');
     setError('');
 
@@ -36,6 +44,7 @@ export function AdminSettingsClient({
       };
       if (res.ok && json.site_settings) {
         setForm(json.site_settings);
+        setJustSaved(true);
         setStatus('Site settings saved and published to storefront.');
         router.refresh();
       } else {
@@ -64,10 +73,26 @@ export function AdminSettingsClient({
         <button
           type="submit"
           disabled={saving}
-          className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 px-6 py-2.5 text-xs font-bold text-white shadow-md shadow-indigo-500/25 disabled:opacity-60"
+          className={`inline-flex items-center gap-2 rounded-full px-6 py-2.5 text-xs font-bold text-white shadow-md transition-transform duration-150 active:scale-[0.97] disabled:opacity-60 ${
+            justSaved
+              ? 'bg-emerald-600 shadow-emerald-500/25'
+              : 'bg-gradient-to-r from-indigo-600 to-violet-600 shadow-indigo-500/25'
+          }`}
         >
-          <Save className="h-4 w-4" aria-hidden="true" />
-          <span>{saving ? 'Saving...' : 'Save Site Settings'}</span>
+          {saving ? (
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+          ) : justSaved ? (
+            <Check className="h-4 w-4" aria-hidden="true" />
+          ) : (
+            <Save className="h-4 w-4" aria-hidden="true" />
+          )}
+          <span>
+            {saving
+              ? 'Saving...'
+              : justSaved
+                ? 'Saved ✓'
+                : 'Save Site Settings'}
+          </span>
         </button>
       </div>
 

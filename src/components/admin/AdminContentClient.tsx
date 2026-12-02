@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { CheckCircle2, Edit3, Plus, Star, Trash2 } from 'lucide-react';
+import { CheckCircle2, Edit3, Loader2, Plus, Star, Trash2 } from 'lucide-react';
 import type { FaqItem, Review } from '@/types/store';
 
 interface AdminContentClientProps {
@@ -19,6 +19,8 @@ export function AdminContentClient({
   const [reviews, setReviews] = useState<Review[]>(initialReviews);
   const [faqs, setFaqs] = useState<FaqItem[]>(initialFaqs);
   const [status, setStatus] = useState('');
+  const [savingReview, setSavingReview] = useState(false);
+  const [savingFaq, setSavingFaq] = useState(false);
 
   // Review Form State
   const [revId, setRevId] = useState('');
@@ -54,30 +56,35 @@ export function AdminContentClient({
 
   const handleSaveReview = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await fetch('/api/admin/reviews', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        id: revId || undefined,
-        customer_name: revName,
-        city: revCity,
-        plan_tag: revPlanTag,
-        rating: revRating,
-        comment: revComment,
-        verified: true,
-      }),
-    });
-    const json = (await res.json()) as { review?: Review };
-    if (res.ok && json.review) {
-      const saved = json.review;
-      setReviews((prev) =>
-        prev.some((r) => r.id === saved.id)
-          ? prev.map((r) => (r.id === saved.id ? saved : r))
-          : [saved, ...prev]
-      );
-      setStatus(`Saved review by ${saved.customer_name}.`);
-      resetReviewForm();
-      router.refresh();
+    setSavingReview(true);
+    try {
+      const res = await fetch('/api/admin/reviews', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: revId || undefined,
+          customer_name: revName,
+          city: revCity,
+          plan_tag: revPlanTag,
+          rating: revRating,
+          comment: revComment,
+          verified: true,
+        }),
+      });
+      const json = (await res.json()) as { review?: Review };
+      if (res.ok && json.review) {
+        const saved = json.review;
+        setReviews((prev) =>
+          prev.some((r) => r.id === saved.id)
+            ? prev.map((r) => (r.id === saved.id ? saved : r))
+            : [saved, ...prev]
+        );
+        setStatus(`Saved review by ${saved.customer_name}.`);
+        resetReviewForm();
+        router.refresh();
+      }
+    } finally {
+      setSavingReview(false);
     }
   };
 
@@ -92,29 +99,34 @@ export function AdminContentClient({
 
   const handleSaveFaq = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await fetch('/api/admin/faqs', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        id: faqId || undefined,
-        question: faqQuestion,
-        answer: faqAnswer,
-        sort_order: faqOrder,
-        is_active: faqActive,
-      }),
-    });
-    const json = (await res.json()) as { faq?: FaqItem };
-    if (res.ok && json.faq) {
-      const saved = json.faq;
-      setFaqs((prev) => {
-        const next = prev.some((f) => f.id === saved.id)
-          ? prev.map((f) => (f.id === saved.id ? saved : f))
-          : [...prev, saved];
-        return [...next].sort((a, b) => a.sort_order - b.sort_order);
+    setSavingFaq(true);
+    try {
+      const res = await fetch('/api/admin/faqs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: faqId || undefined,
+          question: faqQuestion,
+          answer: faqAnswer,
+          sort_order: faqOrder,
+          is_active: faqActive,
+        }),
       });
-      setStatus('Saved FAQ item.');
-      resetFaqForm();
-      router.refresh();
+      const json = (await res.json()) as { faq?: FaqItem };
+      if (res.ok && json.faq) {
+        const saved = json.faq;
+        setFaqs((prev) => {
+          const next = prev.some((f) => f.id === saved.id)
+            ? prev.map((f) => (f.id === saved.id ? saved : f))
+            : [...prev, saved];
+          return [...next].sort((a, b) => a.sort_order - b.sort_order);
+        });
+        setStatus('Saved FAQ item.');
+        resetFaqForm();
+        router.refresh();
+      }
+    } finally {
+      setSavingFaq(false);
     }
   };
 
@@ -145,7 +157,7 @@ export function AdminContentClient({
             type="button"
             onClick={() => setActiveTab('reviews')}
             aria-pressed={activeTab === 'reviews'}
-            className={`rounded-full px-4 py-2 text-xs font-bold transition ${
+            className={`rounded-full px-4 py-2 text-xs font-bold transition-transform duration-150 active:scale-[0.97] ${
               activeTab === 'reviews'
                 ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm'
                 : 'glass-inset theme-text-secondary'
@@ -157,7 +169,7 @@ export function AdminContentClient({
             type="button"
             onClick={() => setActiveTab('faqs')}
             aria-pressed={activeTab === 'faqs'}
-            className={`rounded-full px-4 py-2 text-xs font-bold transition ${
+            className={`rounded-full px-4 py-2 text-xs font-bold transition-transform duration-150 active:scale-[0.97] ${
               activeTab === 'faqs'
                 ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm'
                 : 'glass-inset theme-text-secondary'
@@ -286,16 +298,27 @@ export function AdminContentClient({
             <div className="flex gap-2">
               <button
                 type="submit"
-                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 py-2.5 text-xs font-bold text-white shadow-md"
+                disabled={savingReview}
+                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 py-2.5 text-xs font-bold text-white shadow-md transition-transform duration-150 active:scale-[0.97] disabled:opacity-60"
               >
-                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{revId ? 'Update Review' : 'Add Review'}</span>
+                {savingReview ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                <span>
+                  {savingReview
+                    ? 'Saving...'
+                    : revId
+                      ? 'Update Review'
+                      : 'Add Review'}
+                </span>
               </button>
               {revId && (
                 <button
                   type="button"
                   onClick={resetReviewForm}
-                  className="glass-pill theme-text-secondary rounded-full px-4 py-2.5 text-xs font-bold"
+                  className="glass-pill theme-text-secondary rounded-full px-4 py-2.5 text-xs font-bold transition-transform duration-150 active:scale-[0.97]"
                 >
                   Cancel
                 </button>
@@ -437,16 +460,23 @@ export function AdminContentClient({
             <div className="flex gap-2">
               <button
                 type="submit"
-                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 py-2.5 text-xs font-bold text-white shadow-md"
+                disabled={savingFaq}
+                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 py-2.5 text-xs font-bold text-white shadow-md transition-transform duration-150 active:scale-[0.97] disabled:opacity-60"
               >
-                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{faqId ? 'Update FAQ' : 'Add FAQ'}</span>
+                {savingFaq ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                <span>
+                  {savingFaq ? 'Saving...' : faqId ? 'Update FAQ' : 'Add FAQ'}
+                </span>
               </button>
               {faqId && (
                 <button
                   type="button"
                   onClick={resetFaqForm}
-                  className="glass-pill theme-text-secondary rounded-full px-4 py-2.5 text-xs font-bold"
+                  className="glass-pill theme-text-secondary rounded-full px-4 py-2.5 text-xs font-bold transition-transform duration-150 active:scale-[0.97]"
                 >
                   Cancel
                 </button>

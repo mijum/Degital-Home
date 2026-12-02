@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import {
   CheckCircle2,
   Edit3,
+  Loader2,
   Plus,
   Trash2,
   X,
@@ -281,7 +282,7 @@ export function AdminProductsClient({
         <button
           type="button"
           onClick={() => openEditor(createBlankProduct())}
-          className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 px-5 py-2.5 text-xs font-bold text-white shadow-md shadow-indigo-500/25 transition hover:from-indigo-500 hover:to-violet-500"
+          className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 px-5 py-2.5 text-xs font-bold text-white shadow-md shadow-indigo-500/25 transition-transform duration-150 hover:from-indigo-500 hover:to-violet-500 active:scale-[0.97]"
         >
           <Plus className="h-4 w-4" aria-hidden="true" />
           <span>Add Subscription</span>
@@ -361,7 +362,7 @@ export function AdminProductsClient({
                         type="button"
                         onClick={() => handleToggleActive(product)}
                         aria-pressed={isActive}
-                        className={`rounded-full px-3 py-1 text-[11px] font-bold transition ${
+                        className={`rounded-full px-3 py-1 text-[11px] font-bold transition-transform duration-150 active:scale-[0.97] ${
                           isActive
                             ? 'bg-emerald-500/15 text-emerald-500 ring-1 ring-emerald-500/30'
                             : 'bg-slate-400/20 text-slate-400'
@@ -375,7 +376,7 @@ export function AdminProductsClient({
                         <button
                           type="button"
                           onClick={() => openEditor(product)}
-                          className="glass-pill theme-text-primary inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold transition hover:scale-105"
+                          className="glass-pill theme-text-primary inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold transition-transform duration-150 active:scale-[0.97]"
                         >
                           <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>Edit</span>
@@ -384,7 +385,7 @@ export function AdminProductsClient({
                           type="button"
                           onClick={() => handleDelete(product)}
                           aria-label={`Delete ${product.name}`}
-                          className="glass-inset inline-flex h-8 w-8 items-center justify-center rounded-full text-rose-500 transition hover:bg-rose-500/15"
+                          className="glass-inset inline-flex h-8 w-8 items-center justify-center rounded-full text-rose-500 transition-transform duration-150 hover:bg-rose-500/15 active:scale-[0.97]"
                         >
                           <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
@@ -772,16 +773,19 @@ export function AdminProductsClient({
               <button
                 type="button"
                 onClick={() => setEditing(null)}
-                className="glass-pill theme-text-secondary rounded-full px-5 py-2.5 text-xs font-bold"
+                className="glass-pill theme-text-secondary rounded-full px-5 py-2.5 text-xs font-bold transition-transform duration-150 active:scale-[0.97]"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 px-6 py-2.5 text-xs font-bold text-white shadow-md shadow-indigo-500/25 disabled:opacity-60"
+                className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 px-6 py-2.5 text-xs font-bold text-white shadow-md shadow-indigo-500/25 transition-transform duration-150 active:scale-[0.97] disabled:opacity-60"
               >
-                {saving ? 'Saving...' : 'Save Subscription'}
+                {saving && (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                )}
+                <span>{saving ? 'Saving...' : 'Save Subscription'}</span>
               </button>
             </div>
           </form>

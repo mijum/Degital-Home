@@ -19,7 +19,11 @@ export function Footer({ siteSettings, products }: FooterProps) {
         <div className="grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-4">
           {/* Column 1: Brand */}
           <div className="space-y-3">
-            <Link href="/" className="inline-flex items-center gap-2.5">
+            <Link
+              href="/"
+              prefetch={true}
+              className="inline-flex items-center gap-2.5 transition-transform duration-150 active:scale-[0.97]"
+            >
               <span className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-indigo-600 via-violet-600 to-sky-500 text-white shadow-md shadow-indigo-500/25">
                 <Sparkles className="h-4 w-4" aria-hidden="true" />
               </span>
@@ -45,14 +49,19 @@ export function Footer({ siteSettings, products }: FooterProps) {
             </h2>
             <ul className="theme-text-secondary mt-3 space-y-2 text-xs font-semibold">
               <li>
-                <Link href="/" className="transition hover:text-indigo-500">
+                <Link
+                  href="/"
+                  prefetch={true}
+                  className="inline-block transition hover:text-indigo-500 active:scale-[0.97]"
+                >
                   Home
                 </Link>
               </li>
               <li>
                 <Link
                   href="/products"
-                  className="transition hover:text-indigo-500"
+                  prefetch={true}
+                  className="inline-block transition hover:text-indigo-500 active:scale-[0.97]"
                 >
                   All Subscriptions
                 </Link>
@@ -60,7 +69,8 @@ export function Footer({ siteSettings, products }: FooterProps) {
               <li>
                 <Link
                   href="/#how-it-works"
-                  className="transition hover:text-indigo-500"
+                  prefetch={true}
+                  className="inline-block transition hover:text-indigo-500 active:scale-[0.97]"
                 >
                   How It Works
                 </Link>
@@ -68,13 +78,18 @@ export function Footer({ siteSettings, products }: FooterProps) {
               <li>
                 <Link
                   href="/#reviews"
-                  className="transition hover:text-indigo-500"
+                  prefetch={true}
+                  className="inline-block transition hover:text-indigo-500 active:scale-[0.97]"
                 >
                   Customer Reviews
                 </Link>
               </li>
               <li>
-                <Link href="/#faq" className="transition hover:text-indigo-500">
+                <Link
+                  href="/#faq"
+                  prefetch={true}
+                  className="inline-block transition hover:text-indigo-500 active:scale-[0.97]"
+                >
                   FAQ &amp; Warranty
                 </Link>
               </li>
@@ -91,7 +106,8 @@ export function Footer({ siteSettings, products }: FooterProps) {
                 <li key={plan.id}>
                   <Link
                     href={`/products/${plan.slug}`}
-                    className="transition hover:text-indigo-500"
+                    prefetch={true}
+                    className="inline-block transition hover:text-indigo-500 active:scale-[0.97]"
                   >
                     {plan.name} · {formatBDT(plan.starting_price_bdt)}/mo
                   </Link>
@@ -130,7 +146,7 @@ export function Footer({ siteSettings, products }: FooterProps) {
                   href={settings.whatsapp_url}
                   target="_blank"
                   rel="noreferrer"
-                  className="glass-inset theme-text-primary inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold transition hover:scale-105"
+                  className="glass-inset theme-text-primary inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold transition-transform duration-150 active:scale-[0.97]"
                 >
                   <MessageCircle
                     className="h-3.5 w-3.5 text-emerald-500"
@@ -142,7 +158,7 @@ export function Footer({ siteSettings, products }: FooterProps) {
                   href={settings.telegram_url}
                   target="_blank"
                   rel="noreferrer"
-                  className="glass-inset theme-text-primary inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold transition hover:scale-105"
+                  className="glass-inset theme-text-primary inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold transition-transform duration-150 active:scale-[0.97]"
                 >
                   <Send
                     className="h-3.5 w-3.5 text-sky-500"
@@ -154,7 +170,7 @@ export function Footer({ siteSettings, products }: FooterProps) {
                   href={settings.facebook_url}
                   target="_blank"
                   rel="noreferrer"
-                  className="glass-inset theme-text-primary inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold transition hover:scale-105"
+                  className="glass-inset theme-text-primary inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold transition-transform duration-150 active:scale-[0.97]"
                 >
                   <MessageCircle
                     className="h-3.5 w-3.5 text-blue-500"

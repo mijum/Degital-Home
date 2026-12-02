@@ -2,7 +2,6 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { motion, useReducedMotion } from 'framer-motion';
 import { ArrowRight, Star, Users } from 'lucide-react';
 import { HeroCarouselBox } from '@/components/home/HeroCarouselBox';
 import { GlassCard } from '@/components/ui/GlassCard';
@@ -18,28 +17,26 @@ export function HeroSection({
   products = PRODUCTS,
   siteSettings = DEFAULT_SITE_SETTINGS,
 }: HeroSectionProps) {
-  const shouldReduceMotion = useReducedMotion();
+  const handleHowItWorksClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    const el = document.getElementById('how-it-works');
+    if (el) {
+      e.preventDefault();
+      el.scrollIntoView({ behavior: 'smooth' });
+      window.history.replaceState(null, '', '/#how-it-works');
+    }
+  };
 
   return (
     <section className="mx-auto max-w-7xl px-4 pt-6 sm:px-6 lg:pt-8">
       <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-[1.48fr_1fr]">
         {/* Left Wider Liquid-Glass Bento Card */}
-        <motion.div
-          initial={false}
-          animate={shouldReduceMotion ? undefined : { opacity: 1, y: 0 }}
-          transition={{
-            type: 'spring',
-            stiffness: 260,
-            damping: 26,
-          }}
-          className="h-full"
-        >
+        <div className="h-full">
           <GlassCard
             tier="md"
             floatClassName="glass-float"
             className="flex h-full flex-col justify-between overflow-hidden rounded-3xl p-7 sm:p-10"
           >
-            {/* Decorative soft specular highlight (pure radial-gradient, zero GPU blur filter cost) */}
+            {/* Decorative soft specular highlight */}
             <div
               aria-hidden="true"
               className="pointer-events-none -top-24 -left-24 absolute h-72 w-72 rounded-full"
@@ -80,37 +77,28 @@ export function HeroSection({
                 {siteSettings.hero_subtitle}
               </p>
 
-              {/* Primary & Secondary CTAs with Tactile Spring Physics */}
+              {/* Primary & Secondary CTAs with Instant GPU Tactile Feedback */}
               <div className="mt-7 flex flex-wrap items-center gap-3.5">
-                <motion.div
-                  whileHover={shouldReduceMotion ? undefined : { y: -2 }}
-                  whileTap={shouldReduceMotion ? undefined : { scale: 0.97 }}
-                  transition={{ type: 'spring', stiffness: 450, damping: 24 }}
+                <Link
+                  href="/products"
+                  prefetch={true}
+                  className="group inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-indigo-600 via-violet-600 to-indigo-600 px-6 py-3.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/30 transition-all duration-150 ease-out hover:-translate-y-0.5 hover:shadow-xl hover:shadow-indigo-500/35 active:scale-[0.97]"
                 >
-                  <Link
-                    href="/products"
-                    className="group inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-indigo-600 via-violet-600 to-indigo-600 px-6 py-3.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/30 transition hover:shadow-xl hover:shadow-indigo-500/35"
-                  >
-                    <span>Explore Plans</span>
-                    <ArrowRight
-                      className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1"
-                      aria-hidden="true"
-                    />
-                  </Link>
-                </motion.div>
+                  <span>Explore Plans</span>
+                  <ArrowRight
+                    className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-1"
+                    aria-hidden="true"
+                  />
+                </Link>
 
-                <motion.div
-                  whileHover={shouldReduceMotion ? undefined : { y: -2 }}
-                  whileTap={shouldReduceMotion ? undefined : { scale: 0.97 }}
-                  transition={{ type: 'spring', stiffness: 450, damping: 24 }}
+                <Link
+                  href="/#how-it-works"
+                  prefetch={true}
+                  onClick={handleHowItWorksClick}
+                  className="glass-sm theme-text-primary inline-flex items-center gap-2 rounded-full px-6 py-3.5 text-sm font-bold transition-transform duration-150 ease-out hover:-translate-y-0.5 active:scale-[0.97]"
                 >
-                  <Link
-                    href="/#how-it-works"
-                    className="glass-sm theme-text-primary inline-flex items-center gap-2 rounded-full px-6 py-3.5 text-sm font-bold transition"
-                  >
-                    How It Works
-                  </Link>
-                </motion.div>
+                  How It Works
+                </Link>
               </div>
             </div>
 
@@ -148,22 +136,12 @@ export function HeroSection({
               </div>
             </div>
           </GlassCard>
-        </motion.div>
+        </div>
 
         {/* Right Narrower Unified Glass Container */}
-        <motion.div
-          initial={false}
-          animate={shouldReduceMotion ? undefined : { opacity: 1, y: 0 }}
-          transition={{
-            type: 'spring',
-            stiffness: 260,
-            damping: 26,
-            delay: 0.06,
-          }}
-          className="h-full"
-        >
+        <div className="h-full">
           <HeroCarouselBox products={products} />
-        </motion.div>
+        </div>
       </div>
     </section>
   );

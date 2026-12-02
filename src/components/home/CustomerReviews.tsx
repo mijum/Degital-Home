@@ -86,14 +86,13 @@ export function CustomerReviews({ reviews = REVIEWS }: CustomerReviewsProps) {
         </div>
 
         <div className="flex items-center gap-2.5">
-          <motion.button
+          <button
             type="button"
-            whileTap={shouldReduceMotion ? undefined : { scale: 0.96 }}
             onClick={() => setIsPaused((p) => !p)}
             aria-label={
               isPaused ? 'Resume review rotation' : 'Pause review rotation'
             }
-            className="glass-sm theme-text-secondary inline-flex h-10 items-center gap-1.5 rounded-full px-3.5 text-xs font-bold transition hover:scale-105"
+            className="glass-sm theme-text-secondary inline-flex h-10 items-center gap-1.5 rounded-full px-3.5 text-xs font-bold transition-transform duration-150 ease-out hover:scale-105 active:scale-[0.97]"
           >
             {isPaused || shouldReduceMotion ? (
               <>
@@ -106,17 +105,16 @@ export function CustomerReviews({ reviews = REVIEWS }: CustomerReviewsProps) {
                 <span>Pause</span>
               </>
             )}
-          </motion.button>
+          </button>
 
-          <motion.button
+          <button
             type="button"
-            whileTap={shouldReduceMotion ? undefined : { scale: 0.96 }}
             onClick={shuffleReviews}
-            className="glass-sm theme-text-accent inline-flex h-10 items-center gap-2 rounded-full px-4 text-xs font-bold transition hover:-translate-y-0.5 hover:shadow-md sm:text-sm"
+            className="glass-sm theme-text-accent inline-flex h-10 items-center gap-2 rounded-full px-4 text-xs font-bold transition-all duration-150 ease-out hover:-translate-y-0.5 hover:shadow-md active:scale-[0.97] sm:text-sm"
           >
             <Shuffle className="h-4 w-4" aria-hidden="true" />
             Shuffle Reviews
-          </motion.button>
+          </button>
         </div>
       </div>
 
@@ -125,10 +123,10 @@ export function CustomerReviews({ reviews = REVIEWS }: CustomerReviewsProps) {
         initial={
           shouldReduceMotion || shuffleBatch === 0
             ? false
-            : { opacity: 0.85, y: 10 }
+            : { opacity: 0.88, y: 6 }
         }
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.28, ease: 'easeOut' }}
+        transition={{ duration: 0.2, ease: 'easeOut' }}
         className="grid grid-cols-1 gap-5 md:grid-cols-3"
       >
         {visibleReviews.map((review, idx) => (

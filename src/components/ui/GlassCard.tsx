@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useRef } from 'react';
+import React, { memo, useCallback, useRef } from 'react';
 import {
   computeRelativeMouseCoords,
   type GlassTier,
@@ -21,7 +21,7 @@ export interface GlassCardProps extends React.HTMLAttributes<HTMLElement> {
   children: React.ReactNode;
 }
 
-export function GlassCard({
+export const GlassCard = memo(function GlassCard({
   as: Component = 'div',
   tier = 'md',
   interactive = true,
@@ -29,33 +29,49 @@ export function GlassCard({
   accentGlow,
   className = '',
   style,
+  onMouseEnter,
   onMouseMove,
   children,
   ...rest
 }: GlassCardProps) {
   const ref = useRef<HTMLElement | null>(null);
+  const sheenRef = useRef<HTMLSpanElement | null>(null);
+  const rectRef = useRef<{ left: number; top: number; width: number; height: number } | null>(null);
   const rafRef = useRef<number | null>(null);
+
+  const handleMouseEnter = useCallback(
+    (event: React.MouseEvent<HTMLElement>) => {
+      onMouseEnter?.(event);
+      if (!interactive || !ref.current) return;
+      const r = ref.current.getBoundingClientRect();
+      rectRef.current = {
+        left: r.left,
+        top: r.top,
+        width: r.width,
+        height: r.height,
+      };
+    },
+    [interactive, onMouseEnter]
+  );
 
   const handleMouseMove = useCallback(
     (event: React.MouseEvent<HTMLElement>) => {
       onMouseMove?.(event);
       if (!interactive) return;
 
+      const sheen = sheenRef.current;
       const el = ref.current;
-      if (!el) return;
+      if (!sheen || !el) return;
 
       const { clientX, clientY } = event;
-      if (rafRef.current !== null) {
-        window.cancelAnimationFrame(rafRef.current);
-      }
+      if (rafRef.current !== null) return;
 
       rafRef.current = window.requestAnimationFrame(() => {
-        const rect = el.getBoundingClientRect();
+        rafRef.current = null;
+        const rect = rectRef.current ?? el.getBoundingClientRect();
         const coords = computeRelativeMouseCoords(clientX, clientY, rect);
-        el.style.setProperty('--mouse-x', `${coords.x}px`);
-        el.style.setProperty('--mouse-y', `${coords.y}px`);
-        el.style.setProperty('--mouse-x-pct', `${coords.xPercent}%`);
-        el.style.setProperty('--mouse-y-pct', `${coords.yPercent}%`);
+        sheen.style.setProperty('--mouse-x', `${coords.x}px`);
+        sheen.style.setProperty('--mouse-y', `${coords.y}px`);
       });
     },
     [interactive, onMouseMove]
@@ -71,6 +87,7 @@ export function GlassCard({
   return (
     <Component
       ref={ref as React.RefObject<HTMLDivElement>}
+      onMouseEnter={handleMouseEnter}
       onMouseMove={handleMouseMove}
       style={combinedStyle}
       className={`${TIER_CLASS_MAP[tier]} ${
@@ -78,7 +95,14 @@ export function GlassCard({
       } glass-grain relative ${floatClassName} ${className}`.trim()}
       {...rest}
     >
+      {interactive && (
+        <span
+          ref={sheenRef}
+          aria-hidden="true"
+          className="glass-specular-layer pointer-events-none"
+        />
+      )}
       {children}
     </Component>
   );
-}
+});

@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import {
   ArrowLeft,
   Check,
@@ -50,6 +50,13 @@ export function ProductDetailClient({
   const { addItem, setIsCartOpen } = useCart();
   const shouldReduceMotion = Boolean(useReducedMotion());
   const [showFullComparison, setShowFullComparison] = useState(false);
+  const [justAdded, setJustAdded] = useState(false);
+
+  useEffect(() => {
+    if (!justAdded) return;
+    const t = window.setTimeout(() => setJustAdded(false), 950);
+    return () => window.clearTimeout(t);
+  }, [justAdded]);
 
   const deliveryTypes = useMemo(() => {
     const unique: DeliveryType[] = [];
@@ -125,6 +132,7 @@ export function ProductDetailClient({
         >
           <Link
             href="/"
+            prefetch={true}
             className="theme-text-secondary inline-flex items-center gap-1 transition hover:text-indigo-500"
           >
             <Home className="h-3.5 w-3.5" aria-hidden="true" />
@@ -133,6 +141,7 @@ export function ProductDetailClient({
           <span className="theme-text-muted">/</span>
           <Link
             href="/products"
+            prefetch={true}
             className="theme-text-secondary transition hover:text-indigo-500"
           >
             Products
@@ -145,7 +154,8 @@ export function ProductDetailClient({
 
         <Link
           href="/products"
-          className="glass-sm theme-text-secondary hidden items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-bold transition hover:scale-105 sm:inline-flex"
+          prefetch={true}
+          className="glass-sm theme-text-secondary hidden items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-bold transition-transform duration-150 active:scale-[0.97] sm:inline-flex"
         >
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
           <span>Back to Subscriptions</span>
@@ -372,7 +382,7 @@ export function ProductDetailClient({
                   type="button"
                   onClick={() => setShowFullComparison((prev) => !prev)}
                   aria-expanded={showFullComparison}
-                  className="glass-sm theme-text-accent inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-bold transition hover:scale-105"
+                  className="glass-sm theme-text-accent inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-bold transition-transform duration-150 ease-out active:scale-95"
                 >
                   <Info className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>
@@ -398,18 +408,15 @@ export function ProductDetailClient({
                       .map((v) => v.price_bdt)
                   );
                   return (
-                    <motion.button
+                    <button
                       key={type}
                       type="button"
-                      whileTap={
-                        shouldReduceMotion ? undefined : { scale: 0.98 }
-                      }
                       onClick={() => handleSelectDelivery(type)}
                       aria-pressed={isActive}
-                      className={`relative flex flex-col overflow-hidden rounded-xl p-4 text-left transition ${
+                      className={`relative flex flex-col overflow-hidden rounded-xl p-4 text-left transition-transform duration-150 ease-out active:scale-[0.98] ${
                         isActive
                           ? 'text-white'
-                          : 'glass-sm theme-text-primary hover:scale-[1.01]'
+                          : 'glass-sm theme-text-primary'
                       }`}
                     >
                       {isActive && (
@@ -417,8 +424,8 @@ export function ProductDetailClient({
                           layoutId="pdp-access-type-pill"
                           transition={{
                             type: 'spring',
-                            stiffness: 380,
-                            damping: 30,
+                            stiffness: 500,
+                            damping: 34,
                           }}
                           className="pointer-events-none absolute inset-0 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 shadow-lg shadow-indigo-500/30"
                         />
@@ -446,7 +453,7 @@ export function ProductDetailClient({
                               ? 'Official family invitation to your account'
                               : 'Dedicated PIN-locked profile slot'}
                       </span>
-                    </motion.button>
+                    </button>
                   );
                 })}
               </div>
@@ -500,59 +507,50 @@ export function ProductDetailClient({
                   </div>
                 </div>
 
-                <AnimatePresence initial={false}>
-                  {showFullComparison && (
-                    <motion.div
-                      initial={
-                        shouldReduceMotion
-                          ? false
-                          : { opacity: 0, height: 0 }
-                      }
-                      animate={{ opacity: 1, height: 'auto' }}
-                      exit={
-                        shouldReduceMotion
-                          ? undefined
-                          : { opacity: 0, height: 0 }
-                      }
-                      transition={{ duration: 0.22, ease: 'easeOut' }}
-                      className="overflow-hidden"
-                    >
-                      <div className="theme-divider mt-3.5 grid grid-cols-1 gap-3 border-t pt-3.5 sm:grid-cols-2">
-                        {comparisonPair.map((spec) => {
-                          const isCurrent =
-                            spec.deliveryType === selectedDelivery;
-                          return (
-                            <div
-                              key={spec.deliveryType}
-                              className={`rounded-xl p-3 text-xs ${
-                                isCurrent
-                                  ? 'theme-chip ring-1 ring-indigo-500/40'
-                                  : 'glass-sm'
-                              }`}
-                            >
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="theme-text-primary font-extrabold">
-                                  {spec.shortLabel}
-                                </span>
-                                <span className="theme-text-accent text-[10px] font-bold">
-                                  {spec.highlightTag}
-                                </span>
-                              </div>
-                              <p className="theme-text-secondary mt-1 font-semibold">
-                                {spec.headline}
-                              </p>
-                              <ul className="theme-text-muted mt-2 space-y-1 text-[11px] font-medium">
-                                <li>• {spec.devices}</li>
-                                <li>• {spec.pinSecurity}</li>
-                                <li>• {spec.warranty}</li>
-                              </ul>
+                {showFullComparison && (
+                  <motion.div
+                    initial={
+                      shouldReduceMotion ? false : { opacity: 0, y: -4 }
+                    }
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.16, ease: 'easeOut' }}
+                    className="overflow-hidden"
+                  >
+                    <div className="theme-divider mt-3.5 grid grid-cols-1 gap-3 border-t pt-3.5 sm:grid-cols-2">
+                      {comparisonPair.map((spec) => {
+                        const isCurrent =
+                          spec.deliveryType === selectedDelivery;
+                        return (
+                          <div
+                            key={spec.deliveryType}
+                            className={`rounded-xl p-3 text-xs ${
+                              isCurrent
+                                ? 'theme-chip ring-1 ring-indigo-500/40'
+                                : 'glass-sm'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="theme-text-primary font-extrabold">
+                                {spec.shortLabel}
+                              </span>
+                              <span className="theme-text-accent text-[10px] font-bold">
+                                {spec.highlightTag}
+                              </span>
                             </div>
-                          );
-                        })}
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
+                            <p className="theme-text-secondary mt-1 font-semibold">
+                              {spec.headline}
+                            </p>
+                            <ul className="theme-text-muted mt-2 space-y-1 text-[11px] font-medium">
+                              <li>• {spec.devices}</li>
+                              <li>• {spec.pinSecurity}</li>
+                              <li>• {spec.warranty}</li>
+                            </ul>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </motion.div>
+                )}
               </div>
             </div>
           </GlassCard>
@@ -591,7 +589,7 @@ export function ProductDetailClient({
                         type="button"
                         onClick={() => setSelectedVariantId(variant.id)}
                         aria-label={`Quick select ${shortTag} duration`}
-                        className={`relative rounded-full px-3 py-1 text-xs font-extrabold transition ${
+                        className={`relative rounded-full px-3 py-1 text-xs font-extrabold transition-transform duration-150 ease-out active:scale-95 ${
                           isSelected
                             ? 'text-white'
                             : 'theme-text-secondary hover:text-indigo-500'
@@ -602,8 +600,8 @@ export function ProductDetailClient({
                             layoutId="pdp-duration-quick-pill"
                             transition={{
                               type: 'spring',
-                              stiffness: 420,
-                              damping: 32,
+                              stiffness: 500,
+                              damping: 34,
                             }}
                             className="pointer-events-none absolute inset-0 rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 shadow-sm"
                           />
@@ -628,18 +626,15 @@ export function ProductDetailClient({
                 const pillText = savings.saveBadgeText;
 
                 return (
-                  <motion.button
+                  <button
                     key={variant.id}
                     type="button"
-                    whileTap={
-                      shouldReduceMotion ? undefined : { scale: 0.98 }
-                    }
                     onClick={() => setSelectedVariantId(variant.id)}
                     aria-pressed={isSelected}
-                    className={`relative flex flex-col justify-between rounded-2xl p-4 text-left transition ${
+                    className={`relative flex flex-col justify-between rounded-2xl p-4 text-left transition-transform duration-150 ease-out active:scale-[0.98] ${
                       isSelected
                         ? 'theme-text-primary'
-                        : 'glass-inset theme-text-primary hover:scale-[1.01]'
+                        : 'glass-inset theme-text-primary'
                     }`}
                   >
                     {isSelected && (
@@ -647,15 +642,15 @@ export function ProductDetailClient({
                         layoutId="pdp-duration-card-highlight"
                         transition={{
                           type: 'spring',
-                          stiffness: 380,
-                          damping: 30,
+                          stiffness: 500,
+                          damping: 34,
                         }}
                         className="theme-chip pointer-events-none absolute inset-0 rounded-2xl ring-2 ring-indigo-500 shadow-lg shadow-indigo-500/15"
                       />
                     )}
 
                     {pillText && (
-                      <span className="absolute -top-2.5 right-3 z-20 rounded-full bg-gradient-to-r from-emerald-500 to-indigo-600 px-2.5 py-0.5 text-[10px] font-bold text-white shadow-sm">
+                      <span className="pointer-events-none absolute -top-2.5 right-3 z-20 rounded-full bg-gradient-to-r from-emerald-500 to-indigo-600 px-2.5 py-0.5 text-[10px] font-bold text-white shadow-sm">
                         {pillText}
                       </span>
                     )}
@@ -693,7 +688,7 @@ export function ProductDetailClient({
                     <span className="theme-text-muted relative z-10 mt-1 text-xs font-semibold tabular-nums">
                       {formatBDT(perMonth)} / month effective
                     </span>
-                  </motion.button>
+                  </button>
                 );
               })}
             </div>
@@ -723,37 +718,26 @@ export function ProductDetailClient({
                   <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-bold text-emerald-500 ring-1 ring-emerald-500/30 tabular-nums">
                     {formatBDT(monthlyRate)}/mo
                   </span>
-                  <AnimatePresence initial={false}>
-                    {activeSavings.percentSaved > 0 && (
-                      <motion.span
-                        key={`save-${activeVariant.id}`}
-                        initial={
-                          shouldReduceMotion
-                            ? false
-                            : { opacity: 0, scale: 0.85, y: 4 }
-                        }
-                        animate={{ opacity: 1, scale: 1, y: 0 }}
-                        exit={
-                          shouldReduceMotion
-                            ? undefined
-                            : { opacity: 0, scale: 0.85, y: -4 }
-                        }
-                        transition={{
-                          type: 'spring',
-                          stiffness: 420,
-                          damping: 26,
-                        }}
-                        className="inline-flex items-center gap-1 rounded-full bg-emerald-500 px-2.5 py-0.5 text-xs font-extrabold text-white shadow-sm shadow-emerald-500/30 tabular-nums"
-                      >
-                        <span>Save {activeSavings.percentSaved}%</span>
-                        {activeSavings.isMultiMonth && (
-                          <span>
-                            (৳{activeSavings.amountSavedBdt.toLocaleString('en-BD')})
-                          </span>
-                        )}
-                      </motion.span>
-                    )}
-                  </AnimatePresence>
+                  {activeSavings.percentSaved > 0 && (
+                    <motion.span
+                      key={`save-${activeVariant.id}`}
+                      initial={
+                        shouldReduceMotion
+                          ? false
+                          : { opacity: 0, scale: 0.9, y: 2 }
+                      }
+                      animate={{ opacity: 1, scale: 1, y: 0 }}
+                      transition={{ duration: 0.16, ease: 'easeOut' }}
+                      className="inline-flex items-center gap-1 rounded-full bg-emerald-500 px-2.5 py-0.5 text-xs font-extrabold text-white shadow-sm shadow-emerald-500/30 tabular-nums"
+                    >
+                      <span>Save {activeSavings.percentSaved}%</span>
+                      {activeSavings.isMultiMonth && (
+                        <span>
+                          (৳{activeSavings.amountSavedBdt.toLocaleString('en-BD')})
+                        </span>
+                      )}
+                    </motion.span>
+                  )}
                 </div>
               </div>
 
@@ -767,31 +751,45 @@ export function ProductDetailClient({
             </div>
 
             <div className="relative z-10 grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <motion.button
+              <button
                 type="button"
-                whileTap={shouldReduceMotion ? undefined : { scale: 0.97 }}
-                onClick={() => addItem(product, activeVariant)}
-                className="glass-sm theme-text-primary group/cart flex h-13 items-center justify-center gap-2 rounded-full px-6 text-sm font-bold transition hover:-translate-y-0.5"
+                onClick={() => {
+                  setJustAdded(true);
+                  addItem(product, activeVariant);
+                }}
+                className={`group/cart flex h-13 items-center justify-center gap-2 rounded-full px-6 text-sm font-bold transition-transform duration-150 ease-out active:scale-[0.97] ${
+                  justAdded
+                    ? 'bg-emerald-600 text-white shadow-md shadow-emerald-500/25'
+                    : 'glass-sm theme-text-primary'
+                }`}
               >
-                <ShoppingCart
-                  className="h-4 w-4 transition-transform duration-200 group-hover/cart:scale-110"
-                  aria-hidden="true"
-                />
-                <span>Add to Cart</span>
-              </motion.button>
+                {justAdded ? (
+                  <>
+                    <Check className="h-4 w-4" aria-hidden="true" />
+                    <span>Added to Cart ✓</span>
+                  </>
+                ) : (
+                  <>
+                    <ShoppingCart
+                      className="h-4 w-4 transition-transform duration-150 group-hover/cart:scale-110"
+                      aria-hidden="true"
+                    />
+                    <span>Add to Cart</span>
+                  </>
+                )}
+              </button>
 
-              <motion.button
+              <button
                 type="button"
-                whileTap={shouldReduceMotion ? undefined : { scale: 0.97 }}
                 onClick={handleBuyNow}
-                className="group/buy flex h-13 items-center justify-center gap-2 rounded-full bg-gradient-to-r from-indigo-600 via-violet-600 to-indigo-600 px-6 text-sm font-bold text-white shadow-lg shadow-indigo-500/30 transition hover:-translate-y-0.5 hover:shadow-xl"
+                className="group/buy flex h-13 items-center justify-center gap-2 rounded-full bg-gradient-to-r from-indigo-600 via-violet-600 to-indigo-600 px-6 text-sm font-bold text-white shadow-lg shadow-indigo-500/30 transition-all duration-150 ease-out hover:shadow-xl active:scale-[0.97]"
               >
                 <Zap
-                  className="h-4 w-4 transition-transform duration-200 group-hover/buy:scale-110"
+                  className="h-4 w-4 transition-transform duration-150 group-hover/buy:scale-110"
                   aria-hidden="true"
                 />
                 <span>Buy Now with bKash</span>
-              </motion.button>
+              </button>
             </div>
 
             <div className="theme-text-muted relative z-10 flex flex-col items-center justify-between gap-2 pt-1 text-xs font-semibold sm:flex-row">
@@ -823,7 +821,7 @@ export function ProductDetailClient({
                 href={settings.whatsapp_url}
                 target="_blank"
                 rel="noreferrer"
-                className="glass-inset group flex items-center gap-2.5 rounded-2xl p-3 transition hover:-translate-y-0.5"
+                className="glass-inset group flex items-center gap-2.5 rounded-2xl p-3 transition-transform duration-150 ease-out hover:-translate-y-0.5 active:scale-[0.98]"
               >
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-500 transition-transform group-hover:scale-110">
                   <MessageCircle className="h-4 w-4" aria-hidden="true" />
@@ -842,7 +840,7 @@ export function ProductDetailClient({
                 href={settings.facebook_url}
                 target="_blank"
                 rel="noreferrer"
-                className="glass-inset group flex items-center gap-2.5 rounded-2xl p-3 transition hover:-translate-y-0.5"
+                className="glass-inset group flex items-center gap-2.5 rounded-2xl p-3 transition-transform duration-150 ease-out hover:-translate-y-0.5 active:scale-[0.98]"
               >
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-500/15 text-blue-500 transition-transform group-hover:scale-110">
                   <MessageCircle className="h-4 w-4" aria-hidden="true" />
@@ -861,7 +859,7 @@ export function ProductDetailClient({
                 href={settings.telegram_url}
                 target="_blank"
                 rel="noreferrer"
-                className="glass-inset group flex items-center gap-2.5 rounded-2xl p-3 transition hover:-translate-y-0.5"
+                className="glass-inset group flex items-center gap-2.5 rounded-2xl p-3 transition-transform duration-150 ease-out hover:-translate-y-0.5 active:scale-[0.98]"
               >
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 text-sky-500 transition-transform group-hover:scale-110">
                   <Send className="h-4 w-4" aria-hidden="true" />

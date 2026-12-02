@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { memo, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { motion, useReducedMotion } from 'framer-motion';
+import { motion } from 'framer-motion';
 import {
   ArrowUpDown,
+  Check,
   CheckCircle2,
   Headphones,
   Plus,
@@ -37,6 +38,175 @@ const FLOAT_DELAYS = [
   'glass-float-delay-3',
 ];
 
+const CatalogProductCard = memo(function CatalogProductCard({
+  product,
+  idx,
+  onAdd,
+}: {
+  product: Product;
+  idx: number;
+  onAdd: (product: Product) => void;
+}) {
+  const [justAdded, setJustAdded] = useState(false);
+
+  useEffect(() => {
+    if (!justAdded) return;
+    const t = window.setTimeout(() => setJustAdded(false), 850);
+    return () => window.clearTimeout(t);
+  }, [justAdded]);
+
+  const maxSave = useMemo(
+    () =>
+      Math.max(
+        0,
+        ...product.variants.map((v) =>
+          v.original_price_bdt && v.original_price_bdt > v.price_bdt
+            ? Math.round(
+                ((v.original_price_bdt - v.price_bdt) / v.original_price_bdt) *
+                  100
+              )
+            : 0
+        )
+      ),
+    [product.variants]
+  );
+
+  return (
+    <GlassCard
+      as="article"
+      tier="md"
+      floatClassName={`glass-float ${FLOAT_DELAYS[idx % FLOAT_DELAYS.length]}`}
+      className="group flex flex-col justify-between overflow-hidden rounded-3xl p-6"
+    >
+      <div
+        aria-hidden="true"
+        className="pointer-events-none -right-8 -top-8 absolute h-32 w-32 rounded-full opacity-25 transition-transform duration-500 group-hover:scale-125"
+        style={{
+          background: `radial-gradient(circle, ${product.brand_color} 0%, transparent 70%)`,
+        }}
+      />
+
+      <Link
+        href={`/products/${product.slug}`}
+        prefetch={true}
+        draggable={false}
+        className="relative z-10 block rounded-2xl focus-visible:outline-offset-4"
+      >
+        {/* Top Row: Glowing Brand Tile + Category & Discount Kicker */}
+        <div className="mb-4 flex items-start justify-between gap-2">
+          <div
+            className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${product.brand_gradient} text-white transition-transform duration-200 group-hover:scale-105`}
+            style={{
+              boxShadow: `0 12px 26px -6px ${product.glow_color}`,
+            }}
+          >
+            <BrandIcon iconKey={product.icon_key} className="h-8 w-8" />
+          </div>
+
+          <div className="flex flex-col items-end gap-1.5">
+            <span className="theme-text-muted whitespace-nowrap text-xs font-bold">
+              {product.category}
+            </span>
+            {maxSave > 0 ? (
+              <span className="whitespace-nowrap rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-bold text-emerald-500 ring-1 ring-emerald-500/30">
+                Save up to {maxSave}%
+              </span>
+            ) : product.badge ? (
+              <span className="glass-sm theme-text-primary whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold">
+                {product.badge}
+              </span>
+            ) : null}
+          </div>
+        </div>
+
+        {/* Delivery Indicator + Title + Tagline */}
+        <div className="mb-4 space-y-1.5">
+          <div className="flex items-center gap-1.5">
+            <span className="theme-text-emerald text-[11px] font-bold">
+              {product.variants[0]?.delivery_type ?? 'Instant Delivery'}
+            </span>
+          </div>
+          <h2 className="theme-text-primary text-lg font-extrabold tracking-tight group-hover:underline">
+            {product.name}
+          </h2>
+          <p className="theme-text-secondary text-xs font-medium leading-relaxed">
+            {product.description}
+          </p>
+        </div>
+
+        {/* Feature Bullets Box */}
+        <div className="glass-inset mb-5 space-y-1.5 rounded-2xl px-3.5 py-3">
+          {product.features.slice(0, 2).map((feat) => (
+            <div
+              key={feat}
+              className="theme-text-primary flex items-center gap-2 text-xs font-medium"
+            >
+              <CheckCircle2
+                className="h-3.5 w-3.5 shrink-0 text-emerald-500"
+                aria-hidden="true"
+              />
+              <span className="truncate">{feat}</span>
+            </div>
+          ))}
+        </div>
+      </Link>
+
+      {/* Footer: Price & Action Buttons */}
+      <div className="theme-divider relative z-10 flex items-center justify-between gap-2 border-t pt-4">
+        <div className="shrink-0">
+          <span className="theme-text-muted block text-[10px] font-bold uppercase tracking-wider">
+            Starting Plan
+          </span>
+          <div className="flex items-baseline gap-1">
+            <AnimatedPriceBDT
+              amount={product.starting_price_bdt}
+              suffix={product.billing_cycle_label}
+              className="theme-text-primary text-2xl font-extrabold"
+            />
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <Link
+            href={`/products/${product.slug}`}
+            prefetch={true}
+            className="glass-sm theme-text-primary inline-flex items-center justify-center rounded-full px-3.5 py-2 text-xs font-bold transition-transform duration-150 ease-out active:scale-[0.97]"
+          >
+            Details
+          </Link>
+          <button
+            type="button"
+            onClick={() => {
+              setJustAdded(true);
+              onAdd(product);
+            }}
+            className={`group/add inline-flex items-center gap-1 rounded-full px-3.5 py-2 text-xs font-bold text-white shadow-md transition-all duration-150 ease-out active:scale-[0.97] ${
+              justAdded
+                ? 'bg-emerald-600 shadow-emerald-500/25'
+                : 'bg-gradient-to-r from-indigo-600 to-violet-600 shadow-indigo-500/25 hover:from-indigo-500 hover:to-violet-500'
+            }`}
+          >
+            {justAdded ? (
+              <>
+                <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Added</span>
+              </>
+            ) : (
+              <>
+                <Plus
+                  className="h-3.5 w-3.5 transition-transform duration-150 group-hover/add:rotate-90"
+                  aria-hidden="true"
+                />
+                <span>Add</span>
+              </>
+            )}
+          </button>
+        </div>
+      </div>
+    </GlassCard>
+  );
+});
+
 interface ProductsCatalogClientProps {
   products?: Product[];
 }
@@ -45,7 +215,6 @@ export function ProductsCatalogClient({
   products = PRODUCTS,
 }: ProductsCatalogClientProps) {
   const { addItem, searchQuery, setSearchQuery } = useCart();
-  const shouldReduceMotion = Boolean(useReducedMotion());
   const [selectedCategory, setSelectedCategory] =
     useState<CategoryFilter>('All');
   const [sortMode, setSortMode] = useState<SortMode>('popular');
@@ -172,13 +341,12 @@ export function ProductsCatalogClient({
                   ? products.length
                   : products.filter((p) => p.category === cat).length;
               return (
-                <motion.button
+                <button
                   key={cat}
                   type="button"
-                  whileTap={shouldReduceMotion ? undefined : { scale: 0.97 }}
                   onClick={() => setSelectedCategory(cat)}
                   aria-pressed={active}
-                  className={`relative shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                  className={`relative shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-bold transition-transform duration-150 ease-out active:scale-[0.97] ${
                     active
                       ? 'text-white'
                       : 'glass-inset theme-text-secondary hover:opacity-90'
@@ -189,8 +357,8 @@ export function ProductsCatalogClient({
                       layoutId="catalog-category-pill"
                       transition={{
                         type: 'spring',
-                        stiffness: 420,
-                        damping: 32,
+                        stiffness: 500,
+                        damping: 34,
                       }}
                       className="pointer-events-none absolute inset-0 rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 shadow-sm shadow-indigo-500/30"
                     />
@@ -198,7 +366,7 @@ export function ProductsCatalogClient({
                   <span className="relative z-10 tabular-nums">
                     {cat} ({count})
                   </span>
-                </motion.button>
+                </button>
               );
             })}
           </div>
@@ -268,7 +436,7 @@ export function ProductsCatalogClient({
                 setSelectedCategory('All');
                 setSearchQuery('');
               }}
-              className="mt-4 inline-flex items-center rounded-full bg-indigo-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-indigo-700"
+              className="mt-4 inline-flex items-center rounded-full bg-indigo-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm transition-transform duration-150 hover:bg-indigo-700 active:scale-95"
             >
               Reset Filters
             </button>
@@ -276,139 +444,12 @@ export function ProductsCatalogClient({
         ) : (
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
             {visibleProducts.map((product, idx) => (
-              <GlassCard
+              <CatalogProductCard
                 key={product.id}
-                as="article"
-                tier="md"
-                floatClassName={`glass-float ${FLOAT_DELAYS[idx % FLOAT_DELAYS.length]}`}
-                className="group flex flex-col justify-between overflow-hidden rounded-3xl p-6 hover:-translate-y-1.5"
-              >
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none -right-8 -top-8 absolute h-32 w-32 rounded-full opacity-25 transition-transform duration-500 group-hover:scale-125"
-                  style={{
-                    background: `radial-gradient(circle, ${product.brand_color} 0%, transparent 70%)`,
-                  }}
-                />
-
-                <Link
-                  href={`/products/${product.slug}`}
-                  draggable={false}
-                  className="relative z-10 block rounded-2xl focus-visible:outline-offset-4"
-                >
-                  {/* Top Row: Glowing Brand Tile + Category & Discount Kicker */}
-                  <div className="mb-4 flex items-start justify-between gap-2">
-                    <div
-                      className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${product.brand_gradient} text-white transition-transform duration-300 group-hover:scale-105`}
-                      style={{
-                        boxShadow: `0 12px 26px -6px ${product.glow_color}`,
-                      }}
-                    >
-                      <BrandIcon iconKey={product.icon_key} className="h-8 w-8" />
-                    </div>
-
-                    <div className="flex flex-col items-end gap-1.5">
-                      <span className="theme-text-muted whitespace-nowrap text-xs font-bold">
-                        {product.category}
-                      </span>
-                      {(() => {
-                        const maxSave = Math.max(
-                          0,
-                          ...product.variants.map((v) =>
-                            v.original_price_bdt &&
-                            v.original_price_bdt > v.price_bdt
-                              ? Math.round(
-                                  ((v.original_price_bdt - v.price_bdt) /
-                                    v.original_price_bdt) *
-                                    100
-                                )
-                              : 0
-                          )
-                        );
-                        return maxSave > 0 ? (
-                          <span className="whitespace-nowrap rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-bold text-emerald-500 ring-1 ring-emerald-500/30">
-                            Save up to {maxSave}%
-                          </span>
-                        ) : product.badge ? (
-                          <span className="glass-sm theme-text-primary whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold">
-                            {product.badge}
-                          </span>
-                        ) : null;
-                      })()}
-                    </div>
-                  </div>
-
-                  {/* Delivery Indicator + Title + Tagline */}
-                  <div className="mb-4 space-y-1.5">
-                    <div className="flex items-center gap-1.5">
-                      <span className="theme-text-emerald text-[11px] font-bold">
-                        {product.variants[0]?.delivery_type ?? 'Instant Delivery'}
-                      </span>
-                    </div>
-                    <h2 className="theme-text-primary text-lg font-extrabold tracking-tight group-hover:underline">
-                      {product.name}
-                    </h2>
-                    <p className="theme-text-secondary text-xs font-medium leading-relaxed">
-                      {product.description}
-                    </p>
-                  </div>
-
-                  {/* Feature Bullets Box */}
-                  <div className="glass-inset mb-5 space-y-1.5 rounded-2xl px-3.5 py-3">
-                    {product.features.slice(0, 2).map((feat) => (
-                      <div
-                        key={feat}
-                        className="theme-text-primary flex items-center gap-2 text-xs font-medium"
-                      >
-                        <CheckCircle2
-                          className="h-3.5 w-3.5 shrink-0 text-emerald-500"
-                          aria-hidden="true"
-                        />
-                        <span className="truncate">{feat}</span>
-                      </div>
-                    ))}
-                  </div>
-                </Link>
-
-                {/* Footer: Price & Action Buttons */}
-                <div className="theme-divider relative z-10 flex items-center justify-between gap-2 border-t pt-4">
-                  <div className="shrink-0">
-                    <span className="theme-text-muted block text-[10px] font-bold uppercase tracking-wider">
-                      Starting Plan
-                    </span>
-                    <div className="flex items-baseline gap-1">
-                      <AnimatedPriceBDT
-                        amount={product.starting_price_bdt}
-                        suffix={product.billing_cycle_label}
-                        className="theme-text-primary text-2xl font-extrabold"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <Link
-                      href={`/products/${product.slug}`}
-                      className="glass-sm theme-text-primary inline-flex items-center justify-center rounded-full px-3.5 py-2 text-xs font-bold transition hover:scale-105"
-                    >
-                      Details
-                    </Link>
-                    <motion.button
-                      type="button"
-                      whileTap={
-                        shouldReduceMotion ? undefined : { scale: 0.97 }
-                      }
-                      onClick={() => addItem(product)}
-                      className="group/add inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 px-3.5 py-2 text-xs font-bold text-white shadow-md shadow-indigo-500/25 transition hover:from-indigo-500 hover:to-violet-500"
-                    >
-                      <Plus
-                        className="h-3.5 w-3.5 transition-transform duration-200 group-hover/add:rotate-90"
-                        aria-hidden="true"
-                      />
-                      <span>Add</span>
-                    </motion.button>
-                  </div>
-                </div>
-              </GlassCard>
+                product={product}
+                idx={idx}
+                onAdd={addItem}
+              />
             ))}
           </div>
         )}

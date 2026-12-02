@@ -2,6 +2,7 @@
 
 import React, {
   Suspense,
+  useCallback,
   useEffect,
   useId,
   useRef,
@@ -10,7 +11,7 @@ import React, {
 } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { motion, useReducedMotion } from 'framer-motion';
+import { motion } from 'framer-motion';
 import {
   ArrowRight,
   Menu,
@@ -35,24 +36,37 @@ const NAV_LINKS = [
   { label: 'Reviews', href: '/#reviews' },
 ];
 
-function isNavLinkActive(pathname: string, href: string) {
-  if (href === '/') return pathname === '/';
+function isNavLinkActive(pathname: string, activeHash: string, href: string) {
   if (href === '/products') return pathname.startsWith('/products');
+  if (href.startsWith('/#')) {
+    return pathname === '/' && activeHash === href.slice(1);
+  }
+  if (href === '/') {
+    return pathname === '/' && (!activeHash || activeHash === '#');
+  }
   return false;
 }
 
-function DesktopNavLinks() {
+function DesktopNavLinks({
+  activeHash,
+  onNavClick,
+}: {
+  activeHash: string;
+  onNavClick: (e: React.MouseEvent<HTMLAnchorElement>, href: string) => void;
+}) {
   const pathname = usePathname();
   return (
     <ul className="hidden items-center gap-1 lg:flex">
       {NAV_LINKS.map((link) => {
-        const active = isNavLinkActive(pathname, link.href);
+        const active = isNavLinkActive(pathname, activeHash, link.href);
         return (
           <li key={link.href}>
             <Link
               href={link.href}
+              prefetch={true}
+              onClick={(e) => onNavClick(e, link.href)}
               aria-current={active ? 'page' : undefined}
-              className={`relative inline-flex items-center whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm font-semibold transition ${
+              className={`relative inline-flex items-center whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm font-semibold transition-transform duration-150 ease-out active:scale-[0.97] ${
                 active
                   ? 'theme-text-accent'
                   : 'theme-text-secondary hover:bg-indigo-500/10 hover:text-indigo-500'
@@ -63,8 +77,8 @@ function DesktopNavLinks() {
                   layoutId="navbar-active-pill"
                   transition={{
                     type: 'spring',
-                    stiffness: 400,
-                    damping: 32,
+                    stiffness: 500,
+                    damping: 34,
                   }}
                   className="theme-chip pointer-events-none absolute inset-0 -z-10 rounded-full ring-1 ring-indigo-500/30"
                 />
@@ -78,19 +92,26 @@ function DesktopNavLinks() {
   );
 }
 
-function MobileNavLinks({ onNavigate }: { onNavigate: () => void }) {
+function MobileNavLinks({
+  activeHash,
+  onNavClick,
+}: {
+  activeHash: string;
+  onNavClick: (e: React.MouseEvent<HTMLAnchorElement>, href: string) => void;
+}) {
   const pathname = usePathname();
   return (
     <ul className="grid gap-1.5">
       {NAV_LINKS.map((link) => {
-        const active = isNavLinkActive(pathname, link.href);
+        const active = isNavLinkActive(pathname, activeHash, link.href);
         return (
           <li key={link.href}>
             <Link
               href={link.href}
-              onClick={onNavigate}
+              prefetch={true}
+              onClick={(e) => onNavClick(e, link.href)}
               aria-current={active ? 'page' : undefined}
-              className={`flex items-center justify-between rounded-2xl px-4 py-2.5 text-sm font-semibold transition ${
+              className={`flex items-center justify-between rounded-2xl px-4 py-2.5 text-sm font-semibold transition-transform duration-150 ease-out active:scale-[0.97] ${
                 active
                   ? 'bg-indigo-600 text-white shadow-sm'
                   : 'glass-inset theme-text-primary hover:opacity-90'
@@ -114,6 +135,7 @@ function NavLinksFallback({ variant }: { variant: 'desktop' | 'mobile' }) {
           <li key={link.href}>
             <Link
               href={link.href}
+              prefetch={true}
               className="theme-text-secondary inline-flex items-center whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm font-semibold transition"
             >
               {link.label}
@@ -129,6 +151,7 @@ function NavLinksFallback({ variant }: { variant: 'desktop' | 'mobile' }) {
         <li key={link.href}>
           <Link
             href={link.href}
+            prefetch={true}
             className="glass-inset theme-text-primary flex items-center justify-between rounded-2xl px-4 py-2.5 text-sm font-semibold transition"
           >
             <span>{link.label}</span>
@@ -142,16 +165,17 @@ function NavLinksFallback({ variant }: { variant: 'desktop' | 'mobile' }) {
 
 export function FloatingNavbar() {
   const router = useRouter();
+  const pathname = usePathname();
   const searchInputId = useId();
   const mobileMenuId = useId();
-  const shouldReduceMotion = useReducedMotion();
   const [isSpotlightOpen, setIsSpotlightOpen] = useState(false);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [activeHash, setActiveHash] = useState('');
 
   const {
     items,
     totalItems,
     totalBDT,
-    badgePulseKey,
     searchQuery,
     setSearchQuery,
     isCartOpen,
@@ -162,7 +186,6 @@ export function FloatingNavbar() {
   } = useCart();
 
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const mobilePopoverRef = useRef<HTMLDivElement>(null);
   const hasHydrated = useSyncExternalStore(
     () => () => {},
     () => true,
@@ -172,6 +195,15 @@ export function FloatingNavbar() {
   const visibleTotalItems = hasHydrated ? totalItems : 0;
   const visibleItems = hasHydrated ? items : [];
   const visibleTotalBDT = hasHydrated ? totalBDT : 0;
+
+  useEffect(() => {
+    const syncHash = () => {
+      setActiveHash(window.location.hash || '');
+    };
+    syncHash();
+    window.addEventListener('hashchange', syncHash);
+    return () => window.removeEventListener('hashchange', syncHash);
+  }, [pathname]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -190,14 +222,48 @@ export function FloatingNavbar() {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
         setIsSpotlightOpen((prev) => !prev);
+      } else if (event.key === 'Escape' && isMobileMenuOpen) {
+        setIsMobileMenuOpen(false);
       }
     };
     window.addEventListener('keydown', handleGlobalKeyDown);
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
-  }, []);
+  }, [isMobileMenuOpen]);
+
+  const handleNavClick = useCallback(
+    (e: React.MouseEvent<HTMLAnchorElement>, href: string) => {
+      setIsMobileMenuOpen(false);
+      if (href === '/') {
+        setActiveHash('');
+        if (window.location.pathname === '/') {
+          e.preventDefault();
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          window.history.replaceState(null, '', '/');
+        }
+        return;
+      }
+      if (href.startsWith('/#')) {
+        const hash = href.slice(1);
+        const sectionId = hash.slice(1);
+        setActiveHash(hash);
+        if (window.location.pathname === '/') {
+          const el = document.getElementById(sectionId);
+          if (el) {
+            e.preventDefault();
+            el.scrollIntoView({ behavior: 'smooth' });
+            window.history.replaceState(null, '', href);
+          }
+        }
+      } else {
+        setActiveHash('');
+      }
+    },
+    []
+  );
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    setIsMobileMenuOpen(false);
     if (
       window.location.pathname !== '/' &&
       !window.location.pathname.startsWith('/products')
@@ -208,19 +274,7 @@ export function FloatingNavbar() {
     const target =
       document.getElementById('catalog-grid') ??
       document.getElementById('popular-plans');
-    target?.scrollIntoView({ behavior: shouldReduceMotion ? 'auto' : 'smooth' });
-  };
-
-  const closeMobileMenu = () => {
-    const pop = mobilePopoverRef.current;
-    if (!pop) return;
-    try {
-      if (pop.matches(':popover-open')) {
-        pop.hidePopover();
-      }
-    } catch {
-      // Ignore if popover is unavailable
-    }
+    target?.scrollIntoView({ behavior: 'smooth' });
   };
 
   return (
@@ -231,7 +285,9 @@ export function FloatingNavbar() {
           <div className="flex min-w-0 items-center gap-2.5 sm:gap-5">
             <Link
               href="/"
-              className="group flex shrink-0 items-center gap-2 rounded-full pr-1 transition sm:gap-2.5"
+              prefetch={true}
+              onClick={(e) => handleNavClick(e, '/')}
+              className="group flex shrink-0 items-center gap-2 rounded-full pr-1 transition-transform duration-150 ease-out active:scale-[0.97] sm:gap-2.5"
             >
               <span className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-indigo-600 via-violet-600 to-sky-500 text-white shadow-md shadow-indigo-500/30 transition-transform duration-200 group-hover:scale-105 sm:h-9 sm:w-9">
                 <Sparkles className="h-4 w-4" aria-hidden="true" />
@@ -248,7 +304,10 @@ export function FloatingNavbar() {
 
             <nav aria-label="Primary" className="flex items-center">
               <Suspense fallback={<NavLinksFallback variant="desktop" />}>
-                <DesktopNavLinks />
+                <DesktopNavLinks
+                  activeHash={activeHash}
+                  onNavClick={handleNavClick}
+                />
               </Suspense>
             </nav>
           </div>
@@ -261,7 +320,7 @@ export function FloatingNavbar() {
               onClick={() => setIsSpotlightOpen(true)}
               aria-label="Open Spotlight subscription search (Ctrl+K)"
               aria-keyshortcuts="Control+K Meta+K"
-              className="glass-inset theme-text-secondary hover:border-indigo-500/40 hidden h-9 items-center gap-2.5 rounded-full pl-3 pr-2.5 text-xs font-medium transition md:inline-flex lg:w-56"
+              className="glass-inset theme-text-secondary hover:border-indigo-500/40 hidden h-9 items-center gap-2.5 rounded-full pl-3 pr-2.5 text-xs font-medium transition-transform duration-150 ease-out active:scale-[0.97] md:inline-flex lg:w-56"
             >
               <Search
                 className="theme-text-muted h-3.5 w-3.5 shrink-0"
@@ -280,44 +339,36 @@ export function FloatingNavbar() {
               data-testid="spotlight-trigger-mobile"
               onClick={() => setIsSpotlightOpen(true)}
               aria-label="Open Spotlight subscription search"
-              className="glass-sm theme-text-primary inline-flex h-8 w-8 items-center justify-center rounded-full transition hover:scale-105 sm:h-9 sm:w-9 md:hidden"
+              className="glass-sm theme-text-primary inline-flex h-8 w-8 items-center justify-center rounded-full transition-transform duration-150 ease-out hover:scale-105 active:scale-95 sm:h-9 sm:w-9 md:hidden"
             >
               <Search className="h-4 w-4" aria-hidden="true" />
             </button>
 
             <ThemeToggle />
 
-            <motion.button
-              key={badgePulseKey}
+            <button
               type="button"
               onClick={() => setIsCartOpen(true)}
-              whileTap={shouldReduceMotion ? undefined : { scale: 0.96 }}
-              initial={
-                badgePulseKey > 0 && !shouldReduceMotion
-                  ? { scale: 1 }
-                  : false
-              }
-              animate={
-                badgePulseKey > 0 && !shouldReduceMotion
-                  ? { scale: [1, 1.1, 0.97, 1] }
-                  : undefined
-              }
-              transition={{ duration: 0.35, ease: 'easeOut' }}
               aria-label={`Open cart with ${visibleTotalItems} items`}
-              className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 px-2.5 text-[11px] font-bold text-white shadow-md shadow-indigo-500/25 transition hover:from-indigo-500 hover:to-violet-500 sm:h-9 sm:gap-2 sm:px-4 sm:text-sm"
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 px-2.5 text-[11px] font-bold text-white shadow-md shadow-indigo-500/25 transition-all duration-150 ease-out hover:from-indigo-500 hover:to-violet-500 active:scale-[0.96] sm:h-9 sm:gap-2 sm:px-4 sm:text-sm"
             >
               <ShoppingBag className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
               <span className="tabular-nums">Cart ({visibleTotalItems})</span>
-            </motion.button>
+            </button>
 
             <button
               type="button"
-              popoverTarget={mobileMenuId}
-              popoverTargetAction="toggle"
+              onClick={() => setIsMobileMenuOpen((prev) => !prev)}
+              aria-expanded={isMobileMenuOpen}
+              aria-controls={mobileMenuId}
               aria-label="Open navigation menu"
-              className="glass-sm theme-text-primary inline-flex h-8 w-8 items-center justify-center rounded-full transition hover:scale-105 sm:h-9 sm:w-9 lg:hidden"
+              className="glass-sm theme-text-primary inline-flex h-8 w-8 items-center justify-center rounded-full transition-transform duration-150 ease-out hover:scale-105 active:scale-95 sm:h-9 sm:w-9 lg:hidden"
             >
-              <Menu className="h-4 w-4" aria-hidden="true" />
+              {isMobileMenuOpen ? (
+                <X className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Menu className="h-4 w-4" aria-hidden="true" />
+              )}
             </button>
           </div>
         </div>
@@ -328,60 +379,71 @@ export function FloatingNavbar() {
         onClose={() => setIsSpotlightOpen(false)}
       />
 
-      {/* Mobile Navigation Popover */}
-      <div
-        ref={mobilePopoverRef}
-        id={mobileMenuId}
-        {...({ popover: 'auto' } as Record<string, string>)}
-        className="mobile-nav-popover fixed inset-x-4 top-20 z-50 w-[calc(100vw-2rem)] max-w-md rounded-3xl p-0 lg:hidden"
-      >
-        <div className="glass-lg glass-grain rounded-3xl p-4 shadow-2xl">
-          <div className="mb-3 flex items-center justify-between">
-            <span className="theme-text-muted text-xs font-bold uppercase tracking-wider">
-              Navigate Digital Home
-            </span>
-            <button
-              type="button"
-              onClick={closeMobileMenu}
-              aria-label="Close navigation menu"
-              className="glass-sm theme-text-secondary flex h-8 w-8 items-center justify-center rounded-full"
-            >
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
+      {/* Mobile Navigation Drawer */}
+      {isMobileMenuOpen && (
+        <div
+          id={mobileMenuId}
+          role="dialog"
+          aria-label="Mobile navigation menu"
+          className="fixed inset-0 z-50 lg:hidden"
+        >
+          <div
+            onClick={() => setIsMobileMenuOpen(false)}
+            className="fixed inset-0 bg-slate-950/35 backdrop-blur-xs"
+          />
+          <div className="fixed inset-x-4 top-20 z-10 mx-auto w-[calc(100vw-2rem)] max-w-md rounded-3xl p-0">
+            <div className="glass-lg glass-grain rounded-3xl p-4 shadow-2xl">
+              <div className="mb-3 flex items-center justify-between">
+                <span className="theme-text-muted text-xs font-bold uppercase tracking-wider">
+                  Navigate Digital Home
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  aria-label="Close navigation menu"
+                  className="glass-sm theme-text-secondary flex h-8 w-8 items-center justify-center rounded-full transition-transform duration-150 active:scale-95"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+
+              <form
+                onSubmit={handleSearchSubmit}
+                role="search"
+                className="relative mb-3"
+              >
+                <label
+                  htmlFor={`${searchInputId}-mobile`}
+                  className="visually-hidden"
+                >
+                  Search subscriptions
+                </label>
+                <Search
+                  className="theme-text-muted pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2"
+                  aria-hidden="true"
+                />
+                <input
+                  id={`${searchInputId}-mobile`}
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search Netflix, ChatGPT..."
+                  className="glass-inset theme-text-primary h-10 w-full rounded-full pl-9 pr-4 text-xs font-medium placeholder:text-slate-400 sm:text-sm"
+                />
+              </form>
+
+              <nav aria-label="Mobile Primary">
+                <Suspense fallback={<NavLinksFallback variant="mobile" />}>
+                  <MobileNavLinks
+                    activeHash={activeHash}
+                    onNavClick={handleNavClick}
+                  />
+                </Suspense>
+              </nav>
+            </div>
           </div>
-
-          <form
-            onSubmit={handleSearchSubmit}
-            role="search"
-            className="relative mb-3"
-          >
-            <label
-              htmlFor={`${searchInputId}-mobile`}
-              className="visually-hidden"
-            >
-              Search subscriptions
-            </label>
-            <Search
-              className="theme-text-muted pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2"
-              aria-hidden="true"
-            />
-            <input
-              id={`${searchInputId}-mobile`}
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search Netflix, ChatGPT..."
-              className="glass-inset theme-text-primary h-10 w-full rounded-full pl-9 pr-4 text-xs font-medium placeholder:text-slate-400 sm:text-sm"
-            />
-          </form>
-
-          <nav aria-label="Mobile Primary">
-            <Suspense fallback={<NavLinksFallback variant="mobile" />}>
-              <MobileNavLinks onNavigate={closeMobileMenu} />
-            </Suspense>
-          </nav>
         </div>
-      </div>
+      )}
 
       {/* Native <dialog> Cart Summary Drawer */}
       <dialog
@@ -410,7 +472,7 @@ export function FloatingNavbar() {
               type="button"
               onClick={() => setIsCartOpen(false)}
               aria-label="Close cart"
-              className="glass-pill theme-text-secondary flex h-9 w-9 items-center justify-center rounded-full"
+              className="glass-pill theme-text-secondary flex h-9 w-9 items-center justify-center rounded-full transition-transform duration-150 active:scale-95"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -430,8 +492,9 @@ export function FloatingNavbar() {
                 </p>
                 <Link
                   href="/products"
+                  prefetch={true}
                   onClick={() => setIsCartOpen(false)}
-                  className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700"
+                  className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-sm transition-transform duration-150 hover:bg-indigo-700 active:scale-[0.97]"
                 >
                   Browse All Plans
                   <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -445,6 +508,7 @@ export function FloatingNavbar() {
                 >
                   <Link
                     href={`/products/${item.slug}`}
+                    prefetch={true}
                     onClick={() => setIsCartOpen(false)}
                     className="flex min-w-0 flex-1 items-center gap-3 rounded-xl"
                   >
@@ -470,18 +534,18 @@ export function FloatingNavbar() {
                       type="button"
                       onClick={() => updateQuantity(item.id, item.quantity - 1)}
                       aria-label={`Decrease quantity of ${item.product_name}`}
-                      className="glass-pill theme-text-primary flex h-7 w-7 items-center justify-center rounded-full shadow-sm"
+                      className="glass-pill theme-text-primary flex h-7 w-7 items-center justify-center rounded-full shadow-sm transition-transform duration-150 active:scale-90"
                     >
                       <Minus className="h-3 w-3" aria-hidden="true" />
                     </button>
-                    <span className="theme-text-primary w-5 text-center text-xs font-bold">
+                    <span className="theme-text-primary w-5 text-center text-xs font-bold tabular-nums">
                       {item.quantity}
                     </span>
                     <button
                       type="button"
                       onClick={() => updateQuantity(item.id, item.quantity + 1)}
                       aria-label={`Increase quantity of ${item.product_name}`}
-                      className="glass-pill theme-text-primary flex h-7 w-7 items-center justify-center rounded-full shadow-sm"
+                      className="glass-pill theme-text-primary flex h-7 w-7 items-center justify-center rounded-full shadow-sm transition-transform duration-150 active:scale-90"
                     >
                       <Plus className="h-3 w-3" aria-hidden="true" />
                     </button>
@@ -489,7 +553,7 @@ export function FloatingNavbar() {
                       type="button"
                       onClick={() => removeItem(item.id)}
                       aria-label={`Remove ${item.product_name} from cart`}
-                      className="ml-1 flex h-7 w-7 items-center justify-center rounded-full text-rose-500 transition hover:bg-rose-500/10"
+                      className="ml-1 flex h-7 w-7 items-center justify-center rounded-full text-rose-500 transition-all duration-150 hover:bg-rose-500/10 active:scale-90"
                     >
                       <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
@@ -505,7 +569,7 @@ export function FloatingNavbar() {
                 <span className="theme-text-secondary text-sm font-semibold">
                   Total Payable (BDT)
                 </span>
-                <span className="theme-text-primary text-xl font-extrabold">
+                <span className="theme-text-primary text-xl font-extrabold tabular-nums">
                   {formatBDT(visibleTotalBDT)}
                 </span>
               </div>
@@ -517,14 +581,15 @@ export function FloatingNavbar() {
                 <button
                   type="button"
                   onClick={clearCart}
-                  className="glass-pill theme-text-secondary rounded-full px-4 py-2.5 text-xs font-bold transition"
+                  className="glass-pill theme-text-secondary rounded-full px-4 py-2.5 text-xs font-bold transition-transform duration-150 active:scale-95"
                 >
                   Clear
                 </button>
                 <Link
                   href="/products"
+                  prefetch={true}
                   onClick={() => setIsCartOpen(false)}
-                  className="flex flex-1 items-center justify-center gap-2 rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 px-5 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/25 transition hover:from-indigo-500 hover:to-violet-500"
+                  className="flex flex-1 items-center justify-center gap-2 rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 px-5 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/25 transition-all duration-150 hover:from-indigo-500 hover:to-violet-500 active:scale-[0.97]"
                 >
                   Continue to Plans
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />

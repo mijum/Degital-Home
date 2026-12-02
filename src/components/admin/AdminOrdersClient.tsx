@@ -69,7 +69,7 @@ export function AdminOrdersClient({ initialOrders }: AdminOrdersClientProps) {
                 type="button"
                 onClick={() => setStatusFilter(st)}
                 aria-pressed={statusFilter === st}
-                className={`rounded-full px-3.5 py-1.5 text-xs font-bold capitalize transition ${
+                className={`rounded-full px-3.5 py-1.5 text-xs font-bold capitalize transition-transform duration-150 active:scale-[0.97] ${
                   statusFilter === st
                     ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm'
                     : 'glass-inset theme-text-secondary'

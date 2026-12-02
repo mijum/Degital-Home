@@ -8,6 +8,7 @@ import {
   ChevronsRight,
   ExternalLink,
   LayoutDashboard,
+  Loader2,
   LogOut,
   Menu,
   MessageSquareQuote,
@@ -87,7 +88,8 @@ export function AdminShell({
           >
             <Link
               href="/admin"
-              className="flex min-w-0 items-center gap-2.5 rounded-2xl"
+              prefetch={true}
+              className="flex min-w-0 items-center gap-2.5 rounded-2xl transition-transform duration-150 active:scale-[0.97]"
             >
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-md shadow-indigo-500/25">
                 <Sparkles className="h-4 w-4" aria-hidden="true" />
@@ -108,7 +110,7 @@ export function AdminShell({
               type="button"
               onClick={() => setCollapsed((c) => !c)}
               aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              className="glass-pill theme-text-secondary flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition hover:scale-105"
+              className="glass-pill theme-text-secondary flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-transform duration-150 active:scale-[0.97]"
             >
               {collapsed ? (
                 <ChevronsRight className="h-4 w-4" aria-hidden="true" />
@@ -126,9 +128,10 @@ export function AdminShell({
                 <Link
                   key={item.href}
                   href={item.href}
+                  prefetch={true}
                   aria-current={active ? 'page' : undefined}
                   title={collapsed ? item.label : undefined}
-                  className={`flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-bold transition ${
+                  className={`flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-bold transition-transform duration-150 active:scale-[0.97] ${
                     active
                       ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-md shadow-indigo-500/25'
                       : 'theme-text-secondary hover:bg-indigo-500/10 hover:text-indigo-500'
@@ -162,11 +165,15 @@ export function AdminShell({
             onClick={handleLogout}
             disabled={loggingOut}
             title={collapsed ? 'Log Out' : undefined}
-            className={`glass-inset flex w-full items-center gap-2.5 rounded-2xl px-3 py-2.5 text-xs font-bold text-rose-500 transition hover:bg-rose-500/10 ${
+            className={`glass-inset flex w-full items-center gap-2.5 rounded-2xl px-3 py-2.5 text-xs font-bold text-rose-500 transition-transform duration-150 hover:bg-rose-500/10 active:scale-[0.97] ${
               collapsed ? 'justify-center px-0' : ''
             }`}
           >
-            <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+            {loggingOut ? (
+              <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+            ) : (
+              <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+            )}
             {!collapsed && (
               <span>{loggingOut ? 'Signing out...' : 'Log Out'}</span>
             )}
@@ -262,7 +269,8 @@ export function AdminShell({
             <ThemeToggle />
             <Link
               href="/"
-              className="glass-pill theme-text-primary inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-bold transition hover:scale-105"
+              prefetch={true}
+              className="glass-pill theme-text-primary inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-bold transition-transform duration-150 active:scale-[0.97]"
             >
               <span>View Storefront</span>
               <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />

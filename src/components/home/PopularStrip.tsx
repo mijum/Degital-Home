@@ -1,9 +1,8 @@
 'use client';
 
-import React, { memo, useMemo, useRef, useState } from 'react';
+import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { motion, useReducedMotion } from 'framer-motion';
-import { ChevronLeft, ChevronRight, Plus, Sparkles } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Plus, Sparkles } from 'lucide-react';
 import { BrandIcon } from '@/components/ui/BrandIcon';
 import { GlassCard } from '@/components/ui/GlassCard';
 import { useCart } from '@/context/CartContext';
@@ -13,26 +12,38 @@ import type { Product } from '@/types/store';
 const PopularProductCard = memo(function PopularProductCard({
   product,
   onAdd,
-  shouldReduceMotion,
 }: {
   product: Product;
   onAdd: (product: Product) => void;
-  shouldReduceMotion: boolean;
 }) {
+  const [justAdded, setJustAdded] = useState(false);
+
+  useEffect(() => {
+    if (!justAdded) return;
+    const t = window.setTimeout(() => setJustAdded(false), 850);
+    return () => window.clearTimeout(t);
+  }, [justAdded]);
+
+  const handleAddClick = () => {
+    setJustAdded(true);
+    onAdd(product);
+  };
+
   return (
     <GlassCard
       as="article"
       tier="md"
-      className="group flex w-[275px] shrink-0 snap-start flex-col justify-between overflow-hidden rounded-3xl p-5 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1.5 sm:w-[295px]"
+      className="group flex w-[275px] shrink-0 snap-start flex-col justify-between overflow-hidden rounded-3xl p-5 sm:w-[295px]"
     >
       <Link
         href={`/products/${product.slug}`}
+        prefetch={true}
         draggable={false}
         className="relative z-10 block rounded-2xl focus-visible:outline-offset-4"
       >
         <div className="mb-4 flex items-start justify-between gap-2">
           <div
-            className={`flex h-13 w-13 items-center justify-center rounded-2xl bg-gradient-to-br ${product.brand_gradient} text-white transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-105`}
+            className={`flex h-13 w-13 items-center justify-center rounded-2xl bg-gradient-to-br ${product.brand_gradient} text-white transition-transform duration-200 ease-out group-hover:scale-105`}
             style={{
               boxShadow: `0 12px 24px -6px ${product.glow_color}`,
             }}
@@ -76,23 +87,36 @@ const PopularProductCard = memo(function PopularProductCard({
         <div className="flex items-center gap-2">
           <Link
             href={`/products/${product.slug}`}
+            prefetch={true}
             draggable={false}
-            className="glass-sm theme-text-primary inline-flex flex-1 items-center justify-center rounded-full py-2.5 text-xs font-bold transition duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:scale-[1.02]"
+            className="glass-sm theme-text-primary inline-flex flex-1 items-center justify-center rounded-full py-2.5 text-xs font-bold transition-transform duration-150 ease-out active:scale-[0.97]"
           >
             Details
           </Link>
-          <motion.button
+          <button
             type="button"
-            whileTap={shouldReduceMotion ? undefined : { scale: 0.97 }}
-            onClick={() => onAdd(product)}
-            className="group/btn inline-flex flex-1 items-center justify-center gap-1 rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 py-2.5 text-xs font-bold text-white shadow-md shadow-indigo-500/25 transition duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:from-indigo-500 hover:to-violet-500"
+            onClick={handleAddClick}
+            className={`group/btn inline-flex flex-1 items-center justify-center gap-1 rounded-full py-2.5 text-xs font-bold text-white shadow-md transition-all duration-150 ease-out active:scale-[0.97] ${
+              justAdded
+                ? 'bg-emerald-600 shadow-emerald-500/25'
+                : 'bg-gradient-to-r from-indigo-600 to-violet-600 shadow-indigo-500/25 hover:from-indigo-500 hover:to-violet-500'
+            }`}
           >
-            <Plus
-              className="h-3.5 w-3.5 transition-transform duration-200 group-hover/btn:rotate-90"
-              aria-hidden="true"
-            />
-            <span>Add</span>
-          </motion.button>
+            {justAdded ? (
+              <>
+                <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Added</span>
+              </>
+            ) : (
+              <>
+                <Plus
+                  className="h-3.5 w-3.5 transition-transform duration-150 group-hover/btn:rotate-90"
+                  aria-hidden="true"
+                />
+                <span>Add</span>
+              </>
+            )}
+          </button>
         </div>
       </div>
     </GlassCard>
@@ -105,7 +129,6 @@ interface PopularStripProps {
 
 export function PopularStrip({ products = PRODUCTS }: PopularStripProps) {
   const { addItem, searchQuery, setSearchQuery } = useCart();
-  const shouldReduceMotion = Boolean(useReducedMotion());
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [isDragging, setIsDragging] = useState(false);
   const dragStateRef = useRef({
@@ -134,23 +157,24 @@ export function PopularStrip({ products = PRODUCTS }: PopularStripProps) {
   const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
     const el = scrollerRef.current;
     if (!el) return;
-    if ((e.target as HTMLElement).closest('button')) return;
+    // Never initiate drag-to-scroll when clicking any button or link
+    if ((e.target as HTMLElement).closest('button, a')) return;
     dragStateRef.current = {
       active: true,
       startX: e.pageX - el.offsetLeft,
       scrollLeft: el.scrollLeft,
       moved: false,
     };
-    setIsDragging(true);
   };
 
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     const el = scrollerRef.current;
     if (!el || !dragStateRef.current.active) return;
     const x = e.pageX - el.offsetLeft;
-    const walk = (x - dragStateRef.current.startX) * 1.25;
-    if (Math.abs(walk) > 8) {
+    const walk = (x - dragStateRef.current.startX) * 1.2;
+    if (Math.abs(walk) > 18 && !dragStateRef.current.moved) {
       dragStateRef.current.moved = true;
+      setIsDragging(true);
     }
     if (dragStateRef.current.moved) {
       el.scrollLeft = dragStateRef.current.scrollLeft - walk;
@@ -158,8 +182,11 @@ export function PopularStrip({ products = PRODUCTS }: PopularStripProps) {
   };
 
   const stopDragging = () => {
+    if (!dragStateRef.current.active) return;
     dragStateRef.current.active = false;
-    setIsDragging(false);
+    if (isDragging) {
+      setIsDragging(false);
+    }
     window.setTimeout(() => {
       dragStateRef.current.moved = false;
     }, 0);
@@ -194,7 +221,7 @@ export function PopularStrip({ products = PRODUCTS }: PopularStripProps) {
             <button
               type="button"
               onClick={() => setSearchQuery('')}
-              className="glass-sm rounded-full px-3.5 py-2 text-xs font-bold text-rose-500 transition hover:scale-105"
+              className="glass-sm rounded-full px-3.5 py-2 text-xs font-bold text-rose-500 transition-transform duration-150 ease-out hover:scale-105 active:scale-95"
             >
               Clear filter &ldquo;{searchQuery.trim()}&rdquo;
             </button>
@@ -203,7 +230,7 @@ export function PopularStrip({ products = PRODUCTS }: PopularStripProps) {
             type="button"
             onClick={() => scrollByAmount(-320)}
             aria-label="Scroll products left"
-            className="glass-sm theme-text-primary flex h-10 w-10 items-center justify-center rounded-full transition hover:scale-105"
+            className="glass-sm theme-text-primary flex h-10 w-10 items-center justify-center rounded-full transition-transform duration-150 ease-out hover:scale-105 active:scale-95"
           >
             <ChevronLeft className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -211,7 +238,7 @@ export function PopularStrip({ products = PRODUCTS }: PopularStripProps) {
             type="button"
             onClick={() => scrollByAmount(320)}
             aria-label="Scroll products right"
-            className="glass-sm theme-text-primary flex h-10 w-10 items-center justify-center rounded-full transition hover:scale-105"
+            className="glass-sm theme-text-primary flex h-10 w-10 items-center justify-center rounded-full transition-transform duration-150 ease-out hover:scale-105 active:scale-95"
           >
             <ChevronRight className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -226,7 +253,7 @@ export function PopularStrip({ products = PRODUCTS }: PopularStripProps) {
           <button
             type="button"
             onClick={() => setSearchQuery('')}
-            className="mt-4 inline-flex items-center rounded-full bg-indigo-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-indigo-700"
+            className="mt-4 inline-flex items-center rounded-full bg-indigo-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm transition-transform duration-150 hover:bg-indigo-700 active:scale-95"
           >
             Show All Plans
           </button>
@@ -249,7 +276,6 @@ export function PopularStrip({ products = PRODUCTS }: PopularStripProps) {
               key={product.id}
               product={product}
               onAdd={addItem}
-              shouldReduceMotion={shouldReduceMotion}
             />
           ))}
         </div>
