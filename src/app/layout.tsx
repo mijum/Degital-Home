@@ -4,6 +4,7 @@ import { Suspense } from 'react';
 import { FloatingNavbar } from '@/components/layout/FloatingNavbar';
 import { Footer } from '@/components/layout/Footer';
 import { HideOnAdmin } from '@/components/layout/HideOnAdmin';
+import { AmbientAuroraBackground } from '@/components/ui/AmbientAuroraBackground';
 import { CelebrationToast } from '@/components/ui/CelebrationToast';
 import { FloatingSupport } from '@/components/ui/FloatingSupport';
 import { CartProvider } from '@/context/CartContext';
@@ -39,6 +40,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
     <html
       lang="en"
+      data-scroll-behavior="smooth"
       className={`${plusJakartaSans.variable} h-full antialiased`}
     >
       <head>
@@ -51,6 +53,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
       </head>
       <body className="aurora-canvas min-h-full flex flex-col selection:bg-indigo-500/20 selection:text-indigo-400">
         <CartProvider>
+          <AmbientAuroraBackground />
           <a
             href="#main-content"
             className="visually-hidden fixed left-4 top-4 z-50 rounded-full bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-lg"
@@ -65,7 +68,14 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
           <main id="main-content" className="flex-1">
             {children}
           </main>
-          <Suspense fallback={null}>
+          <Suspense
+            fallback={
+              <HideOnAdmin>
+                <Footer />
+                <FloatingSupport />
+              </HideOnAdmin>
+            }
+          >
             <StorefrontBottomChrome />
           </Suspense>
           <CelebrationToast />

@@ -1,26 +1,40 @@
 import { revalidatePath } from 'next/cache';
 import { NextResponse } from 'next/server';
 import { saveSiteSettingsRecord } from '../../../../../backend/lib/cms-store';
-import { getAdminSession } from '@/lib/cms';
-import type { SiteSettings } from '@/types/store';
+import { verifySameOrigin } from '../../../../../backend/lib/csrf';
+import { validateSiteSettingsInput } from '../../../../../backend/lib/validation';
+import { DEFAULT_SITE_SETTINGS } from '@/data/products';
+import { requireAdminSession } from '@/lib/cms';
 
 export async function POST(request: Request) {
-  const session = await getAdminSession();
-  if (!session) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const csrfError = verifySameOrigin(request);
+  if (csrfError) {
+    return csrfError;
+  }
+
+  const { session, errorResponse } = await requireAdminSession();
+  if (errorResponse) {
+    return errorResponse;
+  }
+
+  let rawBody: unknown;
+  try {
+    rawBody = await request.json();
+  } catch {
+    return NextResponse.json(
+      { error: 'Invalid JSON request body.' },
+      { status: 400 }
+    );
+  }
+
+  const validated = validateSiteSettingsInput(rawBody, DEFAULT_SITE_SETTINGS);
+  if (!validated.ok) {
+    return NextResponse.json({ error: validated.error }, { status: 400 });
   }
 
   try {
-    const payload = (await request.json()) as SiteSettings;
-    if (!payload.hero_headline?.trim()) {
-      return NextResponse.json(
-        { error: 'Hero headline is required.' },
-        { status: 400 }
-      );
-    }
-
     const saved = await saveSiteSettingsRecord(
-      payload,
+      validated.data,
       session.supabaseAccessToken
     );
 

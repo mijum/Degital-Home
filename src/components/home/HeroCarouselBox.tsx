@@ -3,10 +3,12 @@
 import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
+import { motion, useReducedMotion } from 'framer-motion';
+import { ArrowRight, ChevronLeft, ChevronRight, Sparkles } from 'lucide-react';
+import { AnimatedPriceBDT } from '@/components/ui/AnimatedPriceBDT';
 import { BrandIcon } from '@/components/ui/BrandIcon';
 import { PRODUCTS, formatBDT } from '@/data/products';
+import { computeRelativeMouseCoords } from '@/lib/liquid-glass';
 import type { Product } from '@/types/store';
 
 const AUTO_ADVANCE_MS = 1500;
@@ -204,10 +206,27 @@ export function HeroCarouselBox({ products = PRODUCTS }: HeroCarouselBoxProps) {
     }
   };
 
+  const handleMouseMove = useCallback(
+    (event: React.MouseEvent<HTMLDivElement>) => {
+      const el = containerRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const coords = computeRelativeMouseCoords(
+        event.clientX,
+        event.clientY,
+        rect
+      );
+      el.style.setProperty('--mouse-x', `${coords.x}px`);
+      el.style.setProperty('--mouse-y', `${coords.y}px`);
+    },
+    []
+  );
+
   return (
     <div
       ref={containerRef}
-      className="glass-card glass-float glass-float-delay-1 relative flex h-full flex-col justify-between gap-5 overflow-hidden rounded-3xl p-5 sm:p-6"
+      onMouseMove={handleMouseMove}
+      className="glass-md glass-card glass-specular-track glass-grain glass-float glass-float-delay-1 relative flex h-full flex-col justify-between gap-5 overflow-hidden rounded-3xl p-5 sm:p-6"
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => {
         setIsHovered(false);
@@ -227,8 +246,8 @@ export function HeroCarouselBox({ products = PRODUCTS }: HeroCarouselBoxProps) {
 
       {/* Top micro status bar */}
       <div className="relative z-10 flex items-center justify-between">
-        <span className="glass-pill theme-text-secondary inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-bold uppercase tracking-wider">
-          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+        <span className="glass-sm theme-text-secondary inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-bold uppercase tracking-wider">
+          <Sparkles className="theme-text-accent h-3 w-3" aria-hidden="true" />
           Live Plans Spotlight
         </span>
       </div>
@@ -237,7 +256,7 @@ export function HeroCarouselBox({ products = PRODUCTS }: HeroCarouselBoxProps) {
       <Link
         href={`/products/${activeProduct.slug}`}
         draggable={false}
-        className="glass-pill group relative z-10 mx-auto flex w-[74%] flex-col items-center overflow-hidden rounded-2xl p-5 text-center transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1 hover:shadow-xl"
+        className="glass-sm group relative z-10 mx-auto flex w-[74%] flex-col items-center overflow-hidden rounded-2xl p-5 text-center transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1 hover:shadow-xl"
       >
         {/* Dynamic brand-colored ambient aura behind the centered preview icon */}
         <div
@@ -248,50 +267,45 @@ export function HeroCarouselBox({ products = PRODUCTS }: HeroCarouselBoxProps) {
           }}
         />
 
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.div
-            key={activeProduct.id}
-            initial={
-              shouldReduceMotion
-                ? false
-                : { opacity: 0, y: 8, scale: 0.96 }
-            }
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={
-              shouldReduceMotion
-                ? undefined
-                : { opacity: 0, y: -8, scale: 0.96 }
-            }
-            transition={{ duration: 0.24, ease: EASE_OUT_EXPO }}
-            className="relative z-10 flex w-full flex-col items-center"
+        <motion.div
+          key={activeProduct.id}
+          initial={
+            shouldReduceMotion
+              ? false
+              : { opacity: 0.85, y: 6, scale: 0.97 }
+          }
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.24, ease: EASE_OUT_EXPO }}
+          className="relative z-10 flex w-full flex-col items-center"
+        >
+          <div
+            className={`mb-3.5 flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br ${activeProduct.brand_gradient} text-white ring-1 ring-white/25 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-105`}
+            style={{
+              boxShadow: `0 16px 32px -8px ${activeProduct.glow_color}`,
+            }}
           >
-            <div
-              className={`mb-3.5 flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br ${activeProduct.brand_gradient} text-white ring-1 ring-white/25 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-105`}
-              style={{
-                boxShadow: `0 16px 32px -8px ${activeProduct.glow_color}`,
-              }}
-            >
-              <BrandIcon iconKey={activeProduct.icon_key} className="h-8 w-8" />
-            </div>
+            <BrandIcon iconKey={activeProduct.icon_key} className="h-8 w-8" />
+          </div>
 
-            <span className="theme-chip mb-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold">
-              {activeProduct.category}
-            </span>
+          <span className="theme-chip mb-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold">
+            {activeProduct.category}
+          </span>
 
-            <h2 className="theme-text-primary text-base font-extrabold tracking-tight sm:text-lg">
-              {activeProduct.name}
-            </h2>
+          <h2 className="theme-text-primary text-base font-extrabold tracking-tight sm:text-lg">
+            {activeProduct.name}
+          </h2>
 
-            <p className="theme-text-secondary mt-1 text-sm font-bold">
-              {activeProduct.short_name}{' '}
-              <span className="theme-text-muted">•</span>{' '}
-              <span className="theme-text-accent">
-                {formatBDT(activeProduct.starting_price_bdt)}
-                {activeProduct.billing_cycle_label}
-              </span>
-            </p>
-          </motion.div>
-        </AnimatePresence>
+          <p className="theme-text-secondary mt-1 flex items-center justify-center gap-1.5 text-sm font-bold">
+            <span>{activeProduct.short_name}</span>
+            <span className="theme-text-muted">·</span>
+            <AnimatedPriceBDT
+              amount={activeProduct.starting_price_bdt}
+              suffix={activeProduct.billing_cycle_label}
+              className="theme-text-accent"
+              suffixClassName="theme-text-accent text-xs font-bold"
+            />
+          </p>
+        </motion.div>
 
         <span className="relative z-10 mt-3.5 inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-1.5 text-xs font-bold text-white shadow-md shadow-indigo-500/25 transition-all duration-200 group-hover:gap-2">
           Click to Buy

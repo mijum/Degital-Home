@@ -9,9 +9,15 @@ export interface SupabaseRestOptions {
 }
 
 export function getSupabaseEnv() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, '') ?? '';
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? '';
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY ?? '';
+  const rawUrl = (process.env.NEXT_PUBLIC_SUPABASE_URL ?? '').trim().replace(/\/$/, '');
+  const rawAnon = (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? '').trim();
+  const rawService = (process.env.SUPABASE_SERVICE_ROLE_KEY ?? '').trim();
+
+  const url = /^https?:\/\//i.test(rawUrl) ? rawUrl : '';
+  const anonKey = rawAnon && rawAnon.toLowerCase() !== 'none' ? rawAnon : '';
+  const serviceKey =
+    rawService && rawService.toLowerCase() !== 'none' ? rawService : '';
+
   return {
     url,
     anonKey,
@@ -44,8 +50,8 @@ export async function supabaseRest<T>(
     apiKey = anonKey;
     bearer = anonKey;
   } else if (authMode === 'user') {
-    const userToken = options.authToken?.trim() ?? '';
-    if (!userToken) {
+    const authToken = options.authToken?.trim() ?? '';
+    if (!options.authToken || !authToken) {
       return {
         ok: false,
         status: 401,
@@ -54,10 +60,10 @@ export async function supabaseRest<T>(
       };
     }
     apiKey = anonKey;
-    bearer = userToken;
+    bearer = authToken;
   } else if (authMode === 'service') {
     const trimmedServiceKey = serviceKey.trim();
-    if (!trimmedServiceKey) {
+    if (!serviceKey || !trimmedServiceKey) {
       return {
         ok: false,
         status: 500,

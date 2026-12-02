@@ -1,32 +1,39 @@
 import { revalidatePath } from 'next/cache';
 import { NextResponse } from 'next/server';
 import { upsertFaqRecord } from '../../../../../backend/lib/cms-store';
-import { getAdminSession } from '@/lib/cms';
-import type { FaqItem } from '@/types/store';
+import { verifySameOrigin } from '../../../../../backend/lib/csrf';
+import { validateFaqInput } from '../../../../../backend/lib/validation';
+import { requireAdminSession } from '@/lib/cms';
 
 export async function POST(request: Request) {
-  const session = await getAdminSession();
-  if (!session) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const csrfError = verifySameOrigin(request);
+  if (csrfError) {
+    return csrfError;
+  }
+
+  const { session, errorResponse } = await requireAdminSession();
+  if (errorResponse) {
+    return errorResponse;
+  }
+
+  let rawBody: unknown;
+  try {
+    rawBody = await request.json();
+  } catch {
+    return NextResponse.json(
+      { error: 'Invalid JSON request body.' },
+      { status: 400 }
+    );
+  }
+
+  const validated = validateFaqInput(rawBody);
+  if (!validated.ok) {
+    return NextResponse.json({ error: validated.error }, { status: 400 });
   }
 
   try {
-    const payload = (await request.json()) as FaqItem;
-    if (!payload.question?.trim() || !payload.answer?.trim()) {
-      return NextResponse.json(
-        { error: 'Question and answer are required.' },
-        { status: 400 }
-      );
-    }
-
     const saved = await upsertFaqRecord(
-      {
-        id: payload.id?.trim() || `faq_${Date.now()}`,
-        question: payload.question.trim(),
-        answer: payload.answer.trim(),
-        sort_order: Number(payload.sort_order) || 1,
-        is_active: payload.is_active ?? true,
-      },
+      validated.data,
       session.supabaseAccessToken
     );
 

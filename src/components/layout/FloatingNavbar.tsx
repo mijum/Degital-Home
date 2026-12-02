@@ -5,6 +5,7 @@ import React, {
   useEffect,
   useId,
   useRef,
+  useState,
   useSyncExternalStore,
 } from 'react';
 import Link from 'next/link';
@@ -21,6 +22,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { SpotlightCommandPalette } from '@/components/layout/SpotlightCommandPalette';
 import { BrandIcon } from '@/components/ui/BrandIcon';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { useCart } from '@/context/CartContext';
@@ -50,13 +52,24 @@ function DesktopNavLinks() {
             <Link
               href={link.href}
               aria-current={active ? 'page' : undefined}
-              className={`inline-flex items-center rounded-full px-3.5 py-1.5 text-sm font-semibold transition ${
+              className={`relative inline-flex items-center whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm font-semibold transition ${
                 active
-                  ? 'theme-chip ring-1 ring-indigo-500/30'
+                  ? 'theme-text-accent'
                   : 'theme-text-secondary hover:bg-indigo-500/10 hover:text-indigo-500'
               }`}
             >
-              {link.label}
+              {active && (
+                <motion.span
+                  layoutId="navbar-active-pill"
+                  transition={{
+                    type: 'spring',
+                    stiffness: 400,
+                    damping: 32,
+                  }}
+                  className="theme-chip pointer-events-none absolute inset-0 -z-10 rounded-full ring-1 ring-indigo-500/30"
+                />
+              )}
+              <span>{link.label}</span>
             </Link>
           </li>
         );
@@ -101,7 +114,7 @@ function NavLinksFallback({ variant }: { variant: 'desktop' | 'mobile' }) {
           <li key={link.href}>
             <Link
               href={link.href}
-              className="theme-text-secondary inline-flex items-center rounded-full px-3.5 py-1.5 text-sm font-semibold transition"
+              className="theme-text-secondary inline-flex items-center whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm font-semibold transition"
             >
               {link.label}
             </Link>
@@ -132,6 +145,7 @@ export function FloatingNavbar() {
   const searchInputId = useId();
   const mobileMenuId = useId();
   const shouldReduceMotion = useReducedMotion();
+  const [isSpotlightOpen, setIsSpotlightOpen] = useState(false);
 
   const {
     items,
@@ -170,6 +184,18 @@ export function FloatingNavbar() {
     }
   }, [isCartOpen]);
 
+  // Global Ctrl+K / Cmd+K shortcut for Spotlight Command Palette
+  useEffect(() => {
+    const handleGlobalKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setIsSpotlightOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', handleGlobalKeyDown);
+    return () => window.removeEventListener('keydown', handleGlobalKeyDown);
+  }, []);
+
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (
@@ -200,7 +226,7 @@ export function FloatingNavbar() {
   return (
     <>
       <header className="sticky top-0 z-40 px-3 pt-3 sm:px-6 sm:pt-4">
-        <div className="glass-card mx-auto flex max-w-7xl items-center justify-between gap-2 rounded-full px-2.5 py-1.5 sm:gap-3 sm:px-5 sm:py-2.5">
+        <div className="glass-lg glass-grain mx-auto flex max-w-7xl items-center justify-between gap-2 rounded-full px-2.5 py-1.5 sm:gap-3 sm:px-5 sm:py-2.5">
           {/* Left: Brand + Vertical Divider + Nav Links */}
           <div className="flex min-w-0 items-center gap-2.5 sm:gap-5">
             <Link
@@ -227,29 +253,37 @@ export function FloatingNavbar() {
             </nav>
           </div>
 
-          {/* Right: Compact Search + Theme Switch + Cart Button + Mobile Menu Trigger */}
+          {/* Right: Spotlight Search Trigger + Theme Switch + Cart Button + Mobile Menu Trigger */}
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
-            <form
-              onSubmit={handleSearchSubmit}
-              role="search"
-              className="relative hidden md:block"
+            <button
+              type="button"
+              data-testid="spotlight-trigger-desktop"
+              onClick={() => setIsSpotlightOpen(true)}
+              aria-label="Open Spotlight subscription search (Ctrl+K)"
+              aria-keyshortcuts="Control+K Meta+K"
+              className="glass-inset theme-text-secondary hover:border-indigo-500/40 hidden h-9 items-center gap-2.5 rounded-full pl-3 pr-2.5 text-xs font-medium transition md:inline-flex lg:w-56"
             >
-              <label htmlFor={searchInputId} className="visually-hidden">
-                Search subscriptions
-              </label>
               <Search
-                className="theme-text-muted pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2"
+                className="theme-text-muted h-3.5 w-3.5 shrink-0"
                 aria-hidden="true"
               />
-              <input
-                id={searchInputId}
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search plans & AI..."
-                className="glass-inset theme-text-primary h-9 w-44 rounded-full pl-8 pr-3 text-xs font-medium placeholder:text-slate-400 transition-all focus:w-56 lg:w-52 xl:w-56"
-              />
-            </form>
+              <span className="flex-1 truncate text-left">
+                {searchQuery ? searchQuery : 'Search plans & AI...'}
+              </span>
+              <kbd className="glass-sm theme-text-muted shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold tracking-tight">
+                Ctrl K
+              </kbd>
+            </button>
+
+            <button
+              type="button"
+              data-testid="spotlight-trigger-mobile"
+              onClick={() => setIsSpotlightOpen(true)}
+              aria-label="Open Spotlight subscription search"
+              className="glass-sm theme-text-primary inline-flex h-8 w-8 items-center justify-center rounded-full transition hover:scale-105 sm:h-9 sm:w-9 md:hidden"
+            >
+              <Search className="h-4 w-4" aria-hidden="true" />
+            </button>
 
             <ThemeToggle />
 
@@ -257,6 +291,7 @@ export function FloatingNavbar() {
               key={badgePulseKey}
               type="button"
               onClick={() => setIsCartOpen(true)}
+              whileTap={shouldReduceMotion ? undefined : { scale: 0.96 }}
               initial={
                 badgePulseKey > 0 && !shouldReduceMotion
                   ? { scale: 1 }
@@ -269,10 +304,10 @@ export function FloatingNavbar() {
               }
               transition={{ duration: 0.35, ease: 'easeOut' }}
               aria-label={`Open cart with ${visibleTotalItems} items`}
-              className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 px-2.5 text-[11px] font-bold text-white shadow-md shadow-indigo-500/25 transition hover:from-indigo-500 hover:to-violet-500 active:scale-95 sm:h-9 sm:gap-2 sm:px-4 sm:text-sm"
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 px-2.5 text-[11px] font-bold text-white shadow-md shadow-indigo-500/25 transition hover:from-indigo-500 hover:to-violet-500 sm:h-9 sm:gap-2 sm:px-4 sm:text-sm"
             >
               <ShoppingBag className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
-              <span>Cart ({visibleTotalItems})</span>
+              <span className="tabular-nums">Cart ({visibleTotalItems})</span>
             </motion.button>
 
             <button
@@ -280,13 +315,18 @@ export function FloatingNavbar() {
               popoverTarget={mobileMenuId}
               popoverTargetAction="toggle"
               aria-label="Open navigation menu"
-              className="glass-pill theme-text-primary inline-flex h-8 w-8 items-center justify-center rounded-full transition hover:scale-105 sm:h-9 sm:w-9 lg:hidden"
+              className="glass-sm theme-text-primary inline-flex h-8 w-8 items-center justify-center rounded-full transition hover:scale-105 sm:h-9 sm:w-9 lg:hidden"
             >
               <Menu className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
         </div>
       </header>
+
+      <SpotlightCommandPalette
+        isOpen={isSpotlightOpen}
+        onClose={() => setIsSpotlightOpen(false)}
+      />
 
       {/* Mobile Navigation Popover */}
       <div
@@ -295,7 +335,7 @@ export function FloatingNavbar() {
         {...({ popover: 'auto' } as Record<string, string>)}
         className="mobile-nav-popover fixed inset-x-4 top-20 z-50 w-[calc(100vw-2rem)] max-w-md rounded-3xl p-0 lg:hidden"
       >
-        <div className="glass-card rounded-3xl p-4 shadow-2xl">
+        <div className="glass-lg glass-grain rounded-3xl p-4 shadow-2xl">
           <div className="mb-3 flex items-center justify-between">
             <span className="theme-text-muted text-xs font-bold uppercase tracking-wider">
               Navigate Digital Home
@@ -304,7 +344,7 @@ export function FloatingNavbar() {
               type="button"
               onClick={closeMobileMenu}
               aria-label="Close navigation menu"
-              className="glass-pill theme-text-secondary flex h-8 w-8 items-center justify-center rounded-full"
+              className="glass-sm theme-text-secondary flex h-8 w-8 items-center justify-center rounded-full"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -353,7 +393,7 @@ export function FloatingNavbar() {
         aria-labelledby="cart-dialog-title"
         className="cart-dialog fixed inset-y-0 right-0 left-auto m-0 h-full max-h-none w-full max-w-md border-0 bg-transparent p-3 sm:p-4"
       >
-        <div className="glass-card flex h-full flex-col rounded-3xl p-5 shadow-2xl">
+        <div className="glass-lg glass-grain flex h-full flex-col rounded-3xl p-5 shadow-2xl">
           <div className="theme-divider flex items-center justify-between border-b pb-4">
             <div>
               <h2

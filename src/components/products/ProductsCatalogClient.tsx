@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
+import { motion, useReducedMotion } from 'framer-motion';
 import {
   ArrowUpDown,
   CheckCircle2,
@@ -12,9 +13,11 @@ import {
   Star,
   Zap,
 } from 'lucide-react';
+import { AnimatedPriceBDT } from '@/components/ui/AnimatedPriceBDT';
 import { BrandIcon } from '@/components/ui/BrandIcon';
+import { GlassCard } from '@/components/ui/GlassCard';
 import { useCart } from '@/context/CartContext';
-import { PRODUCTS, formatBDT } from '@/data/products';
+import { PRODUCTS } from '@/data/products';
 import type { Product, ProductCategory } from '@/types/store';
 
 type CategoryFilter = 'All' | ProductCategory;
@@ -42,6 +45,7 @@ export function ProductsCatalogClient({
   products = PRODUCTS,
 }: ProductsCatalogClientProps) {
   const { addItem, searchQuery, setSearchQuery } = useCart();
+  const shouldReduceMotion = Boolean(useReducedMotion());
   const [selectedCategory, setSelectedCategory] =
     useState<CategoryFilter>('All');
   const [sortMode, setSortMode] = useState<SortMode>('popular');
@@ -77,7 +81,11 @@ export function ProductsCatalogClient({
     <div className="mx-auto max-w-7xl px-4 pb-20 pt-6 sm:px-6 lg:pt-8">
       {/* Header Hero Card */}
       <section className="mb-6">
-        <div className="glass-card glass-float relative overflow-hidden rounded-3xl p-6 sm:p-10">
+        <GlassCard
+          tier="md"
+          floatClassName="glass-float"
+          className="overflow-hidden rounded-3xl p-6 sm:p-10"
+        >
           <div
             aria-hidden="true"
             className="pointer-events-none -top-16 left-1/4 absolute h-64 w-64 rounded-full"
@@ -97,10 +105,9 @@ export function ProductsCatalogClient({
 
           <div className="relative z-10 flex flex-col items-start justify-between gap-6 lg:flex-row lg:items-center">
             <div className="max-w-2xl space-y-3">
-              <div className="glass-pill inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-bold">
-                <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
+              <div className="glass-sm inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-bold">
                 <span className="theme-text-primary">
-                  Instant Delivery • bKash &amp; Nagad Accepted • Replacement
+                  Instant Delivery · bKash &amp; Nagad Accepted · Replacement
                   Warranty
                 </span>
               </div>
@@ -118,7 +125,7 @@ export function ProductsCatalogClient({
             {/* Trust Indicator Metric Glass Tiles */}
             <div className="grid w-full grid-cols-3 gap-2.5 sm:w-auto sm:gap-3">
               <div className="glass-inset flex min-w-[100px] flex-col items-center justify-center rounded-2xl px-3 py-3 text-center sm:px-4">
-                <span className="theme-text-accent text-lg font-extrabold sm:text-xl">
+                <span className="theme-text-accent text-lg font-extrabold tabular-nums sm:text-xl">
                   50k+
                 </span>
                 <span className="theme-text-muted text-[11px] font-semibold">
@@ -128,7 +135,7 @@ export function ProductsCatalogClient({
 
               <div className="glass-inset flex min-w-[100px] flex-col items-center justify-center rounded-2xl px-3 py-3 text-center sm:px-4">
                 <div className="flex items-center gap-1">
-                  <span className="theme-text-primary text-lg font-extrabold sm:text-xl">
+                  <span className="theme-text-primary text-lg font-extrabold tabular-nums sm:text-xl">
                     4.9
                   </span>
                   <Star
@@ -142,7 +149,7 @@ export function ProductsCatalogClient({
               </div>
 
               <div className="glass-inset flex min-w-[100px] flex-col items-center justify-center rounded-2xl px-3 py-3 text-center sm:px-4">
-                <span className="theme-text-emerald text-lg font-extrabold sm:text-xl">
+                <span className="theme-text-emerald text-lg font-extrabold tabular-nums sm:text-xl">
                   2 min
                 </span>
                 <span className="theme-text-muted text-[11px] font-semibold">
@@ -151,12 +158,12 @@ export function ProductsCatalogClient({
               </div>
             </div>
           </div>
-        </div>
+        </GlassCard>
       </section>
 
-      {/* Floating Filter & Sort Controls Bar */}
+      {/* Floating Filter & Sort Controls Bar with Sliding layoutId Pill */}
       <section className="mb-7" aria-label="Catalog filters">
-        <div className="glass-card flex flex-col items-stretch justify-between gap-3 rounded-2xl p-3 md:flex-row md:items-center">
+        <div className="glass-md glass-card glass-grain flex flex-col items-stretch justify-between gap-3 rounded-2xl p-3 md:flex-row md:items-center">
           <div className="custom-scrollbar flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0">
             {CATEGORY_FILTERS.map((cat) => {
               const active = selectedCategory === cat;
@@ -165,19 +172,33 @@ export function ProductsCatalogClient({
                   ? products.length
                   : products.filter((p) => p.category === cat).length;
               return (
-                <button
+                <motion.button
                   key={cat}
                   type="button"
+                  whileTap={shouldReduceMotion ? undefined : { scale: 0.97 }}
                   onClick={() => setSelectedCategory(cat)}
                   aria-pressed={active}
-                  className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                  className={`relative shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
                     active
-                      ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm'
+                      ? 'text-white'
                       : 'glass-inset theme-text-secondary hover:opacity-90'
                   }`}
                 >
-                  {cat} ({count})
-                </button>
+                  {active && (
+                    <motion.span
+                      layoutId="catalog-category-pill"
+                      transition={{
+                        type: 'spring',
+                        stiffness: 420,
+                        damping: 32,
+                      }}
+                      className="pointer-events-none absolute inset-0 rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 shadow-sm shadow-indigo-500/30"
+                    />
+                  )}
+                  <span className="relative z-10 tabular-nums">
+                    {cat} ({count})
+                  </span>
+                </motion.button>
               );
             })}
           </div>
@@ -201,7 +222,7 @@ export function ProductsCatalogClient({
               />
             </div>
 
-            <div className="glass-pill relative flex h-9 items-center rounded-full px-3.5 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--accent-color)]">
+            <div className="glass-sm relative flex h-9 items-center rounded-full px-3.5 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--accent-color)]">
               <label htmlFor="catalog-sort" className="visually-hidden">
                 Sort subscriptions
               </label>
@@ -233,7 +254,11 @@ export function ProductsCatalogClient({
       {/* 3-Column Bento Product Grid */}
       <section id="catalog-grid" className="mb-10">
         {visibleProducts.length === 0 ? (
-          <div className="glass-card glass-float rounded-3xl p-10 text-center">
+          <GlassCard
+            tier="md"
+            floatClassName="glass-float"
+            className="rounded-3xl p-10 text-center"
+          >
             <p className="theme-text-primary text-base font-bold">
               No matching subscriptions found.
             </p>
@@ -247,13 +272,16 @@ export function ProductsCatalogClient({
             >
               Reset Filters
             </button>
-          </div>
+          </GlassCard>
         ) : (
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
             {visibleProducts.map((product, idx) => (
-              <article
+              <GlassCard
                 key={product.id}
-                className={`glass-card glass-float ${FLOAT_DELAYS[idx % FLOAT_DELAYS.length]} group relative flex flex-col justify-between overflow-hidden rounded-3xl p-6 hover:-translate-y-1.5`}
+                as="article"
+                tier="md"
+                floatClassName={`glass-float ${FLOAT_DELAYS[idx % FLOAT_DELAYS.length]}`}
+                className="group flex flex-col justify-between overflow-hidden rounded-3xl p-6 hover:-translate-y-1.5"
               >
                 <div
                   aria-hidden="true"
@@ -266,9 +294,9 @@ export function ProductsCatalogClient({
                 <Link
                   href={`/products/${product.slug}`}
                   draggable={false}
-                  className="block rounded-2xl focus-visible:outline-offset-4"
+                  className="relative z-10 block rounded-2xl focus-visible:outline-offset-4"
                 >
-                  {/* Top Row: Glowing Brand Tile + Category & Badge Chips */}
+                  {/* Top Row: Glowing Brand Tile + Category & Discount Kicker */}
                   <div className="mb-4 flex items-start justify-between gap-2">
                     <div
                       className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${product.brand_gradient} text-white transition-transform duration-300 group-hover:scale-105`}
@@ -280,7 +308,7 @@ export function ProductsCatalogClient({
                     </div>
 
                     <div className="flex flex-col items-end gap-1.5">
-                      <span className="theme-chip whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-bold">
+                      <span className="theme-text-muted whitespace-nowrap text-xs font-bold">
                         {product.category}
                       </span>
                       {(() => {
@@ -302,7 +330,7 @@ export function ProductsCatalogClient({
                             Save up to {maxSave}%
                           </span>
                         ) : product.badge ? (
-                          <span className="glass-pill theme-text-primary whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold">
+                          <span className="glass-sm theme-text-primary whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold">
                             {product.badge}
                           </span>
                         ) : null;
@@ -313,7 +341,6 @@ export function ProductsCatalogClient({
                   {/* Delivery Indicator + Title + Tagline */}
                   <div className="mb-4 space-y-1.5">
                     <div className="flex items-center gap-1.5">
-                      <span className="h-2 w-2 rounded-full bg-emerald-500" />
                       <span className="theme-text-emerald text-[11px] font-bold">
                         {product.variants[0]?.delivery_type ?? 'Instant Delivery'}
                       </span>
@@ -343,40 +370,45 @@ export function ProductsCatalogClient({
                   </div>
                 </Link>
 
-                  {/* Footer: Price & Action Buttons */}
-                <div className="theme-divider flex items-center justify-between gap-2 border-t pt-4">
+                {/* Footer: Price & Action Buttons */}
+                <div className="theme-divider relative z-10 flex items-center justify-between gap-2 border-t pt-4">
                   <div className="shrink-0">
                     <span className="theme-text-muted block text-[10px] font-bold uppercase tracking-wider">
                       Starting Plan
                     </span>
                     <div className="flex items-baseline gap-1">
-                      <span className="theme-text-primary text-2xl font-extrabold">
-                        {formatBDT(product.starting_price_bdt)}
-                      </span>
-                      <span className="theme-text-muted text-xs font-semibold">
-                        {product.billing_cycle_label}
-                      </span>
+                      <AnimatedPriceBDT
+                        amount={product.starting_price_bdt}
+                        suffix={product.billing_cycle_label}
+                        className="theme-text-primary text-2xl font-extrabold"
+                      />
                     </div>
                   </div>
 
                   <div className="flex items-center gap-2">
                     <Link
                       href={`/products/${product.slug}`}
-                      className="glass-pill theme-text-primary inline-flex items-center justify-center rounded-full px-3.5 py-2 text-xs font-bold transition hover:scale-105"
+                      className="glass-sm theme-text-primary inline-flex items-center justify-center rounded-full px-3.5 py-2 text-xs font-bold transition hover:scale-105"
                     >
                       Details
                     </Link>
-                    <button
+                    <motion.button
                       type="button"
+                      whileTap={
+                        shouldReduceMotion ? undefined : { scale: 0.97 }
+                      }
                       onClick={() => addItem(product)}
-                      className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 px-3.5 py-2 text-xs font-bold text-white shadow-md shadow-indigo-500/25 transition hover:from-indigo-500 hover:to-violet-500 active:scale-95"
+                      className="group/add inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 px-3.5 py-2 text-xs font-bold text-white shadow-md shadow-indigo-500/25 transition hover:from-indigo-500 hover:to-violet-500"
                     >
-                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      <Plus
+                        className="h-3.5 w-3.5 transition-transform duration-200 group-hover/add:rotate-90"
+                        aria-hidden="true"
+                      />
                       <span>Add</span>
-                    </button>
+                    </motion.button>
                   </div>
                 </div>
-              </article>
+              </GlassCard>
             ))}
           </div>
         )}
@@ -384,8 +416,12 @@ export function ProductsCatalogClient({
 
       {/* Bottom 3-Column Trust Strip Card */}
       <section aria-label="Service guarantees">
-        <div className="glass-card glass-float grid grid-cols-1 gap-6 rounded-3xl p-6 sm:p-8 md:grid-cols-3">
-          <div className="flex items-start gap-3.5">
+        <GlassCard
+          tier="md"
+          floatClassName="glass-float"
+          className="grid grid-cols-1 gap-6 rounded-3xl p-6 sm:p-8 md:grid-cols-3"
+        >
+          <div className="relative z-10 flex items-start gap-3.5">
             <div className="theme-chip flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl">
               <Zap className="h-5 w-5" aria-hidden="true" />
             </div>
@@ -400,7 +436,7 @@ export function ProductsCatalogClient({
             </div>
           </div>
 
-          <div className="flex items-start gap-3.5">
+          <div className="relative z-10 flex items-start gap-3.5">
             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-500">
               <ShieldCheck className="h-5 w-5" aria-hidden="true" />
             </div>
@@ -415,7 +451,7 @@ export function ProductsCatalogClient({
             </div>
           </div>
 
-          <div className="flex items-start gap-3.5">
+          <div className="relative z-10 flex items-start gap-3.5">
             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-sky-500/15 text-sky-500">
               <Headphones className="h-5 w-5" aria-hidden="true" />
             </div>
@@ -429,7 +465,7 @@ export function ProductsCatalogClient({
               </p>
             </div>
           </div>
-        </div>
+        </GlassCard>
       </section>
     </div>
   );

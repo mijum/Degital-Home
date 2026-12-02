@@ -22,9 +22,22 @@ async function HomeContent() {
   );
 }
 
+function HomeFallback() {
+  return (
+    <>
+      <HeroSection />
+      <WhyChooseUs />
+      <HowItWorks />
+      <CustomerReviews />
+      <PopularStrip />
+      <FaqSection />
+    </>
+  );
+}
+
 export default function HomePage() {
   return (
-    <Suspense fallback={<div className="min-h-screen" />}>
+    <Suspense fallback={<HomeFallback />}>
       <HomeContent />
     </Suspense>
   );

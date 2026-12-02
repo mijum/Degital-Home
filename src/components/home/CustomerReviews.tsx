@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import { BadgeCheck, Pause, Play, Shuffle, Star } from 'lucide-react';
+import { GlassCard } from '@/components/ui/GlassCard';
 import { REVIEWS } from '@/data/products';
 import type { Review } from '@/types/store';
 
@@ -72,7 +73,7 @@ export function CustomerReviews({ reviews = REVIEWS }: CustomerReviewsProps) {
     >
       <div className="mb-8 flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <span className="glass-pill theme-text-emerald inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wider">
+          <span className="glass-sm theme-text-emerald inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wider">
             <BadgeCheck
               className="h-3.5 w-3.5 text-emerald-500"
               aria-hidden="true"
@@ -85,13 +86,14 @@ export function CustomerReviews({ reviews = REVIEWS }: CustomerReviewsProps) {
         </div>
 
         <div className="flex items-center gap-2.5">
-          <button
+          <motion.button
             type="button"
+            whileTap={shouldReduceMotion ? undefined : { scale: 0.96 }}
             onClick={() => setIsPaused((p) => !p)}
             aria-label={
               isPaused ? 'Resume review rotation' : 'Pause review rotation'
             }
-            className="glass-pill theme-text-secondary inline-flex h-10 items-center gap-1.5 rounded-full px-3.5 text-xs font-bold transition hover:scale-105"
+            className="glass-sm theme-text-secondary inline-flex h-10 items-center gap-1.5 rounded-full px-3.5 text-xs font-bold transition hover:scale-105"
           >
             {isPaused || shouldReduceMotion ? (
               <>
@@ -104,87 +106,92 @@ export function CustomerReviews({ reviews = REVIEWS }: CustomerReviewsProps) {
                 <span>Pause</span>
               </>
             )}
-          </button>
+          </motion.button>
 
-          <button
+          <motion.button
             type="button"
+            whileTap={shouldReduceMotion ? undefined : { scale: 0.96 }}
             onClick={shuffleReviews}
-            className="glass-pill theme-text-accent inline-flex h-10 items-center gap-2 rounded-full px-4 text-xs font-bold transition hover:-translate-y-0.5 hover:shadow-md active:scale-95 sm:text-sm"
+            className="glass-sm theme-text-accent inline-flex h-10 items-center gap-2 rounded-full px-4 text-xs font-bold transition hover:-translate-y-0.5 hover:shadow-md sm:text-sm"
           >
             <Shuffle className="h-4 w-4" aria-hidden="true" />
             Shuffle Reviews
-          </button>
+          </motion.button>
         </div>
       </div>
 
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={shuffleBatch}
-          initial={shouldReduceMotion ? false : { opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={shouldReduceMotion ? undefined : { opacity: 0, y: -10 }}
-          transition={{ duration: 0.28, ease: 'easeOut' }}
-          className="grid grid-cols-1 gap-5 md:grid-cols-3"
-        >
-          {visibleReviews.map((review, idx) => (
-            <article
-              key={review.id}
-              className={`glass-card glass-float ${FLOAT_DELAYS[idx % FLOAT_DELAYS.length]} flex flex-col justify-between rounded-3xl p-6 hover:-translate-y-1.5`}
-            >
-              <div>
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <div
-                      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${review.avatar_gradient} text-sm font-extrabold text-white shadow-md`}
-                    >
-                      {review.initials}
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-1.5">
-                        <h3 className="theme-text-primary text-sm font-extrabold">
-                          {review.customer_name}
-                        </h3>
-                        {review.verified && (
-                          <BadgeCheck
-                            className="h-4 w-4 text-emerald-500"
-                            aria-label="Verified buyer"
-                          />
-                        )}
-                      </div>
-                      <p className="theme-text-muted text-xs font-medium">
-                        {review.city}, BD
-                      </p>
-                    </div>
-                  </div>
-
+      <motion.div
+        key={shuffleBatch}
+        initial={
+          shouldReduceMotion || shuffleBatch === 0
+            ? false
+            : { opacity: 0.85, y: 10 }
+        }
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.28, ease: 'easeOut' }}
+        className="grid grid-cols-1 gap-5 md:grid-cols-3"
+      >
+        {visibleReviews.map((review, idx) => (
+          <GlassCard
+            key={review.id}
+            as="article"
+            tier="md"
+            floatClassName={`glass-float ${FLOAT_DELAYS[idx % FLOAT_DELAYS.length]}`}
+            className="flex flex-col justify-between overflow-hidden rounded-3xl p-6 hover:-translate-y-1.5"
+          >
+            <div className="relative z-10">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
                   <div
-                    className="flex items-center gap-0.5"
-                    aria-label={`${review.rating} out of 5 stars`}
+                    className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${review.avatar_gradient} text-sm font-extrabold text-white shadow-md`}
                   >
-                    {Array.from({ length: review.rating }).map((_, i) => (
-                      <Star
-                        key={i}
-                        className="h-3.5 w-3.5 fill-amber-400 text-amber-400"
-                        aria-hidden="true"
-                      />
-                    ))}
+                    {review.initials}
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-1.5">
+                      <h3 className="theme-text-primary text-sm font-extrabold">
+                        {review.customer_name}
+                      </h3>
+                      {review.verified && (
+                        <BadgeCheck
+                          className="h-4 w-4 text-emerald-500"
+                          aria-label="Verified buyer"
+                        />
+                      )}
+                    </div>
+                    <p className="theme-text-muted text-xs font-medium">
+                      {review.city}, BD
+                    </p>
                   </div>
                 </div>
 
-                <p className="theme-text-secondary mt-4 text-sm font-medium leading-relaxed">
-                  &ldquo;{review.comment}&rdquo;
-                </p>
+                <div
+                  className="flex items-center gap-0.5"
+                  aria-label={`${review.rating} out of 5 stars`}
+                >
+                  {Array.from({ length: review.rating }).map((_, i) => (
+                    <Star
+                      key={i}
+                      className="h-3.5 w-3.5 fill-amber-400 text-amber-400"
+                      aria-hidden="true"
+                    />
+                  ))}
+                </div>
               </div>
 
-              <div className="theme-divider mt-5 border-t pt-3">
-                <span className="theme-chip inline-flex items-center rounded-full px-3 py-1 text-[11px] font-bold">
-                  {review.plan_tag}
-                </span>
-              </div>
-            </article>
-          ))}
-        </motion.div>
-      </AnimatePresence>
+              <p className="theme-text-secondary mt-4 text-sm font-medium leading-relaxed">
+                &ldquo;{review.comment}&rdquo;
+              </p>
+            </div>
+
+            <div className="theme-divider relative z-10 mt-5 border-t pt-3">
+              <span className="theme-text-muted text-xs font-semibold">
+                {review.plan_tag}
+              </span>
+            </div>
+          </GlassCard>
+        ))}
+      </motion.div>
     </section>
   );
 }

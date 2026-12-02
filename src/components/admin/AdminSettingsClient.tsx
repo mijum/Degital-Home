@@ -16,11 +16,13 @@ export function AdminSettingsClient({
   const [form, setForm] = useState<SiteSettings>(initialSettings);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState('');
+  const [error, setError] = useState('');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
     setStatus('');
+    setError('');
 
     try {
       const res = await fetch('/api/admin/settings', {
@@ -28,12 +30,19 @@ export function AdminSettingsClient({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(form),
       });
-      const json = (await res.json()) as { site_settings?: SiteSettings };
+      const json = (await res.json()) as {
+        site_settings?: SiteSettings;
+        error?: string;
+      };
       if (res.ok && json.site_settings) {
         setForm(json.site_settings);
         setStatus('Site settings saved and published to storefront.');
         router.refresh();
+      } else {
+        setError(json.error || 'Failed to save site settings.');
       }
+    } catch {
+      setError('Network error while saving site settings.');
     } finally {
       setSaving(false);
     }
@@ -61,6 +70,15 @@ export function AdminSettingsClient({
           <span>{saving ? 'Saving...' : 'Save Site Settings'}</span>
         </button>
       </div>
+
+      {error && (
+        <div
+          role="alert"
+          className="glass-card flex items-center gap-2 rounded-2xl px-4 py-3 text-xs font-bold text-rose-500 ring-1 ring-rose-500/30"
+        >
+          <span>{error}</span>
+        </div>
+      )}
 
       {status && (
         <div

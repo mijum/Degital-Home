@@ -4,14 +4,16 @@ import {
   readAdminCmsSnapshot,
   upsertProductRecord,
 } from '../../../../../backend/lib/cms-store';
-import { getAdminSession } from '@/lib/cms';
-import type { Product } from '@/types/store';
+import { verifySameOrigin } from '../../../../../backend/lib/csrf';
+import { validateProductInput } from '../../../../../backend/lib/validation';
+import { requireAdminSession } from '@/lib/cms';
 
 export async function GET() {
-  const session = await getAdminSession();
-  if (!session) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const { session, errorResponse } = await requireAdminSession();
+  if (errorResponse) {
+    return errorResponse;
   }
+
   const { data, source } = await readAdminCmsSnapshot(
     session.supabaseAccessToken
   );
@@ -19,26 +21,34 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const session = await getAdminSession();
-  if (!session) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const csrfError = verifySameOrigin(request);
+  if (csrfError) {
+    return csrfError;
+  }
+
+  const { session, errorResponse } = await requireAdminSession();
+  if (errorResponse) {
+    return errorResponse;
+  }
+
+  let rawBody: unknown;
+  try {
+    rawBody = await request.json();
+  } catch {
+    return NextResponse.json(
+      { error: 'Invalid JSON request body.' },
+      { status: 400 }
+    );
+  }
+
+  const validated = validateProductInput(rawBody);
+  if (!validated.ok) {
+    return NextResponse.json({ error: validated.error }, { status: 400 });
   }
 
   try {
-    const payload = (await request.json()) as Product;
-    if (!payload.name?.trim() || !payload.slug?.trim()) {
-      return NextResponse.json(
-        { error: 'Product name and slug are required.' },
-        { status: 400 }
-      );
-    }
-
     const saved = await upsertProductRecord(
-      {
-        ...payload,
-        id: payload.id?.trim() || `prod_${Date.now()}`,
-        slug: payload.slug.trim().toLowerCase().replace(/\s+/g, '-'),
-      },
+      validated.data,
       session.supabaseAccessToken
     );
 

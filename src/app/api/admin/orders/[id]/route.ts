@@ -1,33 +1,51 @@
 import { revalidatePath } from 'next/cache';
 import { NextResponse } from 'next/server';
 import { updateOrderStatusRecord } from '../../../../../../backend/lib/cms-store';
-import { getAdminSession } from '@/lib/cms';
-import type { OrderStatus } from '@/types/store';
-
-const ALLOWED_STATUSES: OrderStatus[] = ['pending', 'delivered', 'cancelled'];
+import { verifySameOrigin } from '../../../../../../backend/lib/csrf';
+import {
+  validateOrderStatusInput,
+  validateRecordId,
+} from '../../../../../../backend/lib/validation';
+import { requireAdminSession } from '@/lib/cms';
 
 export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getAdminSession();
-  if (!session) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const csrfError = verifySameOrigin(request);
+  if (csrfError) {
+    return csrfError;
   }
 
-  const { id } = await params;
-  const body = (await request.json()) as { status?: OrderStatus };
+  const { session, errorResponse } = await requireAdminSession();
+  if (errorResponse) {
+    return errorResponse;
+  }
 
-  if (!body.status || !ALLOWED_STATUSES.includes(body.status)) {
+  const { id: rawId } = await params;
+  const idCheck = validateRecordId(rawId);
+  if (!idCheck.ok) {
+    return NextResponse.json({ error: idCheck.error }, { status: 400 });
+  }
+
+  let rawBody: unknown;
+  try {
+    rawBody = await request.json();
+  } catch {
     return NextResponse.json(
-      { error: 'Invalid order status.' },
+      { error: 'Invalid JSON request body.' },
       { status: 400 }
     );
   }
 
+  const statusCheck = validateOrderStatusInput(rawBody);
+  if (!statusCheck.ok) {
+    return NextResponse.json({ error: statusCheck.error }, { status: 400 });
+  }
+
   const updated = await updateOrderStatusRecord(
-    id,
-    body.status,
+    idCheck.data,
+    statusCheck.data,
     session.supabaseAccessToken
   );
 

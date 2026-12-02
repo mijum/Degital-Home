@@ -190,7 +190,7 @@ function AdminLoginForm() {
           Back to Storefront
         </Link>
         <span className="theme-text-muted text-[11px]">
-          Local dev: `ADMIN_PASSWORD`
+          Local dev mode supported
         </span>
       </div>
     </form>

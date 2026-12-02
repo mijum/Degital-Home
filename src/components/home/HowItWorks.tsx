@@ -3,11 +3,12 @@
 import React from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { CreditCard, Layers, Sparkles } from 'lucide-react';
+import { GlassCard } from '@/components/ui/GlassCard';
 
 const STEPS = [
   {
     step: '01',
-    title: '1. Choose Plan',
+    title: '01. Choose Plan',
     description:
       'Pick Netflix, ChatGPT Plus, Claude Pro, Gemini AI, Spotify, Crunchyroll, or Prime Video and select your preferred duration.',
     badge: 'Shared & Private Tiers',
@@ -18,7 +19,7 @@ const STEPS = [
   },
   {
     step: '02',
-    title: '2. Pay via bKash or Nagad',
+    title: '02. Pay via bKash or Nagad',
     description:
       'Complete checkout in BDT ৳ using bKash or Nagad Send Money—no international dual-currency card or extra fee needed.',
     badge: '0% Extra Gateway Fee',
@@ -29,7 +30,7 @@ const STEPS = [
   },
   {
     step: '03',
-    title: '3. Instant Delivery & Warranty',
+    title: '03. Instant Delivery & Warranty',
     description:
       'Get verified login credentials or official email invites on WhatsApp & Email in 2–10 minutes with full-period warranty.',
     badge: '24/7 Replacement Desk',
@@ -51,7 +52,7 @@ export function HowItWorks() {
     >
       <div className="mb-8 flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-end">
         <div>
-          <span className="glass-pill theme-text-accent inline-flex items-center rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wider">
+          <span className="glass-sm theme-text-accent inline-flex items-center rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wider">
             3 Simple Steps
           </span>
           <h2
@@ -71,41 +72,46 @@ export function HowItWorks() {
         {STEPS.map((item, idx) => {
           const Icon = item.icon;
           return (
-            <motion.article
+            <motion.div
               key={item.step}
-              initial={shouldReduceMotion ? false : { opacity: 0.92, y: 14 }}
+              initial={shouldReduceMotion ? false : { opacity: 0.92, y: 16 }}
               whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.1 }}
-              transition={{ duration: 0.38, delay: idx * 0.08 }}
-              className={`glass-card glass-float ${item.delay} group relative flex flex-col justify-between overflow-hidden rounded-3xl p-6 hover:-translate-y-1.5 sm:p-7`}
+              viewport={{ once: true, amount: 0.15 }}
+              transition={{
+                type: 'spring',
+                stiffness: 260,
+                damping: 24,
+                delay: idx * 0.08,
+              }}
+              className="h-full"
             >
-              <span
-                aria-hidden="true"
-                className="theme-text-muted pointer-events-none absolute right-5 top-4 text-4xl font-black opacity-15"
+              <GlassCard
+                as="article"
+                tier="md"
+                floatClassName={`glass-float ${item.delay}`}
+                className="group flex h-full flex-col justify-between overflow-hidden rounded-3xl p-6 hover:-translate-y-1.5 sm:p-7"
               >
-                {item.step}
-              </span>
-
-              <div>
-                <div className="mb-5 flex items-center gap-3">
-                  <div
-                    className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${item.gradient} text-white shadow-lg ${item.glow} transition-transform duration-300 group-hover:scale-105`}
-                  >
-                    <Icon className="h-6 w-6" aria-hidden="true" />
+                <div className="relative z-10">
+                  <div className="mb-5 flex items-center justify-between gap-3">
+                    <div
+                      className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${item.gradient} text-white shadow-lg ${item.glow} transition-transform duration-300 group-hover:scale-105`}
+                    >
+                      <Icon className="h-6 w-6" aria-hidden="true" />
+                    </div>
+                    <span className="glass-sm theme-text-secondary rounded-full px-3 py-1 text-[11px] font-bold">
+                      {item.badge}
+                    </span>
                   </div>
-                  <span className="glass-pill theme-text-secondary rounded-full px-3 py-1 text-[11px] font-bold">
-                    {item.badge}
-                  </span>
-                </div>
 
-                <h3 className="theme-text-primary text-lg font-extrabold">
-                  {item.title}
-                </h3>
-                <p className="theme-text-secondary mt-2 text-sm font-medium leading-relaxed">
-                  {item.description}
-                </p>
-              </div>
-            </motion.article>
+                  <h3 className="theme-text-primary text-lg font-extrabold">
+                    {item.title}
+                  </h3>
+                  <p className="theme-text-secondary mt-2 text-sm font-medium leading-relaxed">
+                    {item.description}
+                  </p>
+                </div>
+              </GlassCard>
+            </motion.div>
           );
         })}
       </div>

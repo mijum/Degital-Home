@@ -155,36 +155,36 @@ drop policy if exists "Admin all site_settings" on public.site_settings;
 create policy "Admin all site_settings"
   on public.site_settings for all
   to authenticated
-  using ((select public.is_admin_user()))
-  with check ((select public.is_admin_user()));
+  using (((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin')
+  with check (((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin');
 
 drop policy if exists "Admin all products" on public.products;
 create policy "Admin all products"
   on public.products for all
   to authenticated
-  using ((select public.is_admin_user()))
-  with check ((select public.is_admin_user()));
+  using (((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin')
+  with check (((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin');
 
 drop policy if exists "Admin all orders" on public.orders;
 create policy "Admin all orders"
   on public.orders for all
   to authenticated
-  using ((select public.is_admin_user()))
-  with check ((select public.is_admin_user()));
+  using (((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin')
+  with check (((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin');
 
 drop policy if exists "Admin all reviews" on public.reviews;
 create policy "Admin all reviews"
   on public.reviews for all
   to authenticated
-  using ((select public.is_admin_user()))
-  with check ((select public.is_admin_user()));
+  using (((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin')
+  with check (((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin');
 
 drop policy if exists "Admin all faqs" on public.faqs;
 create policy "Admin all faqs"
   on public.faqs for all
   to authenticated
-  using ((select public.is_admin_user()))
-  with check ((select public.is_admin_user()));
+  using (((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin')
+  with check (((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin');
 
 -- Seed Default Site Settings row
 insert into public.site_settings (id)

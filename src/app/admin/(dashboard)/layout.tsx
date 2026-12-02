@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation';
+import { connection } from 'next/server';
 import { Suspense } from 'react';
 import { AdminShell } from '@/components/admin/AdminShell';
 import { getAdminSession, getCmsDataSource } from '@/lib/cms';
@@ -8,6 +9,7 @@ async function ProtectedAdminContainer({
 }: {
   children: React.ReactNode;
 }) {
+  await connection();
   const session = await getAdminSession();
   if (!session) {
     redirect('/admin/login');

@@ -178,10 +178,17 @@ export async function verifyAdminSession(
 }
 
 export function isSupabaseConfigured(): boolean {
-  return Boolean(
-    process.env.NEXT_PUBLIC_SUPABASE_URL &&
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-  );
+  const url = (process.env.NEXT_PUBLIC_SUPABASE_URL || '').trim();
+  const anonKey = (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '').trim();
+  if (
+    !url ||
+    !anonKey ||
+    url.toLowerCase() === 'none' ||
+    anonKey.toLowerCase() === 'none'
+  ) {
+    return false;
+  }
+  return /^https?:\/\//i.test(url);
 }
 
 function getAllowlistedAdminEmails(): string[] {
@@ -201,11 +208,12 @@ export async function authenticateAdminCredentials(params: {
 > {
   const { email, password } = params;
   const trimmedEmail = typeof email === 'string' ? email.trim() : '';
+  const supabaseReady = isSupabaseConfigured();
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
   // 1. Try Supabase Auth when configured and an email is provided (no silent fallback)
-  if (supabaseUrl && supabaseAnonKey && trimmedEmail) {
+  if (supabaseReady && supabaseUrl && supabaseAnonKey && trimmedEmail) {
     try {
       const res = await fetch(
         `${supabaseUrl.replace(/\/$/, '')}/auth/v1/token?grant_type=password`,
@@ -273,10 +281,9 @@ export async function authenticateAdminCredentials(params: {
   if (!isLocalFallbackAllowed()) {
     return {
       ok: false,
-      error:
-        supabaseUrl && supabaseAnonKey
-          ? 'Invalid Supabase admin email or password.'
-          : 'Local admin fallback is disabled in production.',
+      error: supabaseReady
+        ? 'Invalid Supabase admin email or password.'
+        : 'Local admin fallback is disabled in production.',
     };
   }
 
@@ -284,10 +291,9 @@ export async function authenticateAdminCredentials(params: {
   if (!localAdminPassword) {
     return {
       ok: false,
-      error:
-        supabaseUrl && supabaseAnonKey
-          ? 'Invalid Supabase admin email or password.'
-          : 'ADMIN_PASSWORD is not configured in .env.local and Supabase Auth is not connected.',
+      error: supabaseReady
+        ? 'Invalid Supabase admin email or password.'
+        : 'ADMIN_PASSWORD is not configured in .env.local and Supabase Auth is not connected.',
     };
   }
 

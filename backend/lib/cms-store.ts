@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import {
@@ -17,17 +18,53 @@ import type {
   SiteSettings,
 } from '@/types/store';
 import { getSupabaseEnv, supabaseRest } from './supabase-rest';
+import {
+  stripFaq,
+  stripOrder,
+  stripProduct,
+  stripReview,
+  stripSiteSettings,
+} from './validation';
 
 const STORE_DIR = path.join(process.cwd(), 'backend', 'data');
 const STORE_PATH = path.join(STORE_DIR, 'cms-store.json');
 
 function buildSeedSnapshot(): CmsSnapshot {
   return {
-    site_settings: { ...DEFAULT_SITE_SETTINGS },
-    products: PRODUCTS.map((p) => ({ ...p, is_active: p.is_active ?? true })),
-    orders: DEFAULT_ORDERS.map((o) => ({ ...o })),
-    reviews: REVIEWS.map((r) => ({ ...r })),
-    faqs: DEFAULT_FAQS.map((f) => ({ ...f })),
+    site_settings: stripSiteSettings(
+      DEFAULT_SITE_SETTINGS,
+      DEFAULT_SITE_SETTINGS
+    ),
+    products: PRODUCTS.map((p) => stripProduct(p)),
+    orders: DEFAULT_ORDERS.map((o) => stripOrder(o)),
+    reviews: REVIEWS.map((r) => stripReview(r)),
+    faqs: DEFAULT_FAQS.map((f) => stripFaq(f)),
+  };
+}
+
+function sanitizeSnapshot(
+  raw: Partial<CmsSnapshot> | null | undefined
+): CmsSnapshot {
+  const seed = buildSeedSnapshot();
+  if (!raw || typeof raw !== 'object') {
+    return seed;
+  }
+  return {
+    site_settings: raw.site_settings
+      ? stripSiteSettings(raw.site_settings, DEFAULT_SITE_SETTINGS)
+      : seed.site_settings,
+    products: Array.isArray(raw.products)
+      ? raw.products.map((p) => stripProduct(p))
+      : seed.products,
+    orders: Array.isArray(raw.orders)
+      ? raw.orders.map((o) => stripOrder(o))
+      : seed.orders,
+    reviews: Array.isArray(raw.reviews)
+      ? raw.reviews.map((r) => stripReview(r))
+      : seed.reviews,
+    faqs: Array.isArray(raw.faqs)
+      ? raw.faqs.map((f) => stripFaq(f))
+      : seed.faqs,
   };
 }
 
@@ -46,16 +83,7 @@ async function readLocalSnapshot(): Promise<CmsSnapshot> {
   try {
     const raw = await fs.readFile(STORE_PATH, 'utf-8');
     const parsed = JSON.parse(raw) as Partial<CmsSnapshot>;
-    const seed = buildSeedSnapshot();
-    return {
-      site_settings: parsed.site_settings ?? seed.site_settings,
-      products: Array.isArray(parsed.products)
-        ? parsed.products.map((p) => ({ ...p, is_active: p.is_active ?? true }))
-        : seed.products,
-      orders: Array.isArray(parsed.orders) ? parsed.orders : seed.orders,
-      reviews: Array.isArray(parsed.reviews) ? parsed.reviews : seed.reviews,
-      faqs: Array.isArray(parsed.faqs) ? parsed.faqs : seed.faqs,
-    };
+    return sanitizeSnapshot(parsed);
   } catch {
     const seed = buildSeedSnapshot();
     await writeLocalSnapshot(seed);
@@ -64,10 +92,16 @@ async function readLocalSnapshot(): Promise<CmsSnapshot> {
 }
 
 async function writeLocalSnapshot(snapshot: CmsSnapshot): Promise<void> {
+  const clean = sanitizeSnapshot(snapshot);
   await fs.mkdir(STORE_DIR, { recursive: true });
-  const tempPath = `${STORE_PATH}.tmp`;
-  await fs.writeFile(tempPath, JSON.stringify(snapshot, null, 2), 'utf-8');
-  await fs.rename(tempPath, STORE_PATH);
+  const tempPath = `${STORE_PATH}.${process.pid}.${randomUUID()}.tmp`;
+  try {
+    await fs.writeFile(tempPath, JSON.stringify(clean, null, 2), 'utf-8');
+    await fs.rename(tempPath, STORE_PATH);
+  } catch (err) {
+    await fs.unlink(tempPath).catch(() => undefined);
+    throw err;
+  }
 }
 
 export function getCmsDataSource(): 'supabase' | 'local' {
@@ -100,18 +134,18 @@ export async function readPublicCmsSnapshot(): Promise<{
         data: {
           site_settings:
             settingsRes.ok && settingsRes.data?.[0]
-              ? settingsRes.data[0]
+              ? stripSiteSettings(settingsRes.data[0], DEFAULT_SITE_SETTINGS)
               : fallback.site_settings,
-          products: productsRes.data.map((p) => ({
-            ...p,
-            is_active: p.is_active ?? true,
-          })),
+          products: productsRes.data.map((p) => stripProduct(p)),
           orders: [],
           reviews:
             reviewsRes.ok && reviewsRes.data
-              ? reviewsRes.data
+              ? reviewsRes.data.map((r) => stripReview(r))
               : fallback.reviews,
-          faqs: faqsRes.ok && faqsRes.data ? faqsRes.data : fallback.faqs,
+          faqs:
+            faqsRes.ok && faqsRes.data
+              ? faqsRes.data.map((f) => stripFaq(f))
+              : fallback.faqs,
         },
       };
     }
@@ -156,21 +190,24 @@ export async function readAdminCmsSnapshot(authToken?: string): Promise<{
         data: {
           site_settings:
             settingsRes.ok && settingsRes.data?.[0]
-              ? settingsRes.data[0]
+              ? stripSiteSettings(settingsRes.data[0], DEFAULT_SITE_SETTINGS)
               : fallback.site_settings,
           products:
             productsRes.data.length > 0
-              ? productsRes.data.map((p) => ({
-                  ...p,
-                  is_active: p.is_active ?? true,
-                }))
+              ? productsRes.data.map((p) => stripProduct(p))
               : fallback.products,
-          orders: ordersRes.ok && ordersRes.data ? ordersRes.data : [],
+          orders:
+            ordersRes.ok && ordersRes.data
+              ? ordersRes.data.map((o) => stripOrder(o))
+              : [],
           reviews:
             reviewsRes.ok && reviewsRes.data
-              ? reviewsRes.data
+              ? reviewsRes.data.map((r) => stripReview(r))
               : fallback.reviews,
-          faqs: faqsRes.ok && faqsRes.data ? faqsRes.data : fallback.faqs,
+          faqs:
+            faqsRes.ok && faqsRes.data
+              ? faqsRes.data.map((f) => stripFaq(f))
+              : fallback.faqs,
         },
       };
     }
@@ -186,22 +223,7 @@ export async function upsertProductRecord(
   product: Product,
   authToken?: string
 ): Promise<Product> {
-  const normalizedVariants =
-    product.variants.length > 0
-      ? product.variants.map((v) => ({ ...v, product_id: product.id }))
-      : [];
-
-  const computedStartPrice =
-    normalizedVariants.length > 0
-      ? Math.min(...normalizedVariants.map((v) => Number(v.price_bdt) || 0))
-      : Number(product.starting_price_bdt) || 0;
-
-  const record: Product = {
-    ...product,
-    starting_price_bdt: computedStartPrice,
-    variants: normalizedVariants,
-    is_active: product.is_active ?? true,
-  };
+  const record = stripProduct(product);
 
   if (getSupabaseEnv().enabled) {
     const res = await supabaseRest<Product[]>('products?on_conflict=id', {
@@ -211,7 +233,7 @@ export async function upsertProductRecord(
       body: [record],
     });
     if (res.ok && res.data?.[0]) {
-      return res.data[0];
+      return stripProduct(res.data[0]);
     }
   }
 
@@ -261,7 +283,7 @@ export async function updateOrderStatusRecord(
       }
     );
     if (res.ok && res.data?.[0]) {
-      return res.data[0];
+      return stripOrder(res.data[0]);
     }
   }
 
@@ -270,33 +292,36 @@ export async function updateOrderStatusRecord(
     let updated: Order | null = null;
     snapshot.orders = snapshot.orders.map((o) => {
       if (o.id === id) {
-        updated = { ...o, status };
+        updated = stripOrder({ ...o, status });
         return updated;
       }
       return o;
     });
-    await writeLocalSnapshot(snapshot);
+    if (updated) {
+      await writeLocalSnapshot(snapshot);
+    }
     return updated;
   });
 }
 
 export async function createOrderRecord(order: Order): Promise<Order> {
+  const cleanOrder = stripOrder(order);
   if (getSupabaseEnv().enabled) {
     const res = await supabaseRest<Order[]>('orders', {
       method: 'POST',
       prefer: 'return=representation',
-      body: [order],
+      body: [cleanOrder],
     });
     if (res.ok && res.data?.[0]) {
-      return res.data[0];
+      return stripOrder(res.data[0]);
     }
   }
 
   return serializeWrite(async () => {
     const snapshot = await readLocalSnapshot();
-    snapshot.orders = [order, ...snapshot.orders];
+    snapshot.orders = [cleanOrder, ...snapshot.orders];
     await writeLocalSnapshot(snapshot);
-    return order;
+    return cleanOrder;
   });
 }
 
@@ -304,26 +329,27 @@ export async function upsertReviewRecord(
   review: Review,
   authToken?: string
 ): Promise<Review> {
+  const cleanReview = stripReview(review);
   if (getSupabaseEnv().enabled) {
     const res = await supabaseRest<Review[]>('reviews?on_conflict=id', {
       method: 'POST',
       authToken,
       prefer: 'resolution=merge-duplicates,return=representation',
-      body: [review],
+      body: [cleanReview],
     });
     if (res.ok && res.data?.[0]) {
-      return res.data[0];
+      return stripReview(res.data[0]);
     }
   }
 
   return serializeWrite(async () => {
     const snapshot = await readLocalSnapshot();
-    const exists = snapshot.reviews.some((r) => r.id === review.id);
+    const exists = snapshot.reviews.some((r) => r.id === cleanReview.id);
     snapshot.reviews = exists
-      ? snapshot.reviews.map((r) => (r.id === review.id ? review : r))
-      : [review, ...snapshot.reviews];
+      ? snapshot.reviews.map((r) => (r.id === cleanReview.id ? cleanReview : r))
+      : [cleanReview, ...snapshot.reviews];
     await writeLocalSnapshot(snapshot);
-    return review;
+    return cleanReview;
   });
 }
 
@@ -350,27 +376,28 @@ export async function upsertFaqRecord(
   faq: FaqItem,
   authToken?: string
 ): Promise<FaqItem> {
+  const cleanFaq = stripFaq(faq);
   if (getSupabaseEnv().enabled) {
     const res = await supabaseRest<FaqItem[]>('faqs?on_conflict=id', {
       method: 'POST',
       authToken,
       prefer: 'resolution=merge-duplicates,return=representation',
-      body: [faq],
+      body: [cleanFaq],
     });
     if (res.ok && res.data?.[0]) {
-      return res.data[0];
+      return stripFaq(res.data[0]);
     }
   }
 
   return serializeWrite(async () => {
     const snapshot = await readLocalSnapshot();
-    const exists = snapshot.faqs.some((f) => f.id === faq.id);
+    const exists = snapshot.faqs.some((f) => f.id === cleanFaq.id);
     snapshot.faqs = exists
-      ? snapshot.faqs.map((f) => (f.id === faq.id ? faq : f))
-      : [...snapshot.faqs, faq];
+      ? snapshot.faqs.map((f) => (f.id === cleanFaq.id ? cleanFaq : f))
+      : [...snapshot.faqs, cleanFaq];
     snapshot.faqs.sort((a, b) => a.sort_order - b.sort_order);
     await writeLocalSnapshot(snapshot);
-    return faq;
+    return cleanFaq;
   });
 }
 
@@ -397,7 +424,7 @@ export async function saveSiteSettingsRecord(
   settings: SiteSettings,
   authToken?: string
 ): Promise<SiteSettings> {
-  const normalized: SiteSettings = { ...settings, id: 'default' };
+  const normalized = stripSiteSettings(settings, DEFAULT_SITE_SETTINGS);
   if (getSupabaseEnv().enabled) {
     const res = await supabaseRest<SiteSettings[]>(
       'site_settings?on_conflict=id',
@@ -409,7 +436,7 @@ export async function saveSiteSettingsRecord(
       }
     );
     if (res.ok && res.data?.[0]) {
-      return res.data[0];
+      return stripSiteSettings(res.data[0], DEFAULT_SITE_SETTINGS);
     }
   }
 

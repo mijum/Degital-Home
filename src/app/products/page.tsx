@@ -16,7 +16,7 @@ async function ProductsCatalogLoader() {
 
 export default function ProductsPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen" />}>
+    <Suspense fallback={<ProductsCatalogClient />}>
       <ProductsCatalogLoader />
     </Suspense>
   );

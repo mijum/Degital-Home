@@ -10,6 +10,8 @@ import {
   Flame,
   Home,
   Info,
+  KeyRound,
+  Laptop,
   MessageCircle,
   RefreshCw,
   Send,
@@ -18,13 +20,21 @@ import {
   Star,
   Zap,
 } from 'lucide-react';
+import { AnimatedPriceBDT } from '@/components/ui/AnimatedPriceBDT';
 import { BrandIcon } from '@/components/ui/BrandIcon';
+import { GlassCard } from '@/components/ui/GlassCard';
 import { useCart } from '@/context/CartContext';
 import {
   DEFAULT_SITE_SETTINGS,
   formatBDT,
   getDefaultVariant,
 } from '@/data/products';
+import {
+  computeVariantSavings,
+  formatDurationShortTag,
+  getAccessTypeComparison,
+  getContrastingComparisonPair,
+} from '@/lib/liquid-glass';
 import type { DeliveryType, Product, SiteSettings } from '@/types/store';
 
 interface ProductDetailClientProps {
@@ -38,7 +48,8 @@ export function ProductDetailClient({
 }: ProductDetailClientProps) {
   const settings = siteSettings ?? DEFAULT_SITE_SETTINGS;
   const { addItem, setIsCartOpen } = useCart();
-  const shouldReduceMotion = useReducedMotion();
+  const shouldReduceMotion = Boolean(useReducedMotion());
+  const [showFullComparison, setShowFullComparison] = useState(false);
 
   const deliveryTypes = useMemo(() => {
     const unique: DeliveryType[] = [];
@@ -72,6 +83,21 @@ export function ProductDetailClient({
     );
   }, [variantsForType, selectedVariantId]);
 
+  const activeSavings = useMemo(
+    () => computeVariantSavings(activeVariant),
+    [activeVariant]
+  );
+
+  const activeAccessSpec = useMemo(
+    () => getAccessTypeComparison(selectedDelivery),
+    [selectedDelivery]
+  );
+
+  const comparisonPair = useMemo(
+    () => getContrastingComparisonPair(deliveryTypes),
+    [deliveryTypes]
+  );
+
   const handleSelectDelivery = (type: DeliveryType) => {
     setSelectedDelivery(type);
     const firstMatch = product.variants.find((v) => v.delivery_type === type);
@@ -95,7 +121,7 @@ export function ProductDetailClient({
       <div className="mb-6 flex items-center justify-between gap-3">
         <nav
           aria-label="Breadcrumb"
-          className="glass-pill flex items-center gap-2 rounded-full px-4 py-1.5 text-xs font-semibold"
+          className="glass-sm flex items-center gap-2 rounded-full px-4 py-1.5 text-xs font-semibold"
         >
           <Link
             href="/"
@@ -119,7 +145,7 @@ export function ProductDetailClient({
 
         <Link
           href="/products"
-          className="glass-pill theme-text-secondary hidden items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-bold transition hover:scale-105 sm:inline-flex"
+          className="glass-sm theme-text-secondary hidden items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-bold transition hover:scale-105 sm:inline-flex"
         >
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
           <span>Back to Subscriptions</span>
@@ -131,10 +157,14 @@ export function ProductDetailClient({
         {/* LEFT COLUMN (5 Cols): Showcase Card + More About Product */}
         <div className="flex flex-col gap-6 lg:col-span-5">
           {/* Card 1: Product Showcase Card */}
-          <div className="glass-card glass-float relative flex flex-col items-center overflow-hidden rounded-3xl p-6 text-center sm:p-8">
-            <div className="mb-6 flex w-full items-center justify-between gap-2">
+          <GlassCard
+            tier="md"
+            floatClassName="glass-float"
+            className="flex flex-col items-center overflow-hidden rounded-3xl p-6 text-center sm:p-8"
+          >
+            <div className="relative z-10 mb-6 flex w-full items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-bold text-emerald-500 ring-1 ring-emerald-500/30">
-                <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
+                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                 Verified In Stock
               </span>
 
@@ -145,7 +175,7 @@ export function ProductDetailClient({
             </div>
 
             {/* Glowing Brand Showcase Tile */}
-            <div className="relative my-3 flex items-center justify-center">
+            <div className="relative z-10 my-3 flex items-center justify-center">
               <div
                 aria-hidden="true"
                 className="pointer-events-none -inset-10 absolute rounded-full opacity-75"
@@ -170,7 +200,7 @@ export function ProductDetailClient({
             </div>
 
             {/* Feature Spec Pill Tags */}
-            <div className="mt-5 flex flex-wrap justify-center gap-2">
+            <div className="relative z-10 mt-5 flex flex-wrap justify-center gap-2">
               {product.features.slice(0, 3).map((feat) => (
                 <span
                   key={feat}
@@ -186,7 +216,7 @@ export function ProductDetailClient({
             </div>
 
             {/* Mini 3-Column Trust Strip */}
-            <div className="glass-inset mt-6 grid w-full grid-cols-3 items-center divide-x divide-slate-400/20 rounded-2xl p-3 text-center">
+            <div className="glass-inset relative z-10 mt-6 grid w-full grid-cols-3 items-center divide-x divide-slate-400/20 rounded-2xl p-3 text-center">
               <div className="flex flex-col items-center px-2">
                 <Zap
                   className="theme-text-accent h-4 w-4"
@@ -226,11 +256,15 @@ export function ProductDetailClient({
                 </span>
               </div>
             </div>
-          </div>
+          </GlassCard>
 
           {/* Card 2: More About Product */}
-          <div className="glass-card glass-float glass-float-delay-1 flex flex-col gap-5 rounded-3xl p-6 sm:p-8">
-            <div className="flex items-center gap-3">
+          <GlassCard
+            tier="md"
+            floatClassName="glass-float glass-float-delay-1"
+            className="flex flex-col gap-5 overflow-hidden rounded-3xl p-6 sm:p-8"
+          >
+            <div className="relative z-10 flex items-center gap-3">
               <div className="theme-chip flex h-9 w-9 items-center justify-center rounded-full">
                 <Info className="h-4 w-4" aria-hidden="true" />
               </div>
@@ -239,7 +273,7 @@ export function ProductDetailClient({
               </h2>
             </div>
 
-            <div>
+            <div className="relative z-10">
               <h3 className="theme-text-primary flex items-center gap-1.5 text-sm font-bold">
                 <CheckCircle2
                   className="h-4 w-4 text-emerald-500"
@@ -263,7 +297,7 @@ export function ProductDetailClient({
               </ul>
             </div>
 
-            <div className="theme-divider border-t pt-4">
+            <div className="theme-divider relative z-10 border-t pt-4">
               <h3 className="theme-text-primary flex items-center gap-1.5 text-sm font-bold">
                 <Zap className="theme-text-accent h-4 w-4" aria-hidden="true" />
                 Instant Delivery Process
@@ -277,7 +311,7 @@ export function ProductDetailClient({
               </p>
             </div>
 
-            <div className="glass-inset rounded-2xl p-4">
+            <div className="glass-inset relative z-10 rounded-2xl p-4">
               <div className="flex items-center gap-2 text-emerald-500">
                 <ShieldCheck className="h-4 w-4" aria-hidden="true" />
                 <span className="theme-text-primary text-xs font-extrabold sm:text-sm">
@@ -290,14 +324,18 @@ export function ProductDetailClient({
                 resolves or replaces it in under 15 minutes.
               </p>
             </div>
-          </div>
+          </GlassCard>
         </div>
 
         {/* RIGHT COLUMN (7 Cols): Configurator & Action Cards */}
         <div className="flex flex-col gap-6 lg:col-span-7">
-          {/* Card 1: Title, Rating & Profile Type Selection */}
-          <div className="glass-card glass-float glass-float-delay-1 flex flex-col gap-5 rounded-3xl p-6 sm:p-8">
-            <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+          {/* Card 1: Title, Rating, Sliding layoutId Access Type & Quick Plan Comparison Strip */}
+          <GlassCard
+            tier="md"
+            floatClassName="glass-float glass-float-delay-1"
+            className="flex flex-col gap-5 overflow-hidden rounded-3xl p-6 sm:p-8"
+          >
+            <div className="relative z-10 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
               <div>
                 <span className="theme-text-accent text-xs font-bold uppercase tracking-widest">
                   {product.category} · Original Subscription
@@ -307,7 +345,7 @@ export function ProductDetailClient({
                 </h1>
               </div>
 
-              <div className="glass-inset inline-flex items-center gap-1.5 self-start rounded-full px-3.5 py-1.5 text-xs font-bold sm:self-center">
+              <div className="glass-inset inline-flex items-center gap-1.5 self-start rounded-full px-3.5 py-1.5 text-xs font-bold tabular-nums sm:self-center">
                 <Star
                   className="h-4 w-4 fill-amber-400 text-amber-400"
                   aria-hidden="true"
@@ -317,20 +355,39 @@ export function ProductDetailClient({
               </div>
             </div>
 
-            <p className="theme-text-secondary text-sm font-medium leading-relaxed sm:text-base">
+            <p className="theme-text-secondary relative z-10 text-sm font-medium leading-relaxed sm:text-base">
               {product.description}
             </p>
 
-            {/* Profile / Delivery Type Selector */}
-            <div>
-              <p className="theme-text-primary mb-2.5 text-xs font-bold uppercase tracking-wider">
-                {deliveryTypes.length > 1
-                  ? 'Choose Profile / Access Type'
-                  : 'Delivery Access Type'}
-              </p>
+            {/* Profile / Delivery Type Selector with Sliding layoutId Pill */}
+            <div className="relative z-10">
+              <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                <p className="theme-text-primary text-xs font-bold uppercase tracking-wider">
+                  {deliveryTypes.length > 1
+                    ? 'Choose Profile / Access Type'
+                    : 'Delivery Access Type'}
+                </p>
+
+                <button
+                  type="button"
+                  onClick={() => setShowFullComparison((prev) => !prev)}
+                  aria-expanded={showFullComparison}
+                  className="glass-sm theme-text-accent inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-bold transition hover:scale-105"
+                >
+                  <Info className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>
+                    {showFullComparison
+                      ? 'Hide Plan Comparison'
+                      : 'Compare Shared vs Personal'}
+                  </span>
+                </button>
+              </div>
+
               <div
                 className={`glass-inset grid gap-2.5 rounded-2xl p-2 ${
-                  deliveryTypes.length > 1 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'
+                  deliveryTypes.length > 1
+                    ? 'grid-cols-1 sm:grid-cols-2'
+                    : 'grid-cols-1'
                 }`}
               >
                 {deliveryTypes.map((type) => {
@@ -341,30 +398,44 @@ export function ProductDetailClient({
                       .map((v) => v.price_bdt)
                   );
                   return (
-                    <button
+                    <motion.button
                       key={type}
                       type="button"
+                      whileTap={
+                        shouldReduceMotion ? undefined : { scale: 0.98 }
+                      }
                       onClick={() => handleSelectDelivery(type)}
                       aria-pressed={isActive}
-                      className={`flex flex-col rounded-xl p-4 text-left transition ${
+                      className={`relative flex flex-col overflow-hidden rounded-xl p-4 text-left transition ${
                         isActive
-                          ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-lg shadow-indigo-500/30'
-                          : 'glass-pill theme-text-primary hover:scale-[1.01]'
+                          ? 'text-white'
+                          : 'glass-sm theme-text-primary hover:scale-[1.01]'
                       }`}
                     >
-                      <div className="flex w-full items-center justify-between gap-2">
+                      {isActive && (
+                        <motion.span
+                          layoutId="pdp-access-type-pill"
+                          transition={{
+                            type: 'spring',
+                            stiffness: 380,
+                            damping: 30,
+                          }}
+                          className="pointer-events-none absolute inset-0 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 shadow-lg shadow-indigo-500/30"
+                        />
+                      )}
+                      <div className="relative z-10 flex w-full items-center justify-between gap-2">
                         <span className="text-sm font-extrabold">{type}</span>
                         {isActive ? (
                           <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                         ) : (
-                          <span className="theme-text-accent text-xs font-bold">
+                          <span className="theme-text-accent text-xs font-bold tabular-nums">
                             From {formatBDT(lowestForType)}
                           </span>
                         )}
                       </div>
                       <span
-                        className={`mt-1 text-xs font-medium ${
-                          isActive ? 'text-white/80' : 'theme-text-muted'
+                        className={`relative z-10 mt-1 text-xs font-medium ${
+                          isActive ? 'text-white/85' : 'theme-text-muted'
                         }`}
                       >
                         {type === 'Private Account'
@@ -375,61 +446,221 @@ export function ProductDetailClient({
                               ? 'Official family invitation to your account'
                               : 'Dedicated PIN-locked profile slot'}
                       </span>
-                    </button>
+                    </motion.button>
                   );
                 })}
               </div>
-            </div>
-          </div>
 
-          {/* Card 2: Select Duration Grid */}
-          <div className="glass-card glass-float glass-float-delay-2 flex flex-col gap-4 rounded-3xl p-6 sm:p-8">
-            <div>
-              <h2 className="theme-text-primary text-lg font-extrabold tracking-tight">
-                Select Plan Duration
-              </h2>
-              <p className="theme-text-secondary mt-0.5 text-xs font-medium sm:text-sm">
-                Choose your subscription length to unlock multi-month savings.
-              </p>
+              {/* Quick Plan Comparison Strip (Compact Active Summary + Side-by-Side Matrix Toggle) */}
+              <div className="glass-inset mt-3 rounded-2xl p-3.5">
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                  <div className="flex items-start gap-2">
+                    <Laptop
+                      className="theme-text-accent mt-0.5 h-4 w-4 shrink-0"
+                      aria-hidden="true"
+                    />
+                    <div>
+                      <span className="theme-text-muted block text-[10px] font-bold uppercase tracking-wider">
+                        Devices
+                      </span>
+                      <span className="theme-text-primary text-xs font-bold">
+                        {activeAccessSpec.devices}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-start gap-2">
+                    <KeyRound
+                      className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500"
+                      aria-hidden="true"
+                    />
+                    <div>
+                      <span className="theme-text-muted block text-[10px] font-bold uppercase tracking-wider">
+                        Privacy &amp; PIN
+                      </span>
+                      <span className="theme-text-primary text-xs font-bold">
+                        {activeAccessSpec.pinSecurity}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-start gap-2">
+                    <ShieldCheck
+                      className="mt-0.5 h-4 w-4 shrink-0 text-sky-500"
+                      aria-hidden="true"
+                    />
+                    <div>
+                      <span className="theme-text-muted block text-[10px] font-bold uppercase tracking-wider">
+                        Warranty
+                      </span>
+                      <span className="theme-text-primary text-xs font-bold">
+                        {activeAccessSpec.warranty}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <AnimatePresence initial={false}>
+                  {showFullComparison && (
+                    <motion.div
+                      initial={
+                        shouldReduceMotion
+                          ? false
+                          : { opacity: 0, height: 0 }
+                      }
+                      animate={{ opacity: 1, height: 'auto' }}
+                      exit={
+                        shouldReduceMotion
+                          ? undefined
+                          : { opacity: 0, height: 0 }
+                      }
+                      transition={{ duration: 0.22, ease: 'easeOut' }}
+                      className="overflow-hidden"
+                    >
+                      <div className="theme-divider mt-3.5 grid grid-cols-1 gap-3 border-t pt-3.5 sm:grid-cols-2">
+                        {comparisonPair.map((spec) => {
+                          const isCurrent =
+                            spec.deliveryType === selectedDelivery;
+                          return (
+                            <div
+                              key={spec.deliveryType}
+                              className={`rounded-xl p-3 text-xs ${
+                                isCurrent
+                                  ? 'theme-chip ring-1 ring-indigo-500/40'
+                                  : 'glass-sm'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="theme-text-primary font-extrabold">
+                                  {spec.shortLabel}
+                                </span>
+                                <span className="theme-text-accent text-[10px] font-bold">
+                                  {spec.highlightTag}
+                                </span>
+                              </div>
+                              <p className="theme-text-secondary mt-1 font-semibold">
+                                {spec.headline}
+                              </p>
+                              <ul className="theme-text-muted mt-2 space-y-1 text-[11px] font-medium">
+                                <li>• {spec.devices}</li>
+                                <li>• {spec.pinSecurity}</li>
+                                <li>• {spec.warranty}</li>
+                              </ul>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            </div>
+          </GlassCard>
+
+          {/* Card 2: Select Duration Grid with Sliding layoutId Indicator */}
+          <GlassCard
+            tier="md"
+            floatClassName="glass-float glass-float-delay-2"
+            className="flex flex-col gap-4 overflow-hidden rounded-3xl p-6 sm:p-8"
+          >
+            <div className="relative z-10 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+              <div>
+                <h2 className="theme-text-primary text-lg font-extrabold tracking-tight">
+                  Select Plan Duration
+                </h2>
+                <p className="theme-text-secondary mt-0.5 text-xs font-medium sm:text-sm">
+                  Choose your subscription length to unlock multi-month savings.
+                </p>
+              </div>
+
+              {/* Compact Quick Duration Pill Switcher (1M / 3M / 6M / 1Y) */}
+              {variantsForType.length > 1 && (
+                <div
+                  role="group"
+                  aria-label="Quick duration selector"
+                  className="glass-inset inline-flex items-center gap-1 self-start rounded-full p-1 sm:self-center"
+                >
+                  {variantsForType.map((variant) => {
+                    const isSelected = variant.id === activeVariant.id;
+                    const shortTag = formatDurationShortTag(
+                      variant.duration_months
+                    );
+                    return (
+                      <button
+                        key={`pill-${variant.id}`}
+                        type="button"
+                        onClick={() => setSelectedVariantId(variant.id)}
+                        aria-label={`Quick select ${shortTag} duration`}
+                        className={`relative rounded-full px-3 py-1 text-xs font-extrabold transition ${
+                          isSelected
+                            ? 'text-white'
+                            : 'theme-text-secondary hover:text-indigo-500'
+                        }`}
+                      >
+                        {isSelected && (
+                          <motion.span
+                            layoutId="pdp-duration-quick-pill"
+                            transition={{
+                              type: 'spring',
+                              stiffness: 420,
+                              damping: 32,
+                            }}
+                            className="pointer-events-none absolute inset-0 rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 shadow-sm"
+                          />
+                        )}
+                        <span className="relative z-10 tabular-nums">
+                          {shortTag}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
-            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+            <div className="relative z-10 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
               {variantsForType.map((variant) => {
                 const isSelected = variant.id === activeVariant.id;
                 const perMonth = Math.round(
                   variant.price_bdt / Math.max(1, variant.duration_months)
                 );
-                const savePct =
-                  variant.original_price_bdt &&
-                  variant.original_price_bdt > variant.price_bdt
-                    ? Math.round(
-                        ((variant.original_price_bdt - variant.price_bdt) /
-                          variant.original_price_bdt) *
-                          100
-                      )
-                    : 0;
-                const pillText =
-                  savePct > 0 ? `Save ${savePct}%` : (variant.badge ?? null);
+                const savings = computeVariantSavings(variant);
+                const pillText = savings.saveBadgeText;
 
                 return (
-                  <button
+                  <motion.button
                     key={variant.id}
                     type="button"
+                    whileTap={
+                      shouldReduceMotion ? undefined : { scale: 0.98 }
+                    }
                     onClick={() => setSelectedVariantId(variant.id)}
                     aria-pressed={isSelected}
                     className={`relative flex flex-col justify-between rounded-2xl p-4 text-left transition ${
                       isSelected
-                        ? 'theme-chip ring-2 ring-indigo-500 shadow-lg shadow-indigo-500/15'
+                        ? 'theme-text-primary'
                         : 'glass-inset theme-text-primary hover:scale-[1.01]'
                     }`}
                   >
+                    {isSelected && (
+                      <motion.span
+                        layoutId="pdp-duration-card-highlight"
+                        transition={{
+                          type: 'spring',
+                          stiffness: 380,
+                          damping: 30,
+                        }}
+                        className="theme-chip pointer-events-none absolute inset-0 rounded-2xl ring-2 ring-indigo-500 shadow-lg shadow-indigo-500/15"
+                      />
+                    )}
+
                     {pillText && (
-                      <span className="absolute -top-2.5 right-3 rounded-full bg-gradient-to-r from-emerald-500 to-indigo-600 px-2.5 py-0.5 text-[10px] font-bold text-white shadow-sm">
+                      <span className="absolute -top-2.5 right-3 z-20 rounded-full bg-gradient-to-r from-emerald-500 to-indigo-600 px-2.5 py-0.5 text-[10px] font-bold text-white shadow-sm">
                         {pillText}
                       </span>
                     )}
 
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="relative z-10 flex items-center justify-between gap-2">
                       <span
                         className={`text-sm font-extrabold ${
                           isSelected ? 'theme-text-accent' : 'theme-text-primary'
@@ -448,7 +679,7 @@ export function ProductDetailClient({
                       </span>
                     </div>
 
-                    <div className="mt-3 flex items-baseline gap-2">
+                    <div className="relative z-10 mt-3 flex items-baseline gap-2 tabular-nums">
                       <span className="theme-text-primary text-xl font-extrabold">
                         {formatBDT(variant.price_bdt)}
                       </span>
@@ -459,47 +690,70 @@ export function ProductDetailClient({
                       )}
                     </div>
 
-                    <span className="theme-text-muted mt-1 text-xs font-semibold">
+                    <span className="theme-text-muted relative z-10 mt-1 text-xs font-semibold tabular-nums">
                       {formatBDT(perMonth)} / month effective
                     </span>
-                  </button>
+                  </motion.button>
                 );
               })}
             </div>
-          </div>
+          </GlassCard>
 
-          {/* Card 3: Action Bar & Checkout Card */}
-          <div className="glass-card glass-float glass-float-delay-3 flex flex-col gap-4 rounded-3xl p-6 sm:p-8">
-            <div className="glass-inset flex flex-col justify-between gap-2 rounded-2xl p-4 sm:flex-row sm:items-center">
+          {/* Card 3: Action Bar & Checkout Card with Animated BDT Price Roll */}
+          <GlassCard
+            tier="md"
+            floatClassName="glass-float glass-float-delay-3"
+            className="flex flex-col gap-4 overflow-hidden rounded-3xl p-6 sm:p-8"
+          >
+            <div className="glass-inset relative z-10 flex flex-col justify-between gap-2 rounded-2xl p-4 sm:flex-row sm:items-center">
               <div>
                 <span className="theme-text-muted text-[11px] font-bold uppercase tracking-wider">
                   Total Payable
                 </span>
                 <div className="mt-0.5 flex flex-wrap items-baseline gap-2.5">
-                  <AnimatePresence mode="wait">
-                    <motion.span
-                      key={activeVariant.id}
-                      initial={
-                        shouldReduceMotion ? false : { opacity: 0, y: 8 }
-                      }
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={
-                        shouldReduceMotion ? undefined : { opacity: 0, y: -8 }
-                      }
-                      transition={{ duration: 0.18, ease: 'easeOut' }}
-                      className="theme-text-accent inline-block text-3xl font-extrabold tracking-tight sm:text-4xl"
-                    >
-                      {formatBDT(activeVariant.price_bdt)}
-                    </motion.span>
-                  </AnimatePresence>
+                  <AnimatedPriceBDT
+                    amount={activeVariant.price_bdt}
+                    className="theme-text-accent text-3xl font-extrabold tracking-tight sm:text-4xl"
+                  />
                   {activeVariant.original_price_bdt && (
-                    <span className="theme-text-muted text-sm line-through">
+                    <span className="theme-text-muted text-sm line-through tabular-nums">
                       {formatBDT(activeVariant.original_price_bdt)}
                     </span>
                   )}
-                  <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-bold text-emerald-500 ring-1 ring-emerald-500/30">
+                  <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-bold text-emerald-500 ring-1 ring-emerald-500/30 tabular-nums">
                     {formatBDT(monthlyRate)}/mo
                   </span>
+                  <AnimatePresence initial={false}>
+                    {activeSavings.percentSaved > 0 && (
+                      <motion.span
+                        key={`save-${activeVariant.id}`}
+                        initial={
+                          shouldReduceMotion
+                            ? false
+                            : { opacity: 0, scale: 0.85, y: 4 }
+                        }
+                        animate={{ opacity: 1, scale: 1, y: 0 }}
+                        exit={
+                          shouldReduceMotion
+                            ? undefined
+                            : { opacity: 0, scale: 0.85, y: -4 }
+                        }
+                        transition={{
+                          type: 'spring',
+                          stiffness: 420,
+                          damping: 26,
+                        }}
+                        className="inline-flex items-center gap-1 rounded-full bg-emerald-500 px-2.5 py-0.5 text-xs font-extrabold text-white shadow-sm shadow-emerald-500/30 tabular-nums"
+                      >
+                        <span>Save {activeSavings.percentSaved}%</span>
+                        {activeSavings.isMultiMonth && (
+                          <span>
+                            (৳{activeSavings.amountSavedBdt.toLocaleString('en-BD')})
+                          </span>
+                        )}
+                      </motion.span>
+                    )}
+                  </AnimatePresence>
                 </div>
               </div>
 
@@ -512,38 +766,49 @@ export function ProductDetailClient({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <button
+            <div className="relative z-10 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <motion.button
                 type="button"
+                whileTap={shouldReduceMotion ? undefined : { scale: 0.97 }}
                 onClick={() => addItem(product, activeVariant)}
-                className="glass-pill theme-text-primary flex h-13 items-center justify-center gap-2 rounded-full px-6 text-sm font-bold transition hover:-translate-y-0.5 active:scale-[0.98]"
+                className="glass-sm theme-text-primary group/cart flex h-13 items-center justify-center gap-2 rounded-full px-6 text-sm font-bold transition hover:-translate-y-0.5"
               >
-                <ShoppingCart className="h-4 w-4" aria-hidden="true" />
+                <ShoppingCart
+                  className="h-4 w-4 transition-transform duration-200 group-hover/cart:scale-110"
+                  aria-hidden="true"
+                />
                 <span>Add to Cart</span>
-              </button>
+              </motion.button>
 
-              <button
+              <motion.button
                 type="button"
+                whileTap={shouldReduceMotion ? undefined : { scale: 0.97 }}
                 onClick={handleBuyNow}
-                className="flex h-13 items-center justify-center gap-2 rounded-full bg-gradient-to-r from-indigo-600 via-violet-600 to-indigo-600 px-6 text-sm font-bold text-white shadow-lg shadow-indigo-500/30 transition hover:-translate-y-0.5 hover:shadow-xl active:scale-[0.98]"
+                className="group/buy flex h-13 items-center justify-center gap-2 rounded-full bg-gradient-to-r from-indigo-600 via-violet-600 to-indigo-600 px-6 text-sm font-bold text-white shadow-lg shadow-indigo-500/30 transition hover:-translate-y-0.5 hover:shadow-xl"
               >
-                <Zap className="h-4 w-4" aria-hidden="true" />
+                <Zap
+                  className="h-4 w-4 transition-transform duration-200 group-hover/buy:scale-110"
+                  aria-hidden="true"
+                />
                 <span>Buy Now with bKash</span>
-              </button>
+              </motion.button>
             </div>
 
-            <div className="theme-text-muted flex flex-col items-center justify-between gap-2 pt-1 text-xs font-semibold sm:flex-row">
+            <div className="theme-text-muted relative z-10 flex flex-col items-center justify-between gap-2 pt-1 text-xs font-semibold sm:flex-row">
               <div className="flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-emerald-500" />
                 <span>bKash, Nagad, Rocket &amp; Cards Accepted</span>
               </div>
               <span>Instant Automated WhatsApp Checkout</span>
             </div>
-          </div>
+          </GlassCard>
 
           {/* Card 4: Direct Support Contact Card */}
-          <div className="glass-card glass-float flex flex-col gap-4 rounded-3xl p-6">
-            <div>
+          <GlassCard
+            tier="md"
+            floatClassName="glass-float"
+            className="flex flex-col gap-4 overflow-hidden rounded-3xl p-6"
+          >
+            <div className="relative z-10">
               <h2 className="theme-text-primary text-base font-extrabold tracking-tight">
                 Need Help? Contact Us Directly
               </h2>
@@ -553,7 +818,7 @@ export function ProductDetailClient({
               </p>
             </div>
 
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+            <div className="relative z-10 grid grid-cols-1 gap-3 md:grid-cols-3">
               <a
                 href={settings.whatsapp_url}
                 target="_blank"
@@ -611,7 +876,7 @@ export function ProductDetailClient({
                 </div>
               </a>
             </div>
-          </div>
+          </GlassCard>
         </div>
       </div>
     </div>
