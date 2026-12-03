@@ -1,3 +1,5 @@
+import { getValidatedServerEnv } from './env';
+
 export type SupabaseAuthMode = 'anon' | 'user' | 'service';
 
 export interface SupabaseRestOptions {
@@ -9,20 +11,12 @@ export interface SupabaseRestOptions {
 }
 
 export function getSupabaseEnv() {
-  const rawUrl = (process.env.NEXT_PUBLIC_SUPABASE_URL ?? '').trim().replace(/\/$/, '');
-  const rawAnon = (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? '').trim();
-  const rawService = (process.env.SUPABASE_SERVICE_ROLE_KEY ?? '').trim();
-
-  const url = /^https?:\/\//i.test(rawUrl) ? rawUrl : '';
-  const anonKey = rawAnon && rawAnon.toLowerCase() !== 'none' ? rawAnon : '';
-  const serviceKey =
-    rawService && rawService.toLowerCase() !== 'none' ? rawService : '';
-
+  const { supabase } = getValidatedServerEnv();
   return {
-    url,
-    anonKey,
-    serviceKey,
-    enabled: Boolean(url && anonKey),
+    url: supabase.url,
+    anonKey: supabase.anonKey,
+    serviceKey: supabase.serviceRoleKey,
+    enabled: supabase.enabled,
   };
 }
 

@@ -1,4 +1,4 @@
-import { revalidatePath } from 'next/cache';
+import { revalidatePath, revalidateTag } from 'next/cache';
 import { NextResponse } from 'next/server';
 import {
   deleteProductRecord,
@@ -10,7 +10,7 @@ import {
   validateProductPatchInput,
   validateRecordId,
 } from '../../../../../../backend/lib/validation';
-import { requireAdminSession } from '@/lib/cms';
+import { CMS_CACHE_TAGS, requireAdminSession } from '@/lib/cms';
 
 export async function PATCH(
   request: Request,
@@ -60,6 +60,8 @@ export async function PATCH(
     session.supabaseAccessToken
   );
 
+  revalidateTag(CMS_CACHE_TAGS.products, 'max');
+  revalidateTag(CMS_CACHE_TAGS.all, 'max');
   revalidatePath('/', 'layout');
   revalidatePath('/products');
   revalidatePath(`/products/${saved.slug}`);
@@ -88,6 +90,8 @@ export async function DELETE(
   }
 
   await deleteProductRecord(idCheck.data, session.supabaseAccessToken);
+  revalidateTag(CMS_CACHE_TAGS.products, 'max');
+  revalidateTag(CMS_CACHE_TAGS.all, 'max');
   revalidatePath('/', 'layout');
   revalidatePath('/products');
 

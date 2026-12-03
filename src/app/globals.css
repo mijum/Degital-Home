@@ -129,9 +129,25 @@
     --scrollbar-track: light-dark(var(--scrollbar-track-light), var(--scrollbar-track-dark));
   }
 
-  /* Reflect manual theme override from <meta name="color-scheme"> */
-  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+  /* Reflect manual theme override from data-theme, class, or <meta name="color-scheme"> */
+  &:is([data-theme="dark"], .dark, :has(meta[name="color-scheme"][content="dark"])) {
     color-scheme: dark;
+    --text-primary: var(--text-primary-dark);
+    --text-secondary: var(--text-secondary-dark);
+    --text-muted: var(--text-muted-dark);
+    --accent-color: var(--accent-dark);
+    --emerald-color: var(--emerald-dark);
+    --canvas-bg: var(--canvas-bg-dark);
+    --glass-bg: var(--glass-bg-dark);
+    --glass-border: var(--glass-border-dark);
+    --glass-specular: var(--glass-specular-dark);
+    --glass-inset-bg: var(--glass-inset-dark);
+    --glass-inset-border: var(--glass-inset-border-dark);
+    --glass-pill-bg: var(--glass-pill-dark);
+    --glass-pill-border: var(--glass-pill-border-dark);
+    --chip-bg: var(--chip-bg-dark);
+    --scrollbar-thumb: var(--scrollbar-thumb-dark);
+    --scrollbar-track: var(--scrollbar-track-dark);
     --aurora-image:
       radial-gradient(at 12% 10%, rgba(56, 189, 248, 0.18) 0px, transparent 46%),
       radial-gradient(at 88% 12%, rgba(167, 139, 250, 0.16) 0px, transparent 48%),
@@ -148,8 +164,24 @@
       0 0 40px rgba(125, 211, 252, 0.14);
   }
 
-  &:has(> head > meta[name="color-scheme"][content="light"]) {
+  &:is([data-theme="light"], .light, :has(meta[name="color-scheme"][content="light"])) {
     color-scheme: light;
+    --text-primary: var(--text-primary-light);
+    --text-secondary: var(--text-secondary-light);
+    --text-muted: var(--text-muted-light);
+    --accent-color: var(--accent-light);
+    --emerald-color: var(--emerald-light);
+    --canvas-bg: var(--canvas-bg-light);
+    --glass-bg: var(--glass-bg-light);
+    --glass-border: var(--glass-border-light);
+    --glass-specular: var(--glass-specular-light);
+    --glass-inset-bg: var(--glass-inset-light);
+    --glass-inset-border: var(--glass-inset-border-light);
+    --glass-pill-bg: var(--glass-pill-light);
+    --glass-pill-border: var(--glass-pill-border-light);
+    --chip-bg: var(--chip-bg-light);
+    --scrollbar-thumb: var(--scrollbar-thumb-light);
+    --scrollbar-track: var(--scrollbar-track-light);
     --aurora-image:
       radial-gradient(at 12% 8%, #e0f2fe 0px, transparent 48%),
       radial-gradient(at 88% 12%, #ede9fe 0px, transparent 46%),
@@ -386,9 +418,131 @@ body {
   }
 }
 
-/* Smooth elevation transition for floating glass containers */
+/* GPU-accelerated ambient floating motion + ambient background dust motes */
+@keyframes float-slow {
+  0%,
+  100% {
+    transform: translate3d(0, 0px, 0);
+  }
+  50% {
+    transform: translate3d(0, -6px, 0);
+  }
+}
+
+@keyframes float-gentle {
+  0%,
+  100% {
+    transform: translate3d(0, 0px, 0);
+  }
+  50% {
+    transform: translate3d(0, -4.5px, 0);
+  }
+}
+
 .glass-float {
-  will-change: auto;
+  transition: transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.float-slow {
+  animation: float-slow 6.4s ease-in-out infinite;
+  will-change: transform;
+}
+
+.float-gentle {
+  animation: float-gentle 5.4s ease-in-out infinite;
+  will-change: transform;
+}
+
+.glass-float-delay-1 {
+  animation-delay: -1.6s;
+}
+
+.glass-float-delay-2 {
+  animation-delay: -3.2s;
+}
+
+.glass-float-delay-3 {
+  animation-delay: -4.8s;
+}
+
+.float-slow:hover,
+.float-slow:focus-within,
+.float-gentle:hover,
+.float-gentle:focus-within,
+.group:hover .float-slow,
+.group:hover .float-gentle {
+  animation-play-state: paused;
+}
+
+/* Ambient background dust motes (Light & Dark adaptive) */
+@keyframes dustDrift {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.85);
+  }
+  20% {
+    opacity: var(--dust-peak-opacity, 0.38);
+  }
+  55% {
+    opacity: calc(var(--dust-peak-opacity, 0.38) * 0.72);
+    transform: translate3d(
+        calc(var(--dust-drift-x, 12px) * 0.55),
+        calc(var(--dust-drift-y, -90px) * 0.55),
+        0
+      )
+      scale(1.06);
+  }
+  80% {
+    opacity: var(--dust-peak-opacity, 0.38);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(
+        var(--dust-drift-x, 12px),
+        var(--dust-drift-y, -90px),
+        0
+      )
+      scale(0.9);
+  }
+}
+
+.ambient-dust-mote {
+  position: absolute;
+  border-radius: 9999px;
+  pointer-events: none !important;
+  will-change: transform, opacity;
+  animation: dustDrift var(--dust-duration, 17s) ease-in-out infinite;
+  animation-delay: var(--dust-delay, 0s);
+}
+
+.ambient-dust-indigo {
+  --dust-peak-opacity: 0.38;
+  background: radial-gradient(
+    circle,
+    light-dark(rgba(99, 102, 241, 0.85), rgba(129, 140, 248, 0.9)) 0%,
+    light-dark(rgba(99, 102, 241, 0.25), rgba(129, 140, 248, 0.25)) 60%,
+    transparent 100%
+  );
+}
+
+.ambient-dust-cyan {
+  --dust-peak-opacity: 0.42;
+  background: radial-gradient(
+    circle,
+    light-dark(rgba(14, 165, 233, 0.85), rgba(56, 189, 248, 0.95)) 0%,
+    light-dark(rgba(14, 165, 233, 0.25), rgba(56, 189, 248, 0.28)) 60%,
+    transparent 100%
+  );
+}
+
+.ambient-dust-pearl {
+  --dust-peak-opacity: 0.35;
+  background: radial-gradient(
+    circle,
+    light-dark(rgba(139, 92, 246, 0.78), rgba(224, 242, 254, 0.92)) 0%,
+    light-dark(rgba(255, 255, 255, 0.4), rgba(186, 230, 253, 0.25)) 65%,
+    transparent 100%
+  );
 }
 
 /* Liquid-glass shimmer skeleton & smooth GPU page entrance animation */
@@ -424,8 +578,8 @@ body {
 
 @keyframes pageEntranceSlideFade {
   0% {
-    opacity: 0;
-    transform: translate3d(0, 8px, 0);
+    opacity: 0.96;
+    transform: translate3d(0, 6px, 0);
   }
   100% {
     opacity: 1;
@@ -434,13 +588,22 @@ body {
 }
 
 .page-entrance-transition {
-  animation: pageEntranceSlideFade 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: pageEntranceSlideFade 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .glass-shimmer::after,
-  .page-entrance-transition {
-    animation: none;
+  .page-entrance-transition,
+  .glass-float,
+  .float-slow,
+  .float-gentle,
+  .ambient-dust-mote {
+    animation: none !important;
+    opacity: 1;
+    transform: none !important;
+  }
+  .ambient-dust-mote {
+    opacity: 0.18;
   }
 }
 
@@ -483,7 +646,7 @@ body {
   border-color: var(--glass-border);
 }
 
-/* Theme toggle icon visibility driven purely by <meta name="color-scheme"> + OS fallback */
+/* Theme toggle icon visibility driven by data-theme, class, <meta name="color-scheme">, + OS fallback */
 .theme-icon-sun {
   display: none;
 }
@@ -493,27 +656,27 @@ body {
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-icon-sun {
+  :root:not(:is([data-theme="light"], .light, :has(meta[name="color-scheme"][content="light"]))) .theme-icon-sun {
     display: inline-flex;
   }
-  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-icon-moon {
+  :root:not(:is([data-theme="light"], .light, :has(meta[name="color-scheme"][content="light"]))) .theme-icon-moon {
     display: none;
   }
 }
 
-:root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-icon-sun {
+:root:is([data-theme="dark"], .dark, :has(meta[name="color-scheme"][content="dark"])) .theme-icon-sun {
   display: inline-flex;
 }
 
-:root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-icon-moon {
+:root:is([data-theme="dark"], .dark, :has(meta[name="color-scheme"][content="dark"])) .theme-icon-moon {
   display: none;
 }
 
-:root:has(> head > meta[name="color-scheme"][content="light"]) .theme-icon-sun {
+:root:is([data-theme="light"], .light, :has(meta[name="color-scheme"][content="light"])) .theme-icon-sun {
   display: none;
 }
 
-:root:has(> head > meta[name="color-scheme"][content="light"]) .theme-icon-moon {
+:root:is([data-theme="light"], .light, :has(meta[name="color-scheme"][content="light"])) .theme-icon-moon {
   display: inline-flex;
 }
 

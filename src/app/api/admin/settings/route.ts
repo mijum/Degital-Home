@@ -1,10 +1,10 @@
-import { revalidatePath } from 'next/cache';
+import { revalidatePath, revalidateTag } from 'next/cache';
 import { NextResponse } from 'next/server';
 import { saveSiteSettingsRecord } from '../../../../../backend/lib/cms-store';
 import { verifySameOrigin } from '../../../../../backend/lib/csrf';
 import { validateSiteSettingsInput } from '../../../../../backend/lib/validation';
 import { DEFAULT_SITE_SETTINGS } from '@/data/products';
-import { requireAdminSession } from '@/lib/cms';
+import { CMS_CACHE_TAGS, requireAdminSession } from '@/lib/cms';
 
 export async function POST(request: Request) {
   const csrfError = verifySameOrigin(request);
@@ -38,6 +38,8 @@ export async function POST(request: Request) {
       session.supabaseAccessToken
     );
 
+    revalidateTag(CMS_CACHE_TAGS.settings, 'max');
+    revalidateTag(CMS_CACHE_TAGS.all, 'max');
     revalidatePath('/', 'layout');
     return NextResponse.json({ site_settings: saved });
   } catch {

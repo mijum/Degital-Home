@@ -32,19 +32,31 @@ import { formatBDT } from '@/data/products';
 const NAV_LINKS = [
   { label: 'Home', href: '/' },
   { label: 'Products', href: '/products' },
-  { label: 'Why Us', href: '/#why-us' },
-  { label: 'Reviews', href: '/#reviews' },
+  { label: 'Why Us', href: '/why-us' },
+  { label: 'Reviews', href: '/reviews' },
 ];
 
 function isNavLinkActive(pathname: string, activeHash: string, href: string) {
   if (href === '/products') return pathname.startsWith('/products');
+  if (href === '/why-us') {
+    return (
+      pathname.startsWith('/why-us') ||
+      (pathname === '/' && activeHash === '#why-us')
+    );
+  }
+  if (href === '/reviews') {
+    return (
+      pathname.startsWith('/reviews') ||
+      (pathname === '/' && activeHash === '#reviews')
+    );
+  }
   if (href.startsWith('/#')) {
     return pathname === '/' && activeHash === href.slice(1);
   }
   if (href === '/') {
     return pathname === '/' && (!activeHash || activeHash === '#');
   }
-  return false;
+  return pathname === href;
 }
 
 function DesktopNavLinks({
@@ -358,11 +370,16 @@ export function FloatingNavbar() {
 
             <button
               type="button"
+              data-testid="mobile-menu-toggle"
               onClick={() => setIsMobileMenuOpen((prev) => !prev)}
               aria-expanded={isMobileMenuOpen}
               aria-controls={mobileMenuId}
-              aria-label="Open navigation menu"
-              className="glass-sm theme-text-primary inline-flex h-8 w-8 items-center justify-center rounded-full transition-transform duration-150 ease-out hover:scale-105 active:scale-95 sm:h-9 sm:w-9 lg:hidden"
+              aria-label={
+                isMobileMenuOpen
+                  ? 'Close navigation menu'
+                  : 'Open navigation menu'
+              }
+              className="glass-sm theme-text-primary relative z-50 inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full transition-transform duration-150 ease-out hover:scale-105 active:scale-95 sm:h-9 sm:w-9 lg:hidden"
             >
               {isMobileMenuOpen ? (
                 <X className="h-4 w-4" aria-hidden="true" />
@@ -372,27 +389,21 @@ export function FloatingNavbar() {
             </button>
           </div>
         </div>
-      </header>
 
-      <SpotlightCommandPalette
-        isOpen={isSpotlightOpen}
-        onClose={() => setIsSpotlightOpen(false)}
-      />
-
-      {/* Mobile Navigation Drawer */}
-      {isMobileMenuOpen && (
-        <div
-          id={mobileMenuId}
-          role="dialog"
-          aria-label="Mobile navigation menu"
-          className="fixed inset-0 z-50 lg:hidden"
-        >
+        {/* Responsive Dropdown Menu Panel anchored inside sticky header across all display widths */}
+        {isMobileMenuOpen && (
           <div
-            onClick={() => setIsMobileMenuOpen(false)}
-            className="fixed inset-0 bg-slate-950/35 backdrop-blur-xs"
-          />
-          <div className="fixed inset-x-4 top-20 z-10 mx-auto w-[calc(100vw-2rem)] max-w-md rounded-3xl p-0">
-            <div className="glass-lg glass-grain rounded-3xl p-4 shadow-2xl">
+            id={mobileMenuId}
+            role="dialog"
+            aria-label="Navigation menu"
+            className="mx-auto mt-2.5 w-full max-w-7xl lg:hidden"
+          >
+            <div
+              onClick={() => setIsMobileMenuOpen(false)}
+              aria-hidden="true"
+              className="fixed inset-0 -z-10 bg-slate-950/35 backdrop-blur-xs"
+            />
+            <div className="glass-lg glass-grain relative z-50 ml-auto w-full max-w-md rounded-3xl p-4 shadow-2xl">
               <div className="mb-3 flex items-center justify-between">
                 <span className="theme-text-muted text-xs font-bold uppercase tracking-wider">
                   Navigate Digital Home
@@ -442,8 +453,13 @@ export function FloatingNavbar() {
               </nav>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </header>
+
+      <SpotlightCommandPalette
+        isOpen={isSpotlightOpen}
+        onClose={() => setIsSpotlightOpen(false)}
+      />
 
       {/* Native <dialog> Cart Summary Drawer */}
       <dialog

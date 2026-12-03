@@ -39,7 +39,7 @@ export function FaqSection({ faqs = DEFAULT_FAQS }: FaqSectionProps) {
     >
       <div className="mb-7 flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <span className="glass-sm theme-text-accent inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wider">
+          <span className="glass-sm theme-text-accent float-gentle inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wider">
             <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
             Got Questions?
           </span>
@@ -67,7 +67,7 @@ export function FaqSection({ faqs = DEFAULT_FAQS }: FaqSectionProps) {
             key={faq.id}
             open={idx === 0}
             onToggle={syncExpandedState}
-            className="faq-item glass-md glass-card glass-grain overflow-hidden transition-all"
+            className="faq-item glass-md glass-card glass-grain glass-float overflow-hidden transition-transform duration-300 ease-out hover:-translate-y-1"
           >
             <summary className="faq-summary flex cursor-pointer items-center gap-3 px-5 py-4 sm:px-6 sm:py-5">
               <ChevronDown

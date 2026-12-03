@@ -160,6 +160,19 @@ export function AdminShell({
             </div>
           )}
 
+          <Link
+            href="/"
+            prefetch={true}
+            data-testid="sidebar-preview-storefront"
+            title={collapsed ? 'Preview Storefront' : undefined}
+            className={`glass-inset theme-text-accent flex w-full items-center gap-2.5 rounded-2xl px-3 py-2.5 text-xs font-bold transition-transform duration-150 hover:bg-indigo-500/10 active:scale-[0.97] ${
+              collapsed ? 'justify-center px-0' : ''
+            }`}
+          >
+            <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" />
+            {!collapsed && <span>Preview Storefront</span>}
+          </Link>
+
           <button
             type="button"
             onClick={handleLogout}
@@ -230,14 +243,25 @@ export function AdminShell({
                 })}
               </nav>
             </div>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="glass-inset flex w-full items-center justify-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-bold text-rose-500"
-            >
-              <LogOut className="h-4 w-4" aria-hidden="true" />
-              <span>Log Out</span>
-            </button>
+            <div className="space-y-2">
+              <Link
+                href="/"
+                prefetch={true}
+                onClick={() => setMobileOpen(false)}
+                className="glass-inset theme-text-accent flex w-full items-center justify-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-bold transition-transform duration-150 active:scale-[0.97]"
+              >
+                <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                <span>Preview Storefront</span>
+              </Link>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="glass-inset flex w-full items-center justify-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-bold text-rose-500 transition-transform duration-150 active:scale-[0.97]"
+              >
+                <LogOut className="h-4 w-4" aria-hidden="true" />
+                <span>Log Out</span>
+              </button>
+            </div>
           </aside>
         </div>
       )}

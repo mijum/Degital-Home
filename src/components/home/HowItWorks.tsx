@@ -1,7 +1,4 @@
-'use client';
-
 import React from 'react';
-import { motion, useReducedMotion } from 'framer-motion';
 import { CreditCard, Layers, Sparkles } from 'lucide-react';
 import { GlassCard } from '@/components/ui/GlassCard';
 
@@ -42,8 +39,6 @@ const STEPS = [
 ];
 
 export function HowItWorks() {
-  const shouldReduceMotion = useReducedMotion();
-
   return (
     <section
       id="how-it-works"
@@ -69,27 +64,15 @@ export function HowItWorks() {
       </div>
 
       <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
-        {STEPS.map((item, idx) => {
+        {STEPS.map((item) => {
           const Icon = item.icon;
           return (
-            <motion.div
-              key={item.step}
-              initial={shouldReduceMotion ? false : { opacity: 0.92, y: 16 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.15 }}
-              transition={{
-                type: 'spring',
-                stiffness: 260,
-                damping: 24,
-                delay: idx * 0.08,
-              }}
-              className="h-full"
-            >
+            <div key={item.step} className="h-full">
               <GlassCard
                 as="article"
                 tier="md"
-                floatClassName={`glass-float ${item.delay}`}
-                className="group flex h-full flex-col justify-between overflow-hidden rounded-3xl p-6 hover:-translate-y-1.5 sm:p-7"
+                floatClassName={`float-slow ${item.delay}`}
+                className="group flex h-full flex-col justify-between overflow-hidden rounded-3xl p-6 transition-transform duration-300 ease-out hover:-translate-y-1.5 hover:[animation-play-state:paused] sm:p-7"
               >
                 <div className="relative z-10">
                   <div className="mb-5 flex items-center justify-between gap-3">
@@ -111,7 +94,7 @@ export function HowItWorks() {
                   </p>
                 </div>
               </GlassCard>
-            </motion.div>
+            </div>
           );
         })}
       </div>

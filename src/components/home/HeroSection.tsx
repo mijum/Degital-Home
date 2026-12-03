@@ -1,9 +1,11 @@
 'use client';
 
 import React from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { ArrowRight, Star, Users } from 'lucide-react';
 import { HeroCarouselBox } from '@/components/home/HeroCarouselBox';
+import { getBrandLogoSrc } from '@/components/ui/BrandIcon';
 import { GlassCard } from '@/components/ui/GlassCard';
 import { DEFAULT_SITE_SETTINGS, PRODUCTS } from '@/data/products';
 import type { Product, SiteSettings } from '@/types/store';
@@ -17,6 +19,8 @@ export function HeroSection({
   products = PRODUCTS,
   siteSettings = DEFAULT_SITE_SETTINGS,
 }: HeroSectionProps) {
+  const brandShowcase = (products.length > 0 ? products : PRODUCTS).slice(0, 7);
+
   const handleHowItWorksClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
     const el = document.getElementById('how-it-works');
     if (el) {
@@ -57,10 +61,10 @@ export function HeroSection({
             <div className="relative z-10">
               {/* Glossy Trust Pills (glass-sm) */}
               <div className="mb-6 flex flex-wrap items-center gap-2.5">
-                <span className="glass-sm theme-text-accent inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold">
+                <span className="glass-sm theme-text-accent float-gentle inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold">
                   Instant 2–10 Min Delivery
                 </span>
-                <span className="glass-sm theme-text-emerald inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold">
+                <span className="glass-sm theme-text-emerald float-gentle glass-float-delay-1 inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold">
                   bKash &amp; Nagad Accepted
                 </span>
               </div>
@@ -99,6 +103,37 @@ export function HeroSection({
                 >
                   How It Works
                 </Link>
+              </div>
+
+              {/* Supported Brand Logos Strip (rendered with next/image) */}
+              <div className="mt-7 flex flex-wrap items-center gap-2">
+                <span className="theme-text-muted mr-1 text-xs font-bold uppercase tracking-wider">
+                  Top Brands:
+                </span>
+                {brandShowcase.map((item) => (
+                  <Link
+                    key={item.id}
+                    href={`/products/${item.slug}`}
+                    prefetch={true}
+                    title={`${item.name} (${item.short_name})`}
+                    className="glass-sm group/logo inline-flex items-center gap-1.5 rounded-full py-1 pl-1.5 pr-2.5 text-xs font-bold transition-transform duration-150 ease-out hover:-translate-y-0.5 active:scale-[0.97]"
+                  >
+                    <span
+                      className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gradient-to-br ${item.brand_gradient} shadow-xs`}
+                    >
+                      <Image
+                        src={getBrandLogoSrc(item.icon_key)}
+                        alt={`${item.short_name} logo`}
+                        width={14}
+                        height={14}
+                        className="h-3.5 w-3.5 object-contain"
+                      />
+                    </span>
+                    <span className="theme-text-primary text-[11px] font-bold">
+                      {item.short_name}
+                    </span>
+                  </Link>
+                ))}
               </div>
             </div>
 

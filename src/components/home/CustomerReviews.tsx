@@ -134,8 +134,8 @@ export function CustomerReviews({ reviews = REVIEWS }: CustomerReviewsProps) {
             key={review.id}
             as="article"
             tier="md"
-            floatClassName={`glass-float ${FLOAT_DELAYS[idx % FLOAT_DELAYS.length]}`}
-            className="flex flex-col justify-between overflow-hidden rounded-3xl p-6 hover:-translate-y-1.5"
+            floatClassName={`float-slow ${FLOAT_DELAYS[idx % FLOAT_DELAYS.length]}`}
+            className="flex flex-col justify-between overflow-hidden rounded-3xl p-6 transition-transform duration-300 ease-out hover:-translate-y-1.5 hover:[animation-play-state:paused]"
           >
             <div className="relative z-10">
               <div className="flex items-center justify-between gap-3">

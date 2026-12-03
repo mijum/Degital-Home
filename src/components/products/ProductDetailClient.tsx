@@ -123,7 +123,7 @@ export function ProductDetailClient({
   };
 
   return (
-    <div className="mx-auto max-w-7xl px-4 pb-20 pt-5 sm:px-6 lg:pt-7">
+    <div className="mx-auto max-w-7xl px-4 pb-32 pt-5 sm:px-6 md:pb-20 lg:pt-7">
       {/* Interactive Breadcrumb & Back Navigation */}
       <div className="mb-6 flex items-center justify-between gap-3">
         <nav
@@ -458,51 +458,116 @@ export function ProductDetailClient({
                 })}
               </div>
 
-              {/* Quick Plan Comparison Strip (Compact Active Summary + Side-by-Side Matrix Toggle) */}
+              {/* Compact 3-Item Trust Strip Near Plan Selector */}
+              <div
+                aria-label="Subscription trust guarantees"
+                className="glass-inset mt-3 grid grid-cols-1 gap-2 rounded-2xl p-3 sm:grid-cols-3"
+              >
+                <div className="flex items-center gap-2">
+                  <span className="theme-chip flex h-7 w-7 shrink-0 items-center justify-center rounded-xl">
+                    <Zap className="h-3.5 w-3.5" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="theme-text-primary truncate text-xs font-extrabold">
+                      Instant Delivery
+                    </p>
+                    <p className="theme-text-muted truncate text-[10px] font-medium">
+                      2–10 mins on WhatsApp
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-500">
+                    <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="theme-text-primary truncate text-xs font-extrabold">
+                      Full-Period Replacement Warranty
+                    </p>
+                    <p className="theme-text-muted truncate text-[10px] font-medium">
+                      100% term coverage
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 text-sky-500">
+                    <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="theme-text-primary truncate text-xs font-extrabold">
+                      24/7 WhatsApp Support
+                    </p>
+                    <p className="theme-text-muted truncate text-[10px] font-medium">
+                      Direct Dhaka helpdesk
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Clean 3-Row Visual Mini-Comparison for Shared Profile vs. Personal Access */}
               <div className="glass-inset mt-3 rounded-2xl p-3.5">
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                  <div className="flex items-start gap-2">
-                    <Laptop
-                      className="theme-text-accent mt-0.5 h-4 w-4 shrink-0"
-                      aria-hidden="true"
-                    />
-                    <div>
-                      <span className="theme-text-muted block text-[10px] font-bold uppercase tracking-wider">
-                        Devices
-                      </span>
-                      <span className="theme-text-primary text-xs font-bold">
-                        {activeAccessSpec.devices}
-                      </span>
+                <div className="mb-2.5 flex items-center justify-between gap-2">
+                  <span className="theme-text-primary text-xs font-extrabold">
+                    Shared Profile vs. Personal Access
+                  </span>
+                  <span className="theme-text-accent text-[11px] font-bold">
+                    Active: {activeAccessSpec.shortLabel}
+                  </span>
+                </div>
+
+                <div className="divide-y divide-slate-400/15 text-xs">
+                  {/* Row 1: Devices */}
+                  <div className="grid grid-cols-12 items-center gap-2 py-2">
+                    <div className="theme-text-muted col-span-4 flex items-center gap-1.5 font-bold">
+                      <Laptop
+                        className="theme-text-accent h-3.5 w-3.5 shrink-0"
+                        aria-hidden="true"
+                      />
+                      <span>Devices</span>
+                    </div>
+                    <div className="theme-text-secondary col-span-4 font-semibold">
+                      {comparisonPair[0]?.devices ?? '1 Screen at a time'}
+                    </div>
+                    <div className="theme-text-primary col-span-4 font-bold">
+                      {comparisonPair[1]?.devices ?? activeAccessSpec.devices}
                     </div>
                   </div>
 
-                  <div className="flex items-start gap-2">
-                    <KeyRound
-                      className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500"
-                      aria-hidden="true"
-                    />
-                    <div>
-                      <span className="theme-text-muted block text-[10px] font-bold uppercase tracking-wider">
-                        Privacy &amp; PIN
-                      </span>
-                      <span className="theme-text-primary text-xs font-bold">
-                        {activeAccessSpec.pinSecurity}
-                      </span>
+                  {/* Row 2: PIN Lock */}
+                  <div className="grid grid-cols-12 items-center gap-2 py-2">
+                    <div className="theme-text-muted col-span-4 flex items-center gap-1.5 font-bold">
+                      <KeyRound
+                        className="h-3.5 w-3.5 shrink-0 text-emerald-500"
+                        aria-hidden="true"
+                      />
+                      <span>PIN Lock</span>
+                    </div>
+                    <div className="theme-text-secondary col-span-4 font-semibold">
+                      {comparisonPair[0]?.pinSecurity ?? 'PIN-Locked Profile'}
+                    </div>
+                    <div className="theme-text-primary col-span-4 font-bold">
+                      {comparisonPair[1]?.pinSecurity ??
+                        activeAccessSpec.pinSecurity}
                     </div>
                   </div>
 
-                  <div className="flex items-start gap-2">
-                    <ShieldCheck
-                      className="mt-0.5 h-4 w-4 shrink-0 text-sky-500"
-                      aria-hidden="true"
-                    />
-                    <div>
-                      <span className="theme-text-muted block text-[10px] font-bold uppercase tracking-wider">
-                        Warranty
-                      </span>
-                      <span className="theme-text-primary text-xs font-bold">
-                        {activeAccessSpec.warranty}
-                      </span>
+                  {/* Row 3: Warranty */}
+                  <div className="grid grid-cols-12 items-center gap-2 pt-2">
+                    <div className="theme-text-muted col-span-4 flex items-center gap-1.5 font-bold">
+                      <ShieldCheck
+                        className="h-3.5 w-3.5 shrink-0 text-sky-500"
+                        aria-hidden="true"
+                      />
+                      <span>Warranty</span>
+                    </div>
+                    <div className="theme-text-secondary col-span-4 font-semibold">
+                      {comparisonPair[0]?.warranty ??
+                        '100% Full-Term Replacement'}
+                    </div>
+                    <div className="theme-text-primary col-span-4 font-bold">
+                      {comparisonPair[1]?.warranty ?? activeAccessSpec.warranty}
                     </div>
                   </div>
                 </div>
@@ -875,6 +940,68 @@ export function ProductDetailClient({
               </a>
             </div>
           </GlassCard>
+        </div>
+      </div>
+
+      {/* Frosted-Glass Sticky Mobile Action Bar */}
+      <div
+        data-testid="sticky-mobile-action-bar"
+        className="fixed inset-x-0 bottom-0 z-30 p-3 md:hidden"
+      >
+        <div className="glass-lg glass-grain mx-auto flex max-w-lg items-center justify-between gap-3 rounded-2xl px-4 py-2.5 shadow-2xl">
+          <div className="min-w-0">
+            <span className="theme-text-muted block truncate text-[10px] font-bold uppercase tracking-wider">
+              {product.short_name} · {activeVariant.label}
+            </span>
+            <div className="flex items-baseline gap-1.5">
+              <AnimatedPriceBDT
+                amount={activeVariant.price_bdt}
+                className="theme-text-accent text-xl font-extrabold tabular-nums"
+              />
+              {activeSavings.percentSaved > 0 && (
+                <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-extrabold text-emerald-500">
+                  Save {activeSavings.percentSaved}%
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setJustAdded(true);
+                addItem(product, activeVariant);
+              }}
+              aria-label={`Add ${product.name} to cart`}
+              className={`inline-flex h-10 items-center justify-center gap-1 rounded-full px-3.5 text-xs font-bold transition-transform duration-150 active:scale-[0.97] ${
+                justAdded
+                  ? 'bg-emerald-600 text-white'
+                  : 'glass-sm theme-text-primary'
+              }`}
+            >
+              {justAdded ? (
+                <>
+                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Added</span>
+                </>
+              ) : (
+                <>
+                  <ShoppingCart className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>+ Cart</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleBuyNow}
+              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 px-4 text-xs font-bold text-white shadow-md shadow-indigo-500/30 transition-transform duration-150 active:scale-[0.97]"
+            >
+              <Zap className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Buy Now</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>

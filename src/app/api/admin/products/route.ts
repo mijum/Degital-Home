@@ -1,4 +1,4 @@
-import { revalidatePath } from 'next/cache';
+import { revalidatePath, revalidateTag } from 'next/cache';
 import { NextResponse } from 'next/server';
 import {
   readAdminCmsSnapshot,
@@ -6,7 +6,7 @@ import {
 } from '../../../../../backend/lib/cms-store';
 import { verifySameOrigin } from '../../../../../backend/lib/csrf';
 import { validateProductInput } from '../../../../../backend/lib/validation';
-import { requireAdminSession } from '@/lib/cms';
+import { CMS_CACHE_TAGS, requireAdminSession } from '@/lib/cms';
 
 export async function GET() {
   const { session, errorResponse } = await requireAdminSession();
@@ -52,6 +52,8 @@ export async function POST(request: Request) {
       session.supabaseAccessToken
     );
 
+    revalidateTag(CMS_CACHE_TAGS.products, 'max');
+    revalidateTag(CMS_CACHE_TAGS.all, 'max');
     revalidatePath('/', 'layout');
     revalidatePath('/products');
     revalidatePath(`/products/${saved.slug}`);

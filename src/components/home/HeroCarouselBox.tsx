@@ -1,12 +1,13 @@
 'use client';
 
 import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { motion, useReducedMotion } from 'framer-motion';
 import { ArrowRight, ChevronLeft, ChevronRight, Sparkles } from 'lucide-react';
 import { AnimatedPriceBDT } from '@/components/ui/AnimatedPriceBDT';
-import { BrandIcon } from '@/components/ui/BrandIcon';
+import { getBrandLogoSrc } from '@/components/ui/BrandIcon';
 import { PRODUCTS, formatBDT } from '@/data/products';
 import { computeRelativeMouseCoords } from '@/lib/liquid-glass';
 import type { Product } from '@/types/store';
@@ -93,7 +94,13 @@ const CarouselTile = memo(function CarouselTile({
       <span
         className={`pointer-events-none flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br ${product.brand_gradient} text-white shadow-sm sm:h-11 sm:w-11`}
       >
-        <BrandIcon iconKey={product.icon_key} className="h-5 w-5" />
+        <Image
+          src={getBrandLogoSrc(product.icon_key)}
+          alt={`${product.short_name} logo`}
+          width={20}
+          height={20}
+          className="h-5 w-5 object-contain"
+        />
       </span>
       <span className="theme-text-primary pointer-events-none mt-1.5 w-full truncate text-[11px] font-bold">
         {product.short_name}
@@ -272,7 +279,7 @@ export function HeroCarouselBox({ products = PRODUCTS }: HeroCarouselBoxProps) {
 
       {/* Top micro status bar */}
       <div className="relative z-10 flex items-center justify-between">
-        <span className="glass-sm theme-text-secondary inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-bold uppercase tracking-wider">
+        <span className="glass-sm theme-text-secondary float-gentle inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-bold uppercase tracking-wider">
           <Sparkles className="theme-text-accent h-3 w-3" aria-hidden="true" />
           Live Plans Spotlight
         </span>
@@ -306,12 +313,19 @@ export function HeroCarouselBox({ products = PRODUCTS }: HeroCarouselBoxProps) {
           className="relative z-10 flex w-full flex-col items-center"
         >
           <div
-            className={`mb-3.5 flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br ${activeProduct.brand_gradient} text-white ring-1 ring-white/25 transition-transform duration-200 ease-out group-hover:scale-105`}
+            className={`float-slow mb-3.5 flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br ${activeProduct.brand_gradient} text-white ring-1 ring-white/25 transition-transform duration-200 ease-out group-hover:scale-105`}
             style={{
               boxShadow: `0 16px 32px -8px ${activeProduct.glow_color}`,
             }}
           >
-            <BrandIcon iconKey={activeProduct.icon_key} className="h-8 w-8" />
+            <Image
+              src={getBrandLogoSrc(activeProduct.icon_key)}
+              alt={`${activeProduct.name} logo`}
+              width={32}
+              height={32}
+              priority
+              className="h-8 w-8 object-contain"
+            />
           </div>
 
           <span className="theme-chip mb-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold">

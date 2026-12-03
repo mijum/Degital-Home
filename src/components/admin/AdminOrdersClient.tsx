@@ -2,12 +2,20 @@
 
 import React, { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { CheckCircle2, Search } from 'lucide-react';
+import { Check, CheckCircle2, Download, Search } from 'lucide-react';
 import { formatBDT } from '@/data/products';
 import type { Order, OrderStatus } from '@/types/store';
 
 interface AdminOrdersClientProps {
   initialOrders: Order[];
+}
+
+function escapeCsvCell(value: string | number): string {
+  const str = String(value ?? '');
+  if (/[",\r\n]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
 }
 
 export function AdminOrdersClient({ initialOrders }: AdminOrdersClientProps) {
@@ -16,6 +24,7 @@ export function AdminOrdersClient({ initialOrders }: AdminOrdersClientProps) {
   const [statusFilter, setStatusFilter] = useState<'all' | OrderStatus>('all');
   const [query, setQuery] = useState('');
   const [toast, setToast] = useState('');
+  const [exportedCsv, setExportedCsv] = useState(false);
 
   const filteredOrders = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -46,6 +55,52 @@ export function AdminOrdersClient({ initialOrders }: AdminOrdersClientProps) {
       setToast(`Order updated to "${status}".`);
       router.refresh();
     }
+  };
+
+  const handleExportCsv = () => {
+    const headers = [
+      'Order ID',
+      'Customer Name',
+      'WhatsApp Number',
+      'Email',
+      'Plan Summary',
+      'Payment Method',
+      'Sender Number',
+      'Transaction ID',
+      'Total BDT',
+      'Status',
+      'Created At',
+    ];
+    const rows = filteredOrders.map((order) => [
+      order.order_number,
+      order.customer_name,
+      order.whatsapp_number,
+      order.customer_email,
+      order.plan_summary,
+      order.payment_method,
+      order.sender_number,
+      order.transaction_id,
+      order.total_bdt,
+      order.status,
+      order.created_at,
+    ]);
+    const csvContent = [headers, ...rows]
+      .map((row) => row.map(escapeCsvCell).join(','))
+      .join('\r\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `digital-home-orders-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+
+    setExportedCsv(true);
+    setToast(`Exported ${filteredOrders.length} orders to CSV.`);
+    window.setTimeout(() => setExportedCsv(false), 1200);
   };
 
   return (
@@ -79,6 +134,29 @@ export function AdminOrdersClient({ initialOrders }: AdminOrdersClientProps) {
               </button>
             )
           )}
+
+          <button
+            type="button"
+            data-testid="export-orders-csv"
+            onClick={handleExportCsv}
+            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition-all duration-150 active:scale-[0.97] ${
+              exportedCsv
+                ? 'bg-emerald-600 text-white shadow-sm'
+                : 'glass-pill theme-text-accent hover:bg-indigo-500/10'
+            }`}
+          >
+            {exportedCsv ? (
+              <>
+                <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Exported CSV</span>
+              </>
+            ) : (
+              <>
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Export CSV</span>
+              </>
+            )}
+          </button>
         </div>
       </div>
 

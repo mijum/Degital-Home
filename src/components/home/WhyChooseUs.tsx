@@ -1,7 +1,4 @@
-'use client';
-
 import React from 'react';
-import { motion, useReducedMotion } from 'framer-motion';
 import { Headphones, ShieldCheck, Zap } from 'lucide-react';
 import { GlassCard } from '@/components/ui/GlassCard';
 
@@ -42,8 +39,6 @@ const BENEFITS = [
 ];
 
 export function WhyChooseUs() {
-  const shouldReduceMotion = useReducedMotion();
-
   return (
     <section
       id="why-us"
@@ -65,27 +60,15 @@ export function WhyChooseUs() {
       </div>
 
       <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
-        {BENEFITS.map((benefit, index) => {
+        {BENEFITS.map((benefit) => {
           const Icon = benefit.icon;
           return (
-            <motion.div
-              key={benefit.id}
-              initial={shouldReduceMotion ? false : { opacity: 0.92, y: 16 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.15 }}
-              transition={{
-                type: 'spring',
-                stiffness: 260,
-                damping: 24,
-                delay: index * 0.07,
-              }}
-              className="h-full"
-            >
+            <div key={benefit.id} className="h-full">
               <GlassCard
                 as="article"
                 tier="md"
-                floatClassName={`glass-float ${benefit.floatDelay}`}
-                className="group flex h-full flex-col justify-between overflow-hidden rounded-3xl p-6 hover:-translate-y-1.5 sm:p-7"
+                floatClassName={`float-slow ${benefit.floatDelay}`}
+                className="group flex h-full flex-col justify-between overflow-hidden rounded-3xl p-6 transition-transform duration-300 ease-out hover:-translate-y-1.5 hover:[animation-play-state:paused] sm:p-7"
               >
                 <div className="relative z-10">
                   <div className="mb-5 flex items-center justify-between">
@@ -107,7 +90,7 @@ export function WhyChooseUs() {
                   </p>
                 </div>
               </GlassCard>
-            </motion.div>
+            </div>
           );
         })}
       </div>

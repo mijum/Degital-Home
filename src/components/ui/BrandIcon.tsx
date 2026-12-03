@@ -1,7 +1,19 @@
-'use client';
-
 import React from 'react';
 import type { BrandIconKey } from '@/types/store';
+
+export const BRAND_LOGO_SRC: Record<BrandIconKey, string> = {
+  netflix: '/brands/netflix.svg',
+  chatgpt: '/brands/chatgpt.svg',
+  gemini: '/brands/gemini.svg',
+  claude: '/brands/claude.svg',
+  spotify: '/brands/spotify.svg',
+  crunchyroll: '/brands/crunchyroll.svg',
+  prime: '/brands/prime.svg',
+};
+
+export function getBrandLogoSrc(iconKey: BrandIconKey): string {
+  return BRAND_LOGO_SRC[iconKey] ?? '/brands/netflix.svg';
+}
 
 interface BrandIconProps {
   iconKey: BrandIconKey;

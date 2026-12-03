@@ -1,31 +1,12 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import {
+  getValidatedServerEnv,
+  isWeakPasswordLiteral,
+} from './env';
 
 export const ADMIN_COOKIE_NAME = 'dh_admin_session';
 
-const DEV_FALLBACK_SECRET = 'digital-home-local-dev-secret-2026';
 const DEFAULT_TTL_SECONDS = 60 * 60 * 24 * 7;
-
-const WEAK_PASSWORDS = new Set([
-  'admin123',
-  'password',
-  'password123',
-  'admin',
-  '123456',
-  '12345678',
-  '123456789',
-  'qwerty',
-  'letmein',
-  'change-me-for-local-dev',
-  'digitalhome',
-]);
-
-const WEAK_SECRET_LITERALS = new Set([
-  DEV_FALLBACK_SECRET,
-  'replace-with-random-64-char-secret',
-  'change-me',
-  'change-me-for-local-dev',
-  'secret',
-]);
 
 export interface AdminSessionPayload {
   sub: string;
@@ -35,26 +16,7 @@ export interface AdminSessionPayload {
 }
 
 function getSigningSecret(): string {
-  const configured = (
-    process.env.SESSION_SECRET ||
-    process.env.ADMIN_SESSION_SECRET ||
-    ''
-  ).trim();
-
-  if (process.env.NODE_ENV === 'production') {
-    if (
-      !configured ||
-      configured.length < 32 ||
-      WEAK_SECRET_LITERALS.has(configured.toLowerCase())
-    ) {
-      throw new Error(
-        'SESSION_SECRET (or ADMIN_SESSION_SECRET) must be configured in production with at least 32 characters and must not use a default fallback.'
-      );
-    }
-    return configured;
-  }
-
-  return configured || DEV_FALLBACK_SECRET;
+  return getValidatedServerEnv({ requireSessionSecret: true }).sessionSecret;
 }
 
 export function constantTimeEqual(a: string, b: string): boolean {
@@ -64,16 +26,11 @@ export function constantTimeEqual(a: string, b: string): boolean {
 }
 
 export function isLocalFallbackAllowed(): boolean {
-  return (
-    process.env.NODE_ENV !== 'production' ||
-    process.env.ALLOW_LOCAL_ADMIN_FALLBACK === 'true'
-  );
+  return getValidatedServerEnv().admin.allowLocalFallback;
 }
 
 export function isWeakAdminPassword(password: string): boolean {
-  return (
-    password.length < 12 || WEAK_PASSWORDS.has(password.trim().toLowerCase())
-  );
+  return isWeakPasswordLiteral(password);
 }
 
 export function getSessionCookieOptions(maxAge = DEFAULT_TTL_SECONDS) {

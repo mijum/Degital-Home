@@ -9,11 +9,20 @@ import { useCart } from '@/context/CartContext';
 import { PRODUCTS, formatBDT } from '@/data/products';
 import type { Product } from '@/types/store';
 
+const FLOAT_DELAYS = [
+  '',
+  'glass-float-delay-1',
+  'glass-float-delay-2',
+  'glass-float-delay-3',
+];
+
 const PopularProductCard = memo(function PopularProductCard({
   product,
+  idx,
   onAdd,
 }: {
   product: Product;
+  idx: number;
   onAdd: (product: Product) => void;
 }) {
   const [justAdded, setJustAdded] = useState(false);
@@ -33,7 +42,8 @@ const PopularProductCard = memo(function PopularProductCard({
     <GlassCard
       as="article"
       tier="md"
-      className="group flex w-[275px] shrink-0 snap-start flex-col justify-between overflow-hidden rounded-3xl p-5 sm:w-[295px]"
+      floatClassName="glass-float"
+      className="group flex w-[275px] shrink-0 snap-start flex-col justify-between overflow-hidden rounded-3xl p-5 transition-transform duration-300 ease-out hover:-translate-y-1.5 sm:w-[295px]"
     >
       <Link
         href={`/products/${product.slug}`}
@@ -43,7 +53,7 @@ const PopularProductCard = memo(function PopularProductCard({
       >
         <div className="mb-4 flex items-start justify-between gap-2">
           <div
-            className={`flex h-13 w-13 items-center justify-center rounded-2xl bg-gradient-to-br ${product.brand_gradient} text-white transition-transform duration-200 ease-out group-hover:scale-105`}
+            className={`float-gentle ${FLOAT_DELAYS[idx % FLOAT_DELAYS.length]} flex h-13 w-13 items-center justify-center rounded-2xl bg-gradient-to-br ${product.brand_gradient} text-white transition-transform duration-200 ease-out group-hover:scale-105`}
             style={{
               boxShadow: `0 12px 24px -6px ${product.glow_color}`,
             }}
@@ -271,10 +281,11 @@ export function PopularStrip({ products = PRODUCTS }: PopularStripProps) {
             isDragging ? 'cursor-grabbing' : 'cursor-grab'
           }`}
         >
-          {filteredProducts.map((product) => (
+          {filteredProducts.map((product, idx) => (
             <PopularProductCard
               key={product.id}
               product={product}
+              idx={idx}
               onAdd={addItem}
             />
           ))}

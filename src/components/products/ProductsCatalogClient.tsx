@@ -1,6 +1,7 @@
 'use client';
 
 import React, { memo, useEffect, useMemo, useState } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 import {
@@ -15,7 +16,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { AnimatedPriceBDT } from '@/components/ui/AnimatedPriceBDT';
-import { BrandIcon } from '@/components/ui/BrandIcon';
+import { getBrandLogoSrc } from '@/components/ui/BrandIcon';
 import { GlassCard } from '@/components/ui/GlassCard';
 import { useCart } from '@/context/CartContext';
 import { PRODUCTS } from '@/data/products';
@@ -75,8 +76,8 @@ const CatalogProductCard = memo(function CatalogProductCard({
     <GlassCard
       as="article"
       tier="md"
-      floatClassName={`glass-float ${FLOAT_DELAYS[idx % FLOAT_DELAYS.length]}`}
-      className="group flex flex-col justify-between overflow-hidden rounded-3xl p-6"
+      floatClassName="glass-float"
+      className="group flex flex-col justify-between overflow-hidden rounded-3xl p-6 transition-transform duration-300 ease-out hover:-translate-y-1.5"
     >
       <div
         aria-hidden="true"
@@ -95,12 +96,18 @@ const CatalogProductCard = memo(function CatalogProductCard({
         {/* Top Row: Glowing Brand Tile + Category & Discount Kicker */}
         <div className="mb-4 flex items-start justify-between gap-2">
           <div
-            className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${product.brand_gradient} text-white transition-transform duration-200 group-hover:scale-105`}
+            className={`float-gentle ${FLOAT_DELAYS[idx % FLOAT_DELAYS.length]} flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${product.brand_gradient} text-white transition-transform duration-200 group-hover:scale-105`}
             style={{
               boxShadow: `0 12px 26px -6px ${product.glow_color}`,
             }}
           >
-            <BrandIcon iconKey={product.icon_key} className="h-8 w-8" />
+            <Image
+              src={getBrandLogoSrc(product.icon_key)}
+              alt={`${product.name} logo`}
+              width={32}
+              height={32}
+              className="h-8 w-8 object-contain"
+            />
           </div>
 
           <div className="flex flex-col items-end gap-1.5">

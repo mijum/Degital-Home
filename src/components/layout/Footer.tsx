@@ -68,20 +68,29 @@ export function Footer({ siteSettings, products }: FooterProps) {
               </li>
               <li>
                 <Link
+                  href="/why-us"
+                  prefetch={true}
+                  className="inline-block transition hover:text-indigo-500 active:scale-[0.97]"
+                >
+                  Why Choose Us
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/reviews"
+                  prefetch={true}
+                  className="inline-block transition hover:text-indigo-500 active:scale-[0.97]"
+                >
+                  Customer Reviews
+                </Link>
+              </li>
+              <li>
+                <Link
                   href="/#how-it-works"
                   prefetch={true}
                   className="inline-block transition hover:text-indigo-500 active:scale-[0.97]"
                 >
                   How It Works
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/#reviews"
-                  prefetch={true}
-                  className="inline-block transition hover:text-indigo-500 active:scale-[0.97]"
-                >
-                  Customer Reviews
                 </Link>
               </li>
               <li>

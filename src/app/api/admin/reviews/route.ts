@@ -1,9 +1,9 @@
-import { revalidatePath } from 'next/cache';
+import { revalidatePath, revalidateTag } from 'next/cache';
 import { NextResponse } from 'next/server';
 import { upsertReviewRecord } from '../../../../../backend/lib/cms-store';
 import { verifySameOrigin } from '../../../../../backend/lib/csrf';
 import { validateReviewInput } from '../../../../../backend/lib/validation';
-import { requireAdminSession } from '@/lib/cms';
+import { CMS_CACHE_TAGS, requireAdminSession } from '@/lib/cms';
 
 export async function POST(request: Request) {
   const csrfError = verifySameOrigin(request);
@@ -37,7 +37,10 @@ export async function POST(request: Request) {
       session.supabaseAccessToken
     );
 
+    revalidateTag(CMS_CACHE_TAGS.reviews, 'max');
+    revalidateTag(CMS_CACHE_TAGS.all, 'max');
     revalidatePath('/', 'layout');
+    revalidatePath('/reviews');
     return NextResponse.json({ review: saved });
   } catch {
     return NextResponse.json(

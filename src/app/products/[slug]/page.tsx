@@ -3,8 +3,10 @@ import Link from 'next/link';
 import { Suspense } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { ProductDetailClient } from '@/components/products/ProductDetailClient';
-import { PRODUCTS, findProductBySlug } from '@/data/products';
+import { getBrandLogoSrc } from '@/components/ui/BrandIcon';
+import { PRODUCTS, findProductBySlug, formatBDT } from '@/data/products';
 import { getStorefrontData } from '@/lib/cms';
+import type { Product } from '@/types/store';
 
 export function generateStaticParams() {
   return PRODUCTS.map((product) => ({
@@ -18,13 +20,83 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const product = findProductBySlug(slug);
+  const { products } = await getStorefrontData();
+  const product = findProductBySlug(slug, products);
+
+  if (!product) {
+    return {
+      title: 'Plan Not Found | Digital Home',
+      description:
+        'Browse official Netflix, ChatGPT Plus, Claude Pro, Gemini Advanced, and Spotify plans in BDT with bKash & Nagad support.',
+    };
+  }
+
+  const priceFormatted = formatBDT(product.starting_price_bdt);
+  const title = `${product.name} — From ${priceFormatted}${product.billing_cycle_label} | Digital Home BD`;
+  const description = `${product.name} in Bangladesh starting from ${priceFormatted}${product.billing_cycle_label}. ${product.description} Instant 2–10 min WhatsApp & Email delivery via bKash & Nagad.`;
+  const logoImage = getBrandLogoSrc(product.icon_key);
 
   return {
-    title: product
-      ? `${product.name} | Digital Home`
-      : 'Plan Not Found | Digital Home',
-    description: product?.description,
+    title,
+    description,
+    openGraph: {
+      type: 'website',
+      siteName: 'Digital Home Bangladesh',
+      title,
+      description,
+      url: `/products/${product.slug}`,
+      images: [
+        {
+          url: logoImage,
+          width: 512,
+          height: 512,
+          alt: `${product.name} (${priceFormatted}${product.billing_cycle_label})`,
+        },
+      ],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title,
+      description,
+      images: [logoImage],
+    },
+  };
+}
+
+function buildProductJsonLd(product: Product) {
+  const prices = product.variants.map((v) => v.price_bdt);
+  const lowPrice =
+    prices.length > 0 ? Math.min(...prices) : product.starting_price_bdt;
+  const highPrice =
+    prices.length > 0 ? Math.max(...prices) : product.starting_price_bdt;
+
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'Product',
+    name: product.name,
+    description: product.description,
+    sku: product.id,
+    category: product.category,
+    image: getBrandLogoSrc(product.icon_key),
+    brand: {
+      '@type': 'Brand',
+      name: product.short_name,
+    },
+    aggregateRating: {
+      '@type': 'AggregateRating',
+      ratingValue: '4.9',
+      reviewCount: '1840',
+      bestRating: '5',
+      worstRating: '1',
+    },
+    offers: {
+      '@type': 'AggregateOffer',
+      priceCurrency: 'BDT',
+      lowPrice: String(lowPrice),
+      highPrice: String(highPrice),
+      offerCount: String(Math.max(1, product.variants.length)),
+      availability: 'https://schema.org/InStock',
+    },
   };
 }
 
@@ -49,7 +121,8 @@ async function ProductDetailLoader({
           </p>
           <Link
             href="/products"
-            className="mt-6 inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 px-6 py-3 text-sm font-bold text-white shadow-md"
+            prefetch={true}
+            className="mt-6 inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 px-6 py-3 text-sm font-bold text-white shadow-md transition-transform duration-150 active:scale-[0.97]"
           >
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             Browse All Subscriptions
@@ -59,12 +132,20 @@ async function ProductDetailLoader({
     );
   }
 
+  const productSchema = buildProductJsonLd(product);
+
   return (
-    <ProductDetailClient
-      key={product.id}
-      product={product}
-      siteSettings={siteSettings}
-    />
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(productSchema) }}
+      />
+      <ProductDetailClient
+        key={product.id}
+        product={product}
+        siteSettings={siteSettings}
+      />
+    </>
   );
 }
 
