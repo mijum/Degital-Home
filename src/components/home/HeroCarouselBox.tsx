@@ -1,13 +1,15 @@
 'use client';
 
 import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
-import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { motion, useReducedMotion } from 'framer-motion';
-import { ArrowRight, ChevronLeft, ChevronRight, Sparkles } from 'lucide-react';
+import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import { AnimatedPriceBDT } from '@/components/ui/AnimatedPriceBDT';
-import { getBrandLogoSrc } from '@/components/ui/BrandIcon';
+import {
+  ProductBannerImage,
+  ProductIconImage,
+} from '@/components/ui/BrandIcon';
 import { PRODUCTS, formatBDT } from '@/data/products';
 import { computeRelativeMouseCoords } from '@/lib/liquid-glass';
 import type { Product } from '@/types/store';
@@ -92,14 +94,18 @@ const CarouselTile = memo(function CarouselTile({
       }`}
     >
       <span
-        className={`pointer-events-none flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br ${product.brand_gradient} text-white shadow-sm sm:h-11 sm:w-11`}
+        className={`glossy-medallion pointer-events-none flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br ${product.brand_gradient} text-white sm:h-11 sm:w-11`}
+        style={{
+          boxShadow: `0 8px 18px -4px ${product.glow_color}`,
+        }}
       >
-        <Image
-          src={getBrandLogoSrc(product.icon_key)}
+        <ProductIconImage
+          iconKey={product.icon_key}
+          iconUrl={product.icon_url}
           alt={`${product.short_name} logo`}
           width={20}
           height={20}
-          className="h-5 w-5 object-contain"
+          className="h-5 w-5"
         />
       </span>
       <span className="theme-text-primary pointer-events-none mt-1.5 w-full truncate text-[11px] font-bold">
@@ -252,7 +258,7 @@ export function HeroCarouselBox({ products = PRODUCTS }: HeroCarouselBoxProps) {
     <div
       ref={containerRef}
       onMouseMove={handleMouseMove}
-      className="glass-md glass-card glass-specular-track glass-grain glass-float glass-float-delay-1 relative flex h-full flex-col justify-between gap-5 overflow-hidden rounded-3xl p-5 sm:p-6"
+      className="glass-md glass-card glass-specular-track glass-grain glass-float glass-float-delay-1 relative flex h-full flex-col justify-between gap-5 overflow-hidden rounded-[28px] p-5 sm:p-6"
       onMouseEnter={handleMouseEnter}
       onMouseLeave={() => {
         setIsHovered(false);
@@ -271,7 +277,7 @@ export function HeroCarouselBox({ products = PRODUCTS }: HeroCarouselBoxProps) {
       {/* Subtle decorative ambient glow inside right container */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -right-14 -top-14 h-52 w-52 rounded-full opacity-45 transition-all duration-500"
+        className="pointer-events-none absolute -right-14 -top-14 h-52 w-52 rounded-full opacity-45 transition-opacity duration-500"
         style={{
           background: `radial-gradient(circle, ${activeProduct.brand_color}55 0%, transparent 70%)`,
         }}
@@ -279,25 +285,33 @@ export function HeroCarouselBox({ products = PRODUCTS }: HeroCarouselBoxProps) {
 
       {/* Top micro status bar */}
       <div className="relative z-10 flex items-center justify-between">
-        <span className="glass-sm theme-text-secondary float-gentle inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-bold uppercase tracking-wider">
-          <Sparkles className="theme-text-accent h-3 w-3" aria-hidden="true" />
-          Live Plans Spotlight
+        <span className="glass-sm theme-text-emerald float-gentle inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-bold uppercase tracking-wider hover:[animation-play-state:paused]">
+          <span
+            aria-hidden="true"
+            className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(16,185,129,0.9)]"
+          />
+          Live Spotlight
         </span>
+        {activeProduct.badge && (
+          <span className="theme-chip rounded-full px-2.5 py-1 text-[10px] font-bold">
+            {activeProduct.badge}
+          </span>
+        )}
       </div>
 
-      {/* Upper Zone: Centered Preview Card (74% width) */}
+      {/* Upper Zone: Floating Glossy Pedestal Spotlight Card (88% width) */}
       <Link
         href={`/products/${activeProduct.slug}`}
         prefetch={true}
         draggable={false}
-        className="glass-sm group relative z-10 mx-auto flex w-[74%] flex-col items-center overflow-hidden rounded-2xl p-5 text-center transition-transform duration-150 ease-out hover:shadow-xl active:scale-[0.98]"
+        className="glass-sm group relative z-10 mx-auto flex w-[88%] flex-col items-center overflow-hidden rounded-[24px] p-5 text-center transition-transform duration-200 ease-out hover:-translate-y-1 active:scale-[0.98]"
       >
         {/* Dynamic brand-colored ambient aura behind the centered preview icon */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute top-1 h-32 w-32 rounded-full opacity-75 transition-all duration-500 ease-out group-hover:scale-115 group-hover:opacity-95"
+          className="pointer-events-none -top-4 h-44 w-44 absolute rounded-full opacity-90 transition-[transform,opacity] duration-300 ease-out group-hover:scale-115 group-hover:opacity-100"
           style={{
-            background: `radial-gradient(circle, ${activeProduct.brand_color}55 0%, ${activeProduct.brand_color}1a 48%, transparent 72%)`,
+            background: `radial-gradient(circle, ${activeProduct.brand_color}68 0%, ${activeProduct.brand_color}22 48%, transparent 74%)`,
           }}
         />
 
@@ -312,45 +326,65 @@ export function HeroCarouselBox({ products = PRODUCTS }: HeroCarouselBoxProps) {
           transition={{ duration: 0.18, ease: EASE_OUT_EXPO }}
           className="relative z-10 flex w-full flex-col items-center"
         >
-          <div
-            className={`float-slow mb-3.5 flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br ${activeProduct.brand_gradient} text-white ring-1 ring-white/25 transition-transform duration-200 ease-out group-hover:scale-105`}
-            style={{
-              boxShadow: `0 16px 32px -8px ${activeProduct.glow_color}`,
-            }}
-          >
-            <Image
-              src={getBrandLogoSrc(activeProduct.icon_key)}
-              alt={`${activeProduct.name} logo`}
-              width={32}
-              height={32}
+          {/* Real 16:10 Product Showcase Banner + Floating Official Brand Emblem */}
+          <div className="relative mb-4 aspect-[16/10] w-full overflow-hidden rounded-2xl ring-1 ring-white/30 shadow-lg">
+            <ProductBannerImage
+              iconKey={activeProduct.icon_key}
+              thumbnailUrl={activeProduct.thumbnail_url}
+              alt={`${activeProduct.name} showcase banner`}
+              sizes="(max-width: 1024px) 90vw, 440px"
               priority
-              className="h-8 w-8 object-contain"
+              className="transition-transform duration-500 ease-out group-hover:scale-105"
             />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/65 via-transparent to-white/10"
+            />
+            <div
+              className={`glossy-medallion pointer-events-none absolute bottom-2.5 left-2.5 flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br ${activeProduct.brand_gradient} text-white ring-1 ring-white/45`}
+              style={{
+                boxShadow: `0 10px 24px -4px ${activeProduct.glow_color}`,
+              }}
+            >
+              <ProductIconImage
+                iconKey={activeProduct.icon_key}
+                iconUrl={activeProduct.icon_url}
+                alt={`${activeProduct.name} logo`}
+                width={22}
+                height={22}
+                priority
+                className="h-5 w-5"
+              />
+            </div>
+            <span className="pointer-events-none absolute right-2.5 bottom-2.5 rounded-full bg-slate-950/70 px-2.5 py-0.5 text-[10px] font-bold text-white backdrop-blur-md ring-1 ring-white/20">
+              {activeProduct.category}
+            </span>
           </div>
 
-          <span className="theme-chip mb-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold">
-            {activeProduct.category}
-          </span>
-
-          <h2 className="theme-text-primary text-base font-extrabold tracking-tight sm:text-lg">
+          <h2 className="theme-text-primary text-lg font-extrabold tracking-tight sm:text-xl">
             {activeProduct.name}
           </h2>
 
-          <p className="theme-text-secondary mt-1 flex items-center justify-center gap-1.5 text-sm font-bold">
-            <span>{activeProduct.short_name}</span>
-            <span className="theme-text-muted">·</span>
+          <p className="theme-text-secondary mt-1 line-clamp-1 max-w-[260px] text-xs font-medium">
+            {activeProduct.tagline}
+          </p>
+
+          <div className="mt-2.5 flex items-baseline justify-center gap-1">
             <AnimatedPriceBDT
               amount={activeProduct.starting_price_bdt}
               suffix={activeProduct.billing_cycle_label}
-              className="theme-text-accent"
-              suffixClassName="theme-text-accent text-xs font-bold"
+              className="theme-text-primary text-2xl font-extrabold"
+              suffixClassName="theme-text-muted text-xs font-bold"
             />
-          </p>
+          </div>
         </motion.div>
 
-        <span className="relative z-10 mt-3.5 inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-1.5 text-xs font-bold text-white shadow-md shadow-indigo-500/25 transition-all duration-150 group-hover:gap-2">
-          Click to Buy
-          <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+        <span className="brand-cta relative z-10 mt-4 inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-xs font-bold text-white ring-1 ring-white/25 transition-transform duration-200 ease-out group-hover:-translate-y-0.5">
+          <span>Click to Buy</span>
+          <ArrowRight
+            className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-1"
+            aria-hidden="true"
+          />
         </span>
       </Link>
 
@@ -375,7 +409,7 @@ export function HeroCarouselBox({ products = PRODUCTS }: HeroCarouselBoxProps) {
               advance(-1);
             }}
             aria-label="Previous subscription"
-            className="glass-pill theme-text-secondary z-30 flex h-7 w-7 shrink-0 items-center justify-center rounded-full shadow-sm transition-transform duration-150 ease-out hover:scale-105 active:scale-95"
+            className="glass-pill theme-text-secondary z-30 flex h-7 w-7 shrink-0 items-center justify-center rounded-full shadow-sm transition-transform duration-150 ease-out hover:-translate-y-0.5 hover:scale-105 active:scale-[0.97]"
           >
             <ChevronLeft className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -404,7 +438,7 @@ export function HeroCarouselBox({ products = PRODUCTS }: HeroCarouselBoxProps) {
               advance(1);
             }}
             aria-label="Next subscription"
-            className="glass-pill theme-text-secondary z-30 flex h-7 w-7 shrink-0 items-center justify-center rounded-full shadow-sm transition-transform duration-150 ease-out hover:scale-105 active:scale-95"
+            className="glass-pill theme-text-secondary z-30 flex h-7 w-7 shrink-0 items-center justify-center rounded-full shadow-sm transition-transform duration-150 ease-out hover:-translate-y-0.5 hover:scale-105 active:scale-[0.97]"
           >
             <ChevronRight className="h-4 w-4" aria-hidden="true" />
           </button>

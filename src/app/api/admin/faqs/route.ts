@@ -37,15 +37,15 @@ export async function POST(request: Request) {
       session.supabaseAccessToken
     );
 
-    revalidateTag(CMS_CACHE_TAGS.faqs, 'max');
-    revalidateTag(CMS_CACHE_TAGS.all, 'max');
+    revalidateTag(CMS_CACHE_TAGS.faqs, { expire: 0 });
+    revalidateTag(CMS_CACHE_TAGS.all, { expire: 0 });
     revalidatePath('/', 'layout');
     revalidatePath('/why-us');
     return NextResponse.json({ faq: saved });
   } catch {
     return NextResponse.json(
       { error: 'Failed to save FAQ.' },
-      { status: 400 }
+      { status: 500 }
     );
   }
 }

@@ -8,30 +8,39 @@ import {
   getLocalEnvMap,
   getSecretValuesForLeakCheck,
   getTestAdminPassword,
-  getTestSessionSecret,
   isServerProductionMode,
   isSpawnDisabled,
   parseEnvFile,
 } from './lib/env.mjs';
-import { decodeSessionToken, loginAsAdmin, request } from './lib/http.mjs';
-import { isNextBuilt, spawnNextStart } from './lib/prod-spawn.mjs';
+import {
+  createRunIpAllocator,
+  decodeSessionToken,
+  loginAsAdmin,
+  request,
+} from './lib/http.mjs';
+import {
+  isNextBuilt,
+  spawnNextStart,
+  spawnNextStartExpectValidationFailure,
+} from './lib/prod-spawn.mjs';
 import {
   captureStoreSnapshot,
   findLeftoverTempFiles,
   readStoreJsonSafe,
   restoreStoreSnapshot,
+  withStoreSnapshot,
 } from './lib/snapshot.mjs';
 
 const BASE_URL = getBaseUrl();
-const ORIGIN = new URL(BASE_URL).origin;
 const CAN_SPAWN_PROD = !isSpawnDisabled() && isNextBuilt();
+const nextRunIp = createRunIpAllocator('198.51.100', 11);
 
 let suiteSnapshot = null;
 let adminSession = null;
 
 before(async () => {
   suiteSnapshot = captureStoreSnapshot();
-  const res = await loginAsAdmin(BASE_URL, { ip: '198.51.100.11' });
+  const res = await loginAsAdmin(BASE_URL, { ip: nextRunIp() });
   if (res.response.status === 200 && res.cookieHeader) {
     adminSession = res;
   }
@@ -163,9 +172,10 @@ describe('Tier 1 — F2: Production SESSION_SECRET & HMAC Token Expiry', () => {
     assert.ok(Array.isArray(res.json?.products));
   });
 
-  it('T1-F2-04: Production server rejects auth when SESSION_SECRET and ADMIN_SESSION_SECRET are missing', async (t) => {
+  it('T1-F2-04: Production server rejects startup and fails closed when SESSION_SECRET and ADMIN_SESSION_SECRET are missing', async (t) => {
     if (!CAN_SPAWN_PROD) return t.skip('Spawn disabled or .next not built');
-    const srv = await spawnNextStart({
+    const res = await spawnNextStartExpectValidationFailure({
+      expectedErrorRegex: /SESSION_SECRET/i,
       envOverrides: {
         NODE_ENV: 'production',
         SESSION_SECRET: '',
@@ -173,25 +183,17 @@ describe('Tier 1 — F2: Production SESSION_SECRET & HMAC Token Expiry', () => {
         ALLOW_LOCAL_ADMIN_FALLBACK: 'true',
         ADMIN_PASSWORD: 'StrongTestPassword!2026',
       },
+      loginBody: { email: 'admin@digitalhome.local', password: 'StrongTestPassword!2026' },
     });
-    try {
-      const res = await request(srv.baseUrl, '/api/admin/auth/login', {
-        method: 'POST',
-        sameOrigin: true,
-        ip: '198.51.100.201',
-        body: { email: 'admin@digitalhome.local', password: 'StrongTestPassword!2026' },
-      });
-      assert.ok(res.status >= 400 && res.status !== 200, `Expected failure without SESSION_SECRET, got ${res.status}`);
-      const sessionCookie = res.setCookies.find((c) => c.name === 'dh_admin_session' && c.value);
-      assert.equal(sessionCookie, undefined);
-    } finally {
-      await srv.stop();
-    }
+    assert.equal(res.issuedSessionCookie, false);
+    assert.ok(res.homeStatus === null || res.homeStatus === 500, `Expected fail-closed startup (500 or exit), got ${res.homeStatus}`);
+    assert.ok(res.loginStatus === null || res.loginStatus >= 400, `Expected login refusal without SESSION_SECRET, got ${res.loginStatus}`);
   });
 
-  it('T1-F2-05: Production server rejects auth when SESSION_SECRET is shorter than 32 chars', async (t) => {
+  it('T1-F2-05: Production server rejects startup and fails closed when SESSION_SECRET is shorter than 32 chars', async (t) => {
     if (!CAN_SPAWN_PROD) return t.skip('Spawn disabled or .next not built');
-    const srv = await spawnNextStart({
+    const res = await spawnNextStartExpectValidationFailure({
+      expectedErrorRegex: /SESSION_SECRET/i,
       envOverrides: {
         NODE_ENV: 'production',
         SESSION_SECRET: 'too-short-secret-under-32',
@@ -199,20 +201,11 @@ describe('Tier 1 — F2: Production SESSION_SECRET & HMAC Token Expiry', () => {
         ALLOW_LOCAL_ADMIN_FALLBACK: 'true',
         ADMIN_PASSWORD: 'StrongTestPassword!2026',
       },
+      loginBody: { email: 'admin@digitalhome.local', password: 'StrongTestPassword!2026' },
     });
-    try {
-      const res = await request(srv.baseUrl, '/api/admin/auth/login', {
-        method: 'POST',
-        sameOrigin: true,
-        ip: '198.51.100.202',
-        body: { email: 'admin@digitalhome.local', password: 'StrongTestPassword!2026' },
-      });
-      assert.ok(res.status >= 400 && res.status !== 200, `Expected failure for short SESSION_SECRET, got ${res.status}`);
-      const sessionCookie = res.setCookies.find((c) => c.name === 'dh_admin_session' && c.value);
-      assert.equal(sessionCookie, undefined);
-    } finally {
-      await srv.stop();
-    }
+    assert.equal(res.issuedSessionCookie, false);
+    assert.ok(res.homeStatus === null || res.homeStatus === 500, `Expected fail-closed startup (500 or exit), got ${res.homeStatus}`);
+    assert.ok(res.loginStatus === null || res.loginStatus >= 400, `Expected login refusal for short SESSION_SECRET, got ${res.loginStatus}`);
   });
 });
 
@@ -221,7 +214,7 @@ describe('Tier 1 — F3: Constant-Time Crypto & Local Fallback Gate', () => {
     const res = await request(BASE_URL, '/api/admin/auth/login', {
       method: 'POST',
       sameOrigin: true,
-      ip: '198.51.100.12',
+      ip: nextRunIp(),
       body: { email: 'admin@digitalhome.local', password: 'DefinitelyWrongPassword999!' },
     });
     assert.equal(res.status, 401);
@@ -232,7 +225,7 @@ describe('Tier 1 — F3: Constant-Time Crypto & Local Fallback Gate', () => {
     const res = await request(BASE_URL, '/api/admin/auth/login', {
       method: 'POST',
       sameOrigin: true,
-      ip: '198.51.100.13',
+      ip: nextRunIp(),
       body: { email: 'admin@digitalhome.local' },
     });
     assert.equal(res.status, 400);
@@ -240,32 +233,27 @@ describe('Tier 1 — F3: Constant-Time Crypto & Local Fallback Gate', () => {
 
   it('T1-F3-03: backend/lib/auth.ts implements timingSafeEqual and Supabase admin role/email verification', () => {
     const authSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'backend', 'lib', 'auth.ts'), 'utf8');
+    const envSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'backend', 'lib', 'env.ts'), 'utf8');
     assert.match(authSrc, /timingSafeEqual/);
-    assert.match(authSrc, /app_metadata|ADMIN_EMAIL/);
-    assert.match(authSrc, /ALLOW_LOCAL_ADMIN_FALLBACK/);
+    assert.match(`${authSrc}\n${envSrc}`, /app_metadata|ADMIN_EMAIL/);
+    assert.match(`${authSrc}\n${envSrc}`, /ALLOW_LOCAL_ADMIN_FALLBACK/);
   });
 
-  it('T1-F3-04: Production server rejects local ADMIN_PASSWORD when ALLOW_LOCAL_ADMIN_FALLBACK is false', async (t) => {
+  it('T1-F3-04: Production server rejects startup when no auth backend is enabled (ALLOW_LOCAL_ADMIN_FALLBACK=false without Supabase)', async (t) => {
     if (!CAN_SPAWN_PROD) return t.skip('Spawn disabled or .next not built');
-    const srv = await spawnNextStart({
+    const res = await spawnNextStartExpectValidationFailure({
+      expectedErrorRegex: /No production admin authentication backend/i,
       envOverrides: {
         NODE_ENV: 'production',
         SESSION_SECRET: 'prod-test-session-secret-with-more-than-40-chars-ok',
         ALLOW_LOCAL_ADMIN_FALLBACK: 'false',
         ADMIN_PASSWORD: 'StrongTestPassword!2026',
       },
+      loginBody: { email: 'admin@digitalhome.local', password: 'StrongTestPassword!2026' },
     });
-    try {
-      const res = await request(srv.baseUrl, '/api/admin/auth/login', {
-        method: 'POST',
-        sameOrigin: true,
-        ip: '198.51.100.203',
-        body: { email: 'admin@digitalhome.local', password: 'StrongTestPassword!2026' },
-      });
-      assert.equal(res.status, 401);
-    } finally {
-      await srv.stop();
-    }
+    assert.equal(res.issuedSessionCookie, false);
+    assert.ok(res.homeStatus === null || res.homeStatus === 500);
+    assert.ok(res.loginStatus === null || res.loginStatus >= 400);
   });
 
   it('T1-F3-05: Production server allows local login with ALLOW_LOCAL_ADMIN_FALLBACK=true and strong password', async (t) => {
@@ -274,6 +262,9 @@ describe('Tier 1 — F3: Constant-Time Crypto & Local Fallback Gate', () => {
       envOverrides: {
         NODE_ENV: 'production',
         SESSION_SECRET: 'prod-test-session-secret-with-more-than-40-chars-ok',
+        NEXT_PUBLIC_SUPABASE_URL: '',
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: '',
+        ADMIN_TOTP_SECRET: '',
         ALLOW_LOCAL_ADMIN_FALLBACK: 'true',
         ADMIN_PASSWORD: 'StrongTestPassword!2026',
       },
@@ -281,10 +272,40 @@ describe('Tier 1 — F3: Constant-Time Crypto & Local Fallback Gate', () => {
     try {
       const res = await loginAsAdmin(srv.baseUrl, {
         password: 'StrongTestPassword!2026',
-        ip: '198.51.100.204',
+        ip: nextRunIp(),
       });
       assert.equal(res.response.status, 200);
       assert.equal(res.setCookie?.secure, true);
+    } finally {
+      await srv.stop();
+    }
+  });
+
+  it('T1-F3-06: Production server with Supabase configured rejects empty-email local fallback (401)', async (t) => {
+    if (!CAN_SPAWN_PROD) return t.skip('Spawn disabled or .next not built');
+    const srv = await spawnNextStart({
+      envOverrides: {
+        NODE_ENV: 'production',
+        SESSION_SECRET: 'prod-test-session-secret-with-more-than-40-chars-ok',
+        NEXT_PUBLIC_SUPABASE_URL: 'https://demo-proj.supabase.co',
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: 'anon-key-placeholder',
+        ALLOW_LOCAL_ADMIN_FALLBACK: 'false',
+        ADMIN_PASSWORD: 'StrongTestPassword!2026',
+        ADMIN_TOTP_SECRET: '',
+      },
+    });
+    try {
+      const res = await request(srv.baseUrl, '/api/admin/auth/login', {
+        method: 'POST',
+        sameOrigin: true,
+        ip: nextRunIp(),
+        body: { email: '', password: 'StrongTestPassword!2026' },
+      });
+      assert.equal(res.status, 401);
+      assert.equal(
+        res.setCookies.find((c) => c.name === 'dh_admin_session' && c.value),
+        undefined
+      );
     } finally {
       await srv.stop();
     }
@@ -330,7 +351,7 @@ describe('Tier 1 — F4: Session Cookie Flags (dh_admin_session)', () => {
 });
 
 describe('Tier 1 — F5: Login IP Rate Limiting', () => {
-  const rateIp = '198.51.100.101';
+  const rateIp = nextRunIp();
 
   it('T1-F5-01: First failed login attempt from isolated IP returns 401', async () => {
     const res = await request(BASE_URL, '/api/admin/auth/login', {
@@ -504,7 +525,7 @@ describe('Tier 1 — F8: CSRF Origin / Host / Sec-Fetch-Site Protection', () => 
     const res = await request(BASE_URL, '/api/admin/auth/login', {
       method: 'POST',
       origin: 'https://evil.example',
-      ip: '198.51.100.14',
+      ip: nextRunIp(),
       body: { email: 'admin@digitalhome.local', password: getTestAdminPassword() },
     });
     assert.equal(res.status, 403);
@@ -522,142 +543,159 @@ describe('Tier 1 — F8: CSRF Origin / Host / Sec-Fetch-Site Protection', () => 
 
   it('T1-F8-03: POST /api/admin/settings and /api/admin/products with mismatched Origin return 403', async () => {
     const cookie = requireAuthCookie();
-    const sRes = await request(BASE_URL, '/api/admin/settings', {
-      method: 'POST',
-      cookie,
-      origin: 'https://evil.example',
-      body: { hero_headline: 'CSRF Test' },
+    await withStoreSnapshot(async () => {
+      const sRes = await request(BASE_URL, '/api/admin/settings', {
+        method: 'POST',
+        cookie,
+        origin: 'https://evil.example',
+        body: { hero_headline: 'CSRF Test' },
+      });
+      const pRes = await request(BASE_URL, '/api/admin/products', {
+        method: 'POST',
+        cookie,
+        origin: 'https://evil.example',
+        body: { name: 'CSRF', slug: 'csrf' },
+      });
+      assert.equal(sRes.status, 403);
+      assert.equal(pRes.status, 403);
     });
-    const pRes = await request(BASE_URL, '/api/admin/products', {
-      method: 'POST',
-      cookie,
-      origin: 'https://evil.example',
-      body: { name: 'CSRF', slug: 'csrf' },
-    });
-    assert.equal(sRes.status, 403);
-    assert.equal(pRes.status, 403);
   });
 
   it('T1-F8-04: PATCH /api/admin/products/[id] and /api/admin/orders/[id] with mismatched Origin return 403', async () => {
     const cookie = requireAuthCookie();
-    const pRes = await request(BASE_URL, '/api/admin/products/prod_netflix', {
-      method: 'PATCH',
-      cookie,
-      origin: 'https://evil.example',
-      body: { is_active: true },
+    await withStoreSnapshot(async () => {
+      const pRes = await request(BASE_URL, '/api/admin/products/prod_netflix', {
+        method: 'PATCH',
+        cookie,
+        origin: 'https://evil.example',
+        body: { is_active: true },
+      });
+      const oRes = await request(BASE_URL, '/api/admin/orders/ord_1003', {
+        method: 'PATCH',
+        cookie,
+        origin: 'https://evil.example',
+        body: { status: 'delivered' },
+      });
+      assert.equal(pRes.status, 403);
+      assert.equal(oRes.status, 403);
     });
-    const oRes = await request(BASE_URL, '/api/admin/orders/ord_1003', {
-      method: 'PATCH',
-      cookie,
-      origin: 'https://evil.example',
-      body: { status: 'delivered' },
-    });
-    assert.equal(pRes.status, 403);
-    assert.equal(oRes.status, 403);
   });
 
   it('T1-F8-05: DELETE routes with Sec-Fetch-Site: cross-site return 403', async () => {
     const cookie = requireAuthCookie();
-    for (const ep of ['/api/admin/products/prod_netflix', '/api/admin/faqs/faq_1', '/api/admin/reviews/rev_1']) {
-      const res = await request(BASE_URL, ep, {
-        method: 'DELETE',
-        cookie,
-        secFetchSite: 'cross-site',
-      });
-      assert.equal(res.status, 403, `Expected 403 on ${ep} with cross-site`);
-    }
+    await withStoreSnapshot(async () => {
+      for (const ep of ['/api/admin/products/prod_netflix', '/api/admin/faqs/faq_1', '/api/admin/reviews/rev_1']) {
+        const res = await request(BASE_URL, ep, {
+          method: 'DELETE',
+          cookie,
+          secFetchSite: 'cross-site',
+        });
+        assert.equal(res.status, 403, `Expected 403 on ${ep} with cross-site`);
+      }
+    });
   });
 });
 
 describe('Tier 1 — F9: Strict Server-Side Payload Validation', () => {
   it('T1-F9-01: POST /api/admin/products rejects missing name or slug with 400', async () => {
     const cookie = requireAuthCookie();
-    const res = await request(BASE_URL, '/api/admin/products', {
-      method: 'POST',
-      cookie,
-      sameOrigin: true,
-      body: { slug: 'only-slug' },
+    await withStoreSnapshot(async () => {
+      const res = await request(BASE_URL, '/api/admin/products', {
+        method: 'POST',
+        cookie,
+        sameOrigin: true,
+        body: { slug: 'only-slug' },
+      });
+      assert.equal(res.status, 400);
     });
-    assert.equal(res.status, 400);
   });
 
   it('T1-F9-02: POST /api/admin/products rejects invalid category/icon_key/stock_status with 400', async () => {
     const cookie = requireAuthCookie();
-    const res = await request(BASE_URL, '/api/admin/products', {
-      method: 'POST',
-      cookie,
-      sameOrigin: true,
-      body: {
-        name: 'Bad Enum Plan',
-        slug: 'bad-enum-plan',
-        category: 'InvalidCategory',
-        icon_key: 'invalid_icon',
-        stock_status: 'out_of_stock',
-        variants: [
-          { id: 'v1', product_id: 'p1', label: '1M', duration_months: 1, price_bdt: 200, delivery_type: 'Shared Profile' },
-        ],
-      },
+    await withStoreSnapshot(async () => {
+      const res = await request(BASE_URL, '/api/admin/products', {
+        method: 'POST',
+        cookie,
+        sameOrigin: true,
+        body: {
+          name: 'Bad Enum Plan',
+          slug: 'bad-enum-plan',
+          category: 'InvalidCategory',
+          icon_key: 'invalid_icon',
+          stock_status: 'out_of_stock',
+          variants: [
+            { id: 'v1', product_id: 'p1', label: '1M', duration_months: 1, price_bdt: 200, delivery_type: 'Shared Profile' },
+          ],
+        },
+      });
+      assert.equal(res.status, 400);
     });
-    assert.equal(res.status, 400);
   });
 
   it('T1-F9-03: PATCH /api/admin/products/[id] rejects malformed JSON and invalid price with 400', async () => {
     const cookie = requireAuthCookie();
-    const badJson = await request(BASE_URL, '/api/admin/products/prod_netflix', {
-      method: 'PATCH',
-      cookie,
-      sameOrigin: true,
-      body: '{malformed',
+    await withStoreSnapshot(async () => {
+      const badJson = await request(BASE_URL, '/api/admin/products/prod_netflix', {
+        method: 'PATCH',
+        cookie,
+        sameOrigin: true,
+        body: '{malformed',
+      });
+      const badPrice = await request(BASE_URL, '/api/admin/products/prod_netflix', {
+        method: 'PATCH',
+        cookie,
+        sameOrigin: true,
+        body: { starting_price_bdt: -100 },
+      });
+      assert.equal(badJson.status, 400);
+      assert.equal(badPrice.status, 400);
     });
-    const badPrice = await request(BASE_URL, '/api/admin/products/prod_netflix', {
-      method: 'PATCH',
-      cookie,
-      sameOrigin: true,
-      body: { starting_price_bdt: -100 },
-    });
-    assert.equal(badJson.status, 400);
-    assert.equal(badPrice.status, 400);
   });
 
   it('T1-F9-04: PATCH /api/admin/orders/[id] rejects invalid status with 400', async () => {
     const cookie = requireAuthCookie();
-    const res = await request(BASE_URL, '/api/admin/orders/ord_1003', {
-      method: 'PATCH',
-      cookie,
-      sameOrigin: true,
-      body: { status: 'shipped' },
+    await withStoreSnapshot(async () => {
+      const res = await request(BASE_URL, '/api/admin/orders/ord_1003', {
+        method: 'PATCH',
+        cookie,
+        sameOrigin: true,
+        body: { status: 'shipped' },
+      });
+      assert.equal(res.status, 400);
     });
-    assert.equal(res.status, 400);
   });
 
   it('T1-F9-05: POST /api/admin/reviews rejects missing comment or invalid rating with 400', async () => {
     const cookie = requireAuthCookie();
-    const res = await request(BASE_URL, '/api/admin/reviews', {
-      method: 'POST',
-      cookie,
-      sameOrigin: true,
-      body: { customer_name: 'Tester', comment: '', rating: 3 },
+    await withStoreSnapshot(async () => {
+      const res = await request(BASE_URL, '/api/admin/reviews', {
+        method: 'POST',
+        cookie,
+        sameOrigin: true,
+        body: { customer_name: 'Tester', comment: '', rating: 3 },
+      });
+      assert.equal(res.status, 400);
     });
-    assert.equal(res.status, 400);
   });
 
   it('T1-F9-06: POST /api/admin/faqs rejects empty question or answer with 400', async () => {
     const cookie = requireAuthCookie();
-    const res = await request(BASE_URL, '/api/admin/faqs', {
-      method: 'POST',
-      cookie,
-      sameOrigin: true,
-      body: { question: '', answer: 'Some answer' },
+    await withStoreSnapshot(async () => {
+      const res = await request(BASE_URL, '/api/admin/faqs', {
+        method: 'POST',
+        cookie,
+        sameOrigin: true,
+        body: { question: '', answer: 'Some answer' },
+      });
+      assert.equal(res.status, 400);
     });
-    assert.equal(res.status, 400);
   });
 });
 
 describe('Tier 1 — F10: URL Validation & XSS Defense', () => {
   it('T1-F10-01: POST /api/admin/settings accepts safe https:// URLs (200)', async () => {
     const cookie = requireAuthCookie();
-    const snap = captureStoreSnapshot();
-    try {
+    await withStoreSnapshot(async () => {
       const current = readStoreJsonSafe()?.site_settings || {};
       const res = await request(BASE_URL, '/api/admin/settings', {
         method: 'POST',
@@ -672,45 +710,49 @@ describe('Tier 1 — F10: URL Validation & XSS Defense', () => {
         },
       });
       assert.equal(res.status, 200);
-    } finally {
-      restoreStoreSnapshot(snap);
-    }
+    });
   });
 
   it('T1-F10-02: POST /api/admin/settings rejects javascript:alert(1) in whatsapp_url with 400', async () => {
     const cookie = requireAuthCookie();
-    const current = readStoreJsonSafe()?.site_settings || {};
-    const res = await request(BASE_URL, '/api/admin/settings', {
-      method: 'POST',
-      cookie,
-      sameOrigin: true,
-      body: { ...current, whatsapp_url: 'javascript:alert(1)' },
+    await withStoreSnapshot(async () => {
+      const current = readStoreJsonSafe()?.site_settings || {};
+      const res = await request(BASE_URL, '/api/admin/settings', {
+        method: 'POST',
+        cookie,
+        sameOrigin: true,
+        body: { ...current, whatsapp_url: 'javascript:alert(1)' },
+      });
+      assert.equal(res.status, 400);
     });
-    assert.equal(res.status, 400);
   });
 
   it('T1-F10-03: POST /api/admin/settings rejects javascript:alert(1) in telegram_url with 400', async () => {
     const cookie = requireAuthCookie();
-    const current = readStoreJsonSafe()?.site_settings || {};
-    const res = await request(BASE_URL, '/api/admin/settings', {
-      method: 'POST',
-      cookie,
-      sameOrigin: true,
-      body: { ...current, telegram_url: 'javascript:alert(1)' },
+    await withStoreSnapshot(async () => {
+      const current = readStoreJsonSafe()?.site_settings || {};
+      const res = await request(BASE_URL, '/api/admin/settings', {
+        method: 'POST',
+        cookie,
+        sameOrigin: true,
+        body: { ...current, telegram_url: 'javascript:alert(1)' },
+      });
+      assert.equal(res.status, 400);
     });
-    assert.equal(res.status, 400);
   });
 
   it('T1-F10-04: POST /api/admin/settings rejects data: URL in facebook_url with 400', async () => {
     const cookie = requireAuthCookie();
-    const current = readStoreJsonSafe()?.site_settings || {};
-    const res = await request(BASE_URL, '/api/admin/settings', {
-      method: 'POST',
-      cookie,
-      sameOrigin: true,
-      body: { ...current, facebook_url: 'data:text/html,<script>alert(1)</script>' },
+    await withStoreSnapshot(async () => {
+      const current = readStoreJsonSafe()?.site_settings || {};
+      const res = await request(BASE_URL, '/api/admin/settings', {
+        method: 'POST',
+        cookie,
+        sameOrigin: true,
+        body: { ...current, facebook_url: 'data:text/html,<script>alert(1)</script>' },
+      });
+      assert.equal(res.status, 400);
     });
-    assert.equal(res.status, 400);
   });
 
   it('T1-F10-05: Rendered storefront HTML contains no href="javascript: links', async () => {
@@ -725,8 +767,7 @@ describe('Tier 1 — F10: URL Validation & XSS Defense', () => {
 describe('Tier 1 — F11: Safe Atomic CMS Store & Field Stripping', () => {
   it('T1-F11-01: POST /api/admin/settings strips unexpected fields from response and store', async () => {
     const cookie = requireAuthCookie();
-    const snap = captureStoreSnapshot();
-    try {
+    await withStoreSnapshot(async () => {
       const current = readStoreJsonSafe()?.site_settings || {};
       const res = await request(BASE_URL, '/api/admin/settings', {
         method: 'POST',
@@ -739,16 +780,13 @@ describe('Tier 1 — F11: Safe Atomic CMS Store & Field Stripping', () => {
       assert.equal(Object.hasOwn(res.json.site_settings, 'isAdmin'), false);
       const onDisk = readStoreJsonSafe()?.site_settings;
       assert.equal(Object.hasOwn(onDisk, 'evilInjected'), false);
-    } finally {
-      restoreStoreSnapshot(snap);
-    }
+    });
   });
 
   it('T1-F11-02: POST /api/admin/products strips unexpected fields from response and store', async () => {
     const cookie = requireAuthCookie();
-    const snap = captureStoreSnapshot();
     const testId = `prod_strip_${Date.now()}`;
-    try {
+    await withStoreSnapshot(async () => {
       const res = await request(BASE_URL, '/api/admin/products', {
         method: 'POST',
         cookie,
@@ -792,15 +830,12 @@ describe('Tier 1 — F11: Safe Atomic CMS Store & Field Stripping', () => {
       const saved = readStoreJsonSafe()?.products.find((p) => p.id === testId);
       assert.ok(saved);
       assert.equal(Object.hasOwn(saved, 'evilTopLevel'), false);
-    } finally {
-      restoreStoreSnapshot(snap);
-    }
+    });
   });
 
   it('T1-F11-03: POST /api/admin/reviews and /api/admin/faqs strip unexpected fields', async () => {
     const cookie = requireAuthCookie();
-    const snap = captureStoreSnapshot();
-    try {
+    await withStoreSnapshot(async () => {
       const revRes = await request(BASE_URL, '/api/admin/reviews', {
         method: 'POST',
         cookie,
@@ -831,15 +866,12 @@ describe('Tier 1 — F11: Safe Atomic CMS Store & Field Stripping', () => {
       });
       assert.equal(faqRes.status, 200);
       assert.equal(Object.hasOwn(faqRes.json.faq, 'evilFaqKey'), false);
-    } finally {
-      restoreStoreSnapshot(snap);
-    }
+    });
   });
 
   it('T1-F11-04: Mutations leave zero leftover .tmp files in backend/data/', async () => {
     const cookie = requireAuthCookie();
-    const snap = captureStoreSnapshot();
-    try {
+    await withStoreSnapshot(async () => {
       const current = readStoreJsonSafe()?.site_settings || {};
       await request(BASE_URL, '/api/admin/settings', {
         method: 'POST',
@@ -848,9 +880,7 @@ describe('Tier 1 — F11: Safe Atomic CMS Store & Field Stripping', () => {
         body: current,
       });
       assert.deepEqual(findLeftoverTempFiles(), []);
-    } finally {
-      restoreStoreSnapshot(snap);
-    }
+    });
   });
 
   it('T1-F11-05: Snapshot capture & restore preserves byte-exact cms-store.json SHA-256', () => {
@@ -986,7 +1016,7 @@ describe('Tier 1 — F14b: Authenticated Admin Dashboard Pages', () => {
     const cookie = requireAuthCookie();
     const res = await request(BASE_URL, '/admin', { cookie });
     assert.equal(res.status, 200);
-    assert.match(res.text, /Total Products|Admin Dashboard/i);
+    assert.match(res.text, /Active Subscriptions|At a Glance|Total Products|Admin Dashboard/i);
   });
 
   it('T1-F14b-02: Authenticated GET /admin/products returns 200 with Subscriptions & Pricing', async () => {

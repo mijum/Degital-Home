@@ -24,7 +24,13 @@
 .DS_Store
 *.pem
 
-# debug
+# debug & runtime logs / temporary files
+*.log
+*.tmp
+*.temp
+*.bak
+.tmp/
+tmp/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
@@ -35,10 +41,13 @@ yarn-error.log*
 .env*
 .env.local
 .env*.local
+*.env
 !.env.example
 
-# local CMS runtime data
+# local CMS runtime data, credentials & uploaded media
 backend/data/cms-store.json
+backend/data/admin-credentials.json
+backend/data/uploads/
 backend/data/*.tmp
 
 # vercel

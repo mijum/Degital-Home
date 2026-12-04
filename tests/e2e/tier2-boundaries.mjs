@@ -10,7 +10,10 @@ import {
   isSpawnDisabled,
 } from './lib/env.mjs';
 import { loginAsAdmin, mintSessionToken, request, toBase64Url } from './lib/http.mjs';
-import { isNextBuilt, spawnNextStart } from './lib/prod-spawn.mjs';
+import {
+  isNextBuilt,
+  spawnNextStartExpectValidationFailure,
+} from './lib/prod-spawn.mjs';
 import { captureStoreSnapshot, readStoreJsonSafe, restoreStoreSnapshot } from './lib/snapshot.mjs';
 
 const BASE_URL = getBaseUrl();
@@ -233,50 +236,55 @@ describe('Tier 2 — F3 Boundaries: Weak Passwords & Provider Claims', () => {
     assert.equal(r2.status, 401);
   });
 
-  it('T2-F3-04: Production server rejects denylist weak password "admin123" even with fallback enabled', async (t) => {
+  it('T2-F3-04: Production startup rejects denylist weak password "admin123" even with fallback enabled', async (t) => {
     if (!CAN_SPAWN_PROD) return t.skip('Spawn disabled or .next not built');
-    const srv = await spawnNextStart({
+    const res = await spawnNextStartExpectValidationFailure({
+      expectedErrorRegex: /ADMIN_PASSWORD/i,
       envOverrides: {
         NODE_ENV: 'production',
         SESSION_SECRET: 'prod-test-session-secret-with-more-than-40-chars-ok',
         ALLOW_LOCAL_ADMIN_FALLBACK: 'true',
         ADMIN_PASSWORD: 'admin123',
       },
+      loginBody: { email: 'admin@digitalhome.local', password: 'admin123' },
     });
-    try {
-      const res = await request(srv.baseUrl, '/api/admin/auth/login', {
-        method: 'POST',
-        sameOrigin: true,
-        ip: '198.51.100.211',
-        body: { email: 'admin@digitalhome.local', password: 'admin123' },
-      });
-      assert.equal(res.status, 401);
-    } finally {
-      await srv.stop();
-    }
+    assert.equal(res.issuedSessionCookie, false);
+    assert.ok(res.homeStatus === null || res.homeStatus === 500);
+    assert.ok(res.loginStatus === null || res.loginStatus >= 400);
   });
 
-  it('T2-F3-05: Production server rejects 11-char password (< 12 chars) even with fallback enabled', async (t) => {
+  it('T2-F3-05: Production startup rejects 11-char password (< 12 chars) even with fallback enabled', async (t) => {
     if (!CAN_SPAWN_PROD) return t.skip('Spawn disabled or .next not built');
-    const srv = await spawnNextStart({
+    const res = await spawnNextStartExpectValidationFailure({
+      expectedErrorRegex: /ADMIN_PASSWORD/i,
       envOverrides: {
         NODE_ENV: 'production',
         SESSION_SECRET: 'prod-test-session-secret-with-more-than-40-chars-ok',
         ALLOW_LOCAL_ADMIN_FALLBACK: 'true',
         ADMIN_PASSWORD: 'short11char',
       },
+      loginBody: { email: 'admin@digitalhome.local', password: 'short11char' },
     });
-    try {
-      const res = await request(srv.baseUrl, '/api/admin/auth/login', {
-        method: 'POST',
-        sameOrigin: true,
-        ip: '198.51.100.212',
-        body: { email: 'admin@digitalhome.local', password: 'short11char' },
-      });
-      assert.equal(res.status, 401);
-    } finally {
-      await srv.stop();
-    }
+    assert.equal(res.issuedSessionCookie, false);
+    assert.ok(res.homeStatus === null || res.homeStatus === 500);
+    assert.ok(res.loginStatus === null || res.loginStatus >= 400);
+  });
+
+  it('T2-F3-06: Production startup rejects repeated low-diversity password ("aaaaaaaaaaaa") with fallback enabled', async (t) => {
+    if (!CAN_SPAWN_PROD) return t.skip('Spawn disabled or .next not built');
+    const res = await spawnNextStartExpectValidationFailure({
+      expectedErrorRegex: /ADMIN_PASSWORD/i,
+      envOverrides: {
+        NODE_ENV: 'production',
+        SESSION_SECRET: 'prod-test-session-secret-with-more-than-40-chars-ok',
+        ALLOW_LOCAL_ADMIN_FALLBACK: 'true',
+        ADMIN_PASSWORD: 'aaaaaaaaaaaa',
+      },
+      loginBody: { email: 'admin@digitalhome.local', password: 'aaaaaaaaaaaa' },
+    });
+    assert.equal(res.issuedSessionCookie, false);
+    assert.ok(res.homeStatus === null || res.homeStatus === 500);
+    assert.ok(res.loginStatus === null || res.loginStatus >= 400);
   });
 });
 

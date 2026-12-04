@@ -10,8 +10,120 @@ export interface SupabaseRestOptions {
   prefer?: string;
 }
 
+const ALLOWED_TABLES = new Set([
+  'site_settings',
+  'products',
+  'orders',
+  'reviews',
+  'faqs',
+  'coupons',
+  'media',
+]);
+
+const SAFE_IDENTIFIER_REGEX = /^[a-zA-Z_][a-zA-Z0-9_]{0,60}$/;
+const SAFE_SCALAR_VALUE_REGEX = /^[A-Za-z0-9._:@+-]{1,160}$/;
+
+function assertValidTable(table: string): string {
+  const clean = table.trim();
+  if (!ALLOWED_TABLES.has(clean)) {
+    throw new Error('Disallowed Supabase table identifier.');
+  }
+  return clean;
+}
+
+function assertValidColumn(column: string): string {
+  const clean = column.trim();
+  if (!SAFE_IDENTIFIER_REGEX.test(clean)) {
+    throw new Error('Disallowed Supabase column identifier.');
+  }
+  return clean;
+}
+
+function assertSafeFilterScalar(val: string | number | boolean): string {
+  const str = String(val).trim();
+  if (!SAFE_SCALAR_VALUE_REGEX.test(str)) {
+    throw new Error('Unsafe Supabase filter parameter rejected.');
+  }
+  return str;
+}
+
+export class SupabaseQueryBuilder {
+  private readonly table: string;
+  private readonly params: URLSearchParams;
+
+  constructor(table: string) {
+    this.table = assertValidTable(table);
+    this.params = new URLSearchParams();
+  }
+
+  select(columns = '*'): this {
+    if (columns !== '*') {
+      for (const col of columns.split(',')) {
+        assertValidColumn(col);
+      }
+    }
+    this.params.set('select', columns);
+    return this;
+  }
+
+  eq(column: string, value: string | number | boolean): this {
+    const col = assertValidColumn(column);
+    const safeVal = assertSafeFilterScalar(value);
+    this.params.append(col, `eq.${safeVal}`);
+    return this;
+  }
+
+  in(column: string, values: Array<string | number>): this {
+    const col = assertValidColumn(column);
+    if (values.length === 0) {
+      throw new Error('Empty .in() filter array is not allowed.');
+    }
+    const encodedList = values.map((v) => assertSafeFilterScalar(v)).join(',');
+    this.params.append(col, `in.(${encodedList})`);
+    return this;
+  }
+
+  order(
+    clauses: Array<{ column: string; ascending?: boolean }>
+  ): this {
+    const parts = clauses.map(({ column, ascending }) => {
+      const col = assertValidColumn(column);
+      return `${col}.${ascending === false ? 'desc' : 'asc'}`;
+    });
+    if (parts.length > 0) {
+      this.params.set('order', parts.join(','));
+    }
+    return this;
+  }
+
+  limit(count: number): this {
+    if (!Number.isInteger(count) || count < 1 || count > 1000) {
+      throw new Error('Invalid query limit.');
+    }
+    this.params.set('limit', String(count));
+    return this;
+  }
+
+  onConflict(column: string): this {
+    const col = assertValidColumn(column);
+    this.params.set('on_conflict', col);
+    return this;
+  }
+
+  build(): string {
+    const qs = this.params.toString();
+    return qs ? `${this.table}?${qs}` : this.table;
+  }
+}
+
+export function supabaseQuery(table: string): SupabaseQueryBuilder {
+  return new SupabaseQueryBuilder(table);
+}
+
 export function getSupabaseEnv() {
-  const { supabase } = getValidatedServerEnv();
+  const { supabase } = getValidatedServerEnv({
+    requireConsistentPersistence: true,
+  });
   return {
     url: supabase.url,
     anonKey: supabase.anonKey,
@@ -21,7 +133,7 @@ export function getSupabaseEnv() {
 }
 
 export async function supabaseRest<T>(
-  tablePath: string,
+  tableOrBuiltQuery: string | SupabaseQueryBuilder,
   options: SupabaseRestOptions = {}
 ): Promise<{ ok: boolean; status: number; data: T | null; error?: string }> {
   const { url, anonKey, serviceKey, enabled } = getSupabaseEnv();
@@ -31,6 +143,21 @@ export async function supabaseRest<T>(
       status: 503,
       data: null,
       error: 'Supabase not configured',
+    };
+  }
+
+  const resolvedQuery =
+    tableOrBuiltQuery instanceof SupabaseQueryBuilder
+      ? tableOrBuiltQuery.build()
+      : tableOrBuiltQuery;
+
+  const [rawTable] = resolvedQuery.replace(/^\/+/, '').split('?');
+  if (!ALLOWED_TABLES.has(rawTable)) {
+    return {
+      ok: false,
+      status: 400,
+      data: null,
+      error: 'Invalid table path.',
     };
   }
 
@@ -62,7 +189,7 @@ export async function supabaseRest<T>(
         ok: false,
         status: 500,
         data: null,
-        error: 'SUPABASE_SERVICE_ROLE_KEY is not configured.',
+        error: 'Database service configuration error.',
       };
     }
     apiKey = trimmedServiceKey;
@@ -86,7 +213,7 @@ export async function supabaseRest<T>(
     headers.Prefer = options.prefer;
   }
 
-  const normalizedPath = tablePath.replace(/^\/+/, '');
+  const normalizedPath = resolvedQuery.replace(/^\/+/, '');
 
   try {
     const res = await fetch(`${url}/rest/v1/${normalizedPath}`, {
@@ -97,12 +224,11 @@ export async function supabaseRest<T>(
     });
 
     if (!res.ok) {
-      const text = await res.text();
       return {
         ok: false,
         status: res.status,
         data: null,
-        error: text || res.statusText,
+        error: 'Upstream database request failed.',
       };
     }
 
@@ -113,12 +239,12 @@ export async function supabaseRest<T>(
     const text = await res.text();
     if (!text) return { ok: true, status: res.status, data: null };
     return { ok: true, status: res.status, data: JSON.parse(text) as T };
-  } catch (err) {
+  } catch {
     return {
       ok: false,
       status: 500,
       data: null,
-      error: err instanceof Error ? err.message : 'Network error',
+      error: 'Database network error.',
     };
   }
 }

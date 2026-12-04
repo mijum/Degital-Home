@@ -241,13 +241,13 @@ export function ReviewsPageClient({
                 as="article"
                 tier="md"
                 floatClassName={`float-slow ${FLOAT_DELAYS[idx % FLOAT_DELAYS.length]}`}
-                className="flex flex-col justify-between overflow-hidden rounded-3xl p-6 transition-transform duration-300 ease-out hover:-translate-y-1.5 hover:[animation-play-state:paused]"
+                className="group flex flex-col justify-between overflow-hidden rounded-3xl p-6 transition-transform duration-300 ease-out hover:-translate-y-1.5 hover:[animation-play-state:paused]"
               >
                 <div className="relative z-10">
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3">
                       <div
-                        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${review.avatar_gradient} text-sm font-extrabold text-white shadow-md`}
+                        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${review.avatar_gradient} text-sm font-extrabold text-white shadow-md transition-transform duration-300 ease-out group-hover:scale-105`}
                       >
                         {review.initials}
                       </div>
@@ -323,15 +323,18 @@ export function ReviewsPageClient({
             <Link
               href="/products"
               prefetch={true}
-              className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 px-6 py-3 text-sm font-bold text-white shadow-lg shadow-indigo-500/25 transition-all duration-150 hover:-translate-y-0.5 active:scale-[0.97]"
+              className="brand-cta group inline-flex items-center gap-2 rounded-full px-6 py-3 text-sm font-bold text-white ring-1 ring-white/20 transition-transform duration-200 ease-out hover:-translate-y-0.5 active:scale-[0.97]"
             >
-              Explore All Plans
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              <span>Explore All Plans</span>
+              <ArrowRight
+                className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1"
+                aria-hidden="true"
+              />
             </Link>
             <Link
               href="/why-us"
               prefetch={true}
-              className="glass-sm theme-text-primary inline-flex items-center gap-2 rounded-full px-5 py-3 text-sm font-bold transition-transform duration-150 active:scale-[0.97]"
+              className="glass-sm theme-text-primary inline-flex items-center gap-2 rounded-full px-5 py-3 text-sm font-bold transition-transform duration-200 ease-out hover:-translate-y-0.5 active:scale-[0.97]"
             >
               Why Choose Us
             </Link>

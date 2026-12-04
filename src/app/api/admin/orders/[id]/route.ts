@@ -1,9 +1,9 @@
 import { revalidatePath } from 'next/cache';
 import { NextResponse } from 'next/server';
-import { updateOrderStatusRecord } from '../../../../../../backend/lib/cms-store';
+import { updateOrderRecord } from '../../../../../../backend/lib/cms-store';
 import { verifySameOrigin } from '../../../../../../backend/lib/csrf';
 import {
-  validateOrderStatusInput,
+  validateOrderPatchInput,
   validateRecordId,
 } from '../../../../../../backend/lib/validation';
 import { requireAdminSession } from '@/lib/cms';
@@ -38,23 +38,30 @@ export async function PATCH(
     );
   }
 
-  const statusCheck = validateOrderStatusInput(rawBody);
-  if (!statusCheck.ok) {
-    return NextResponse.json({ error: statusCheck.error }, { status: 400 });
+  const patchCheck = validateOrderPatchInput(rawBody);
+  if (!patchCheck.ok) {
+    return NextResponse.json({ error: patchCheck.error }, { status: 400 });
   }
 
-  const updated = await updateOrderStatusRecord(
-    idCheck.data,
-    statusCheck.data,
-    session.supabaseAccessToken
-  );
+  try {
+    const updated = await updateOrderRecord(
+      idCheck.data,
+      patchCheck.data,
+      session.supabaseAccessToken
+    );
 
-  if (!updated) {
-    return NextResponse.json({ error: 'Order not found.' }, { status: 404 });
+    if (!updated) {
+      return NextResponse.json({ error: 'Order not found.' }, { status: 404 });
+    }
+
+    revalidatePath('/admin');
+    revalidatePath('/admin/orders');
+
+    return NextResponse.json({ order: updated });
+  } catch {
+    return NextResponse.json(
+      { error: 'Failed to update order.' },
+      { status: 500 }
+    );
   }
-
-  revalidatePath('/admin');
-  revalidatePath('/admin/orders');
-
-  return NextResponse.json({ order: updated });
 }

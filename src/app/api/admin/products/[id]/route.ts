@@ -43,8 +43,18 @@ export async function PATCH(
     );
   }
 
-  const { data } = await readAdminCmsSnapshot(session.supabaseAccessToken);
-  const existing = data.products.find((p) => p.id === id);
+  let existing: Awaited<
+    ReturnType<typeof readAdminCmsSnapshot>
+  >['data']['products'][number] | undefined;
+  try {
+    const { data } = await readAdminCmsSnapshot(session.supabaseAccessToken);
+    existing = data.products.find((p) => p.id === id);
+  } catch {
+    return NextResponse.json(
+      { error: 'Failed to load product.' },
+      { status: 500 }
+    );
+  }
 
   if (!existing) {
     return NextResponse.json({ error: 'Product not found.' }, { status: 404 });
@@ -55,18 +65,25 @@ export async function PATCH(
     return NextResponse.json({ error: validated.error }, { status: 400 });
   }
 
-  const saved = await upsertProductRecord(
-    validated.data,
-    session.supabaseAccessToken
-  );
+  try {
+    const saved = await upsertProductRecord(
+      validated.data,
+      session.supabaseAccessToken
+    );
 
-  revalidateTag(CMS_CACHE_TAGS.products, 'max');
-  revalidateTag(CMS_CACHE_TAGS.all, 'max');
-  revalidatePath('/', 'layout');
-  revalidatePath('/products');
-  revalidatePath(`/products/${saved.slug}`);
+    revalidateTag(CMS_CACHE_TAGS.products, { expire: 0 });
+    revalidateTag(CMS_CACHE_TAGS.all, { expire: 0 });
+    revalidatePath('/', 'layout');
+    revalidatePath('/products');
+    revalidatePath(`/products/${saved.slug}`);
 
-  return NextResponse.json({ product: saved });
+    return NextResponse.json({ product: saved });
+  } catch {
+    return NextResponse.json(
+      { error: 'Failed to update product.' },
+      { status: 500 }
+    );
+  }
 }
 
 export async function DELETE(
@@ -89,11 +106,18 @@ export async function DELETE(
     return NextResponse.json({ error: idCheck.error }, { status: 400 });
   }
 
-  await deleteProductRecord(idCheck.data, session.supabaseAccessToken);
-  revalidateTag(CMS_CACHE_TAGS.products, 'max');
-  revalidateTag(CMS_CACHE_TAGS.all, 'max');
-  revalidatePath('/', 'layout');
-  revalidatePath('/products');
+  try {
+    await deleteProductRecord(idCheck.data, session.supabaseAccessToken);
+    revalidateTag(CMS_CACHE_TAGS.products, { expire: 0 });
+    revalidateTag(CMS_CACHE_TAGS.all, { expire: 0 });
+    revalidatePath('/', 'layout');
+    revalidatePath('/products');
 
-  return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true });
+  } catch {
+    return NextResponse.json(
+      { error: 'Failed to delete product.' },
+      { status: 500 }
+    );
+  }
 }

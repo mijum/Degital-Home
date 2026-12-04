@@ -4,6 +4,7 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { Headphones, MessageCircle, Send, X } from 'lucide-react';
 import { DEFAULT_SITE_SETTINGS } from '@/data/products';
+import { safeExternalHref } from '@/lib/url';
 import type { SiteSettings } from '@/types/store';
 
 const EASE_OUT_EXPO: [number, number, number, number] = [0.22, 1, 0.36, 1];
@@ -86,9 +87,12 @@ export function FloatingSupport({ siteSettings }: FloatingSupportProps) {
 
           <div className="space-y-2">
             <a
-              href={settings.whatsapp_url}
+              href={safeExternalHref(
+                settings.whatsapp_url,
+                DEFAULT_SITE_SETTINGS.whatsapp_url
+              )}
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               onClick={() => setIsOpen(false)}
               className="glass-inset flex items-center justify-between rounded-2xl px-3.5 py-2.5 transition-transform duration-150 ease-out hover:scale-[1.01] active:scale-[0.98]"
             >
@@ -107,9 +111,12 @@ export function FloatingSupport({ siteSettings }: FloatingSupportProps) {
             </a>
 
             <a
-              href={settings.telegram_url}
+              href={safeExternalHref(
+                settings.telegram_url,
+                DEFAULT_SITE_SETTINGS.telegram_url
+              )}
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               onClick={() => setIsOpen(false)}
               className="glass-inset flex items-center justify-between rounded-2xl px-3.5 py-2.5 transition-transform duration-150 ease-out hover:scale-[1.01] active:scale-[0.98]"
             >
@@ -125,9 +132,12 @@ export function FloatingSupport({ siteSettings }: FloatingSupportProps) {
             </a>
 
             <a
-              href={settings.facebook_url}
+              href={safeExternalHref(
+                settings.facebook_url,
+                DEFAULT_SITE_SETTINGS.facebook_url
+              )}
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               onClick={() => setIsOpen(false)}
               className="glass-inset flex items-center justify-between rounded-2xl px-3.5 py-2.5 transition-transform duration-150 ease-out hover:scale-[1.01] active:scale-[0.98]"
             >

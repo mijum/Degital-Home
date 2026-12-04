@@ -99,7 +99,9 @@ export interface AccessComparisonSpec {
   shortLabel: string;
   headline: string;
   devices: string;
+  control: string;
   pinSecurity: string;
+  deliveryFormat: string;
   accountMode: string;
   warranty: string;
   highlightTag: string;
@@ -111,7 +113,9 @@ const ACCESS_SPECS: Record<DeliveryType, AccessComparisonSpec> = {
     shortLabel: 'Shared Profile',
     headline: 'Dedicated 1-Screen PIN-Locked Slot',
     devices: '1 Active Device / Screen at a time',
+    control: 'Managed by Digital Home (Do not change email/password)',
     pinSecurity: 'Private 4-Digit Profile PIN Lock',
+    deliveryFormat: 'Shared Account Credentials + Assigned Profile Slot',
     accountMode: 'Managed Digital Home Family / Team Pool',
     warranty: 'Full-Term 15-Min Replacement Warranty',
     highlightTag: 'Best Budget Value',
@@ -121,7 +125,9 @@ const ACCESS_SPECS: Record<DeliveryType, AccessComparisonSpec> = {
     shortLabel: 'Personal / Private',
     headline: 'Full Exclusive Account Ownership',
     devices: 'Up to 4–5 Devices Simultaneously',
-    pinSecurity: 'Full Admin Control & Custom Password',
+    control: 'Full Email, Password & All Profiles Control',
+    pinSecurity: '100% Private Ownership & Custom PINs',
+    deliveryFormat: 'Exclusive Private Account or Personal Email Upgrade',
     accountMode: 'Dedicated Private Credentials or Personal Email',
     warranty: 'Priority Full-Term Replacement Guarantee',
     highlightTag: 'Maximum Privacy',
@@ -131,7 +137,9 @@ const ACCESS_SPECS: Record<DeliveryType, AccessComparisonSpec> = {
     shortLabel: 'Personal Email',
     headline: 'Official Upgrade on Your Own Email',
     devices: 'All Your Personal Devices (Web, Mobile, TV)',
-    pinSecurity: '100% Private to Your Google / Personal Login',
+    control: '100% Own Google / Personal Account Control',
+    pinSecurity: 'Private Chat History, Drive & Workspace Data',
+    deliveryFormat: 'Official Workspace / Family Email Invite',
     accountMode: 'Direct Official Family / Workspace Invitation',
     warranty: 'Full-Term Zero-Downtime Protection',
     highlightTag: 'Your Own Email',
@@ -141,7 +149,9 @@ const ACCESS_SPECS: Record<DeliveryType, AccessComparisonSpec> = {
     shortLabel: 'Personal Slot',
     headline: 'Official Family Plan Upgrade on Your Account',
     devices: 'Your Personal Phone, Desktop & Smart Speaker',
-    pinSecurity: 'Private Playlists & Personal Login Kept Intact',
+    control: '100% Own Personal Login Kept Intact',
+    pinSecurity: 'Private Playlists, History & Recommendations',
+    deliveryFormat: 'Official Family Invite Link to Your Email',
     accountMode: 'Official Family Invite Link to Your Email',
     warranty: 'Full-Term Replacement & Renewal Support',
     highlightTag: 'Keep Your Playlists',
@@ -152,6 +162,77 @@ export function getAccessTypeComparison(
   deliveryType: DeliveryType
 ): AccessComparisonSpec {
   return ACCESS_SPECS[deliveryType] ?? ACCESS_SPECS['Shared Profile'];
+}
+
+export interface ResolvedAccessTierDetails {
+  deliveryType: DeliveryType;
+  description: string;
+  features: string[];
+  devices: string;
+  deliveryNote: string;
+  spec: AccessComparisonSpec;
+}
+
+export function getAccessTierDetails(
+  product: Product,
+  deliveryType: DeliveryType
+): ResolvedAccessTierDetails {
+  const baseSpec = getAccessTypeComparison(deliveryType);
+  const isShared = deliveryType === 'Shared Profile';
+  const customCopy = isShared ? product.shared_copy : product.private_copy;
+  const isAiOrPersonalEmail =
+    product.category === 'AI & Productivity' ||
+    deliveryType === 'Personal Invite' ||
+    deliveryType === 'Family Slot';
+
+  const fallbackDescription = isShared
+    ? `Get a single dedicated, PIN-locked profile slot on our managed ${product.name} subscription. Built for 1 active device at a time—please do not change the account email or password. Protected by our full-period replacement warranty.`
+    : isAiOrPersonalEmail
+      ? `Enjoy a 100% private ${product.name} experience with direct activation or invitation to your own personal email (or exclusive private credentials). Keep all your chats, projects, and playlists completely private across multiple devices.`
+      : `Own a 100% exclusive ${product.name} account with full private login credentials. Customize up to 4–5 profiles/screens where supported, change your password anytime, and enjoy multi-device access with full warranty coverage.`;
+
+  const fallbackFeatures = isShared
+    ? [
+        '1 dedicated PIN-locked profile slot',
+        '1 active device at a time (TV, Mobile, or Web)',
+        'Do not change account email or password',
+        'Full-period 15-min replacement warranty',
+      ]
+    : isAiOrPersonalEmail
+      ? [
+          'Activated on your own personal email or exclusive login',
+          '100% private workspace, history & saved preferences',
+          'Multi-device access across desktop, web & mobile apps',
+          'Priority full-term replacement & support',
+        ]
+      : [
+          '100% exclusive credentials & full password control',
+          'Multi-device streaming (up to 4–5 screens where supported)',
+          'Full control over all profiles & watch history',
+          'Priority full-period replacement warranty',
+        ];
+
+  const fallbackDeliveryNote = isShared
+    ? 'Credentials + your assigned profile slot & 4-digit PIN are sent to your WhatsApp & Email within 2–10 minutes.'
+    : isAiOrPersonalEmail
+      ? 'Official activation invite or private upgrade link is sent to your personal email & WhatsApp within 2–10 minutes.'
+      : 'Full private account email & password credentials are delivered to your WhatsApp & Email within 2–10 minutes.';
+
+  const devices = customCopy?.devices?.trim() || baseSpec.devices;
+  return {
+    deliveryType,
+    description: customCopy?.description?.trim() || fallbackDescription,
+    features:
+      customCopy?.features && customCopy.features.length > 0
+        ? customCopy.features
+        : fallbackFeatures,
+    devices,
+    deliveryNote: customCopy?.delivery_note?.trim() || fallbackDeliveryNote,
+    spec: {
+      ...baseSpec,
+      devices,
+    },
+  };
 }
 
 export function getContrastingComparisonPair(

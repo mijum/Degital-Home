@@ -2,7 +2,16 @@
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { CheckCircle2, Edit3, Loader2, Plus, Star, Trash2 } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  CheckCircle2,
+  Edit3,
+  Loader2,
+  Plus,
+  Star,
+  Trash2,
+} from 'lucide-react';
 import type { FaqItem, Review } from '@/types/store';
 
 interface AdminContentClientProps {
@@ -19,6 +28,7 @@ export function AdminContentClient({
   const [reviews, setReviews] = useState<Review[]>(initialReviews);
   const [faqs, setFaqs] = useState<FaqItem[]>(initialFaqs);
   const [status, setStatus] = useState('');
+  const [error, setError] = useState('');
   const [savingReview, setSavingReview] = useState(false);
   const [savingFaq, setSavingFaq] = useState(false);
 
@@ -29,6 +39,7 @@ export function AdminContentClient({
   const [revPlanTag, setRevPlanTag] = useState('');
   const [revRating, setRevRating] = useState<5 | 4>(5);
   const [revComment, setRevComment] = useState('');
+  const [revVerified, setRevVerified] = useState(true);
 
   // FAQ Form State
   const [faqId, setFaqId] = useState('');
@@ -44,6 +55,7 @@ export function AdminContentClient({
     setRevPlanTag('');
     setRevRating(5);
     setRevComment('');
+    setRevVerified(true);
   };
 
   const resetFaqForm = () => {
@@ -57,6 +69,8 @@ export function AdminContentClient({
   const handleSaveReview = async (e: React.FormEvent) => {
     e.preventDefault();
     setSavingReview(true);
+    setError('');
+    setStatus('');
     try {
       const res = await fetch('/api/admin/reviews', {
         method: 'POST',
@@ -68,10 +82,13 @@ export function AdminContentClient({
           plan_tag: revPlanTag,
           rating: revRating,
           comment: revComment,
-          verified: true,
+          verified: revVerified,
         }),
       });
-      const json = (await res.json()) as { review?: Review };
+      const json = (await res.json().catch(() => ({}))) as {
+        review?: Review;
+        error?: string;
+      };
       if (res.ok && json.review) {
         const saved = json.review;
         setReviews((prev) =>
@@ -82,24 +99,73 @@ export function AdminContentClient({
         setStatus(`Saved review by ${saved.customer_name}.`);
         resetReviewForm();
         router.refresh();
+      } else {
+        setError(json.error || 'Failed to save customer review.');
       }
+    } catch {
+      setError('Network error while saving customer review.');
     } finally {
       setSavingReview(false);
     }
   };
 
   const handleDeleteReview = async (id: string) => {
-    const res = await fetch(`/api/admin/reviews/${id}`, { method: 'DELETE' });
-    if (res.ok) {
-      setReviews((prev) => prev.filter((r) => r.id !== id));
-      setStatus('Deleted customer review.');
+    setError('');
+    setStatus('');
+    try {
+      const res = await fetch(`/api/admin/reviews/${id}`, { method: 'DELETE' });
+      const json = (await res.json().catch(() => ({}))) as { error?: string };
+      if (res.ok) {
+        setReviews((prev) => prev.filter((r) => r.id !== id));
+        setStatus('Deleted customer review.');
+        router.refresh();
+      } else {
+        setError(json.error || 'Failed to delete customer review.');
+      }
+    } catch {
+      setError('Network error while deleting customer review.');
+    }
+  };
+
+  const moveFaq = async (index: number, delta: -1 | 1) => {
+    const target = index + delta;
+    if (target < 0 || target >= faqs.length) return;
+    setError('');
+    setStatus('');
+    const nextFaqs = [...faqs];
+    const [moved] = nextFaqs.splice(index, 1);
+    nextFaqs.splice(target, 0, moved);
+    const reindexed = nextFaqs.map((item, idx) => ({
+      ...item,
+      sort_order: idx + 1,
+    }));
+    const previous = faqs;
+    setFaqs(reindexed);
+    try {
+      const changed = [reindexed[index], reindexed[target]];
+      for (const item of changed) {
+        const res = await fetch('/api/admin/faqs', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(item),
+        });
+        if (!res.ok) {
+          throw new Error('Failed');
+        }
+      }
+      setStatus('Updated FAQ display order.');
       router.refresh();
+    } catch {
+      setFaqs(previous);
+      setError('Failed to update FAQ display order.');
     }
   };
 
   const handleSaveFaq = async (e: React.FormEvent) => {
     e.preventDefault();
     setSavingFaq(true);
+    setError('');
+    setStatus('');
     try {
       const res = await fetch('/api/admin/faqs', {
         method: 'POST',
@@ -112,7 +178,10 @@ export function AdminContentClient({
           is_active: faqActive,
         }),
       });
-      const json = (await res.json()) as { faq?: FaqItem };
+      const json = (await res.json().catch(() => ({}))) as {
+        faq?: FaqItem;
+        error?: string;
+      };
       if (res.ok && json.faq) {
         const saved = json.faq;
         setFaqs((prev) => {
@@ -124,18 +193,31 @@ export function AdminContentClient({
         setStatus('Saved FAQ item.');
         resetFaqForm();
         router.refresh();
+      } else {
+        setError(json.error || 'Failed to save FAQ item.');
       }
+    } catch {
+      setError('Network error while saving FAQ item.');
     } finally {
       setSavingFaq(false);
     }
   };
 
   const handleDeleteFaq = async (id: string) => {
-    const res = await fetch(`/api/admin/faqs/${id}`, { method: 'DELETE' });
-    if (res.ok) {
-      setFaqs((prev) => prev.filter((f) => f.id !== id));
-      setStatus('Deleted FAQ item.');
-      router.refresh();
+    setError('');
+    setStatus('');
+    try {
+      const res = await fetch(`/api/admin/faqs/${id}`, { method: 'DELETE' });
+      const json = (await res.json().catch(() => ({}))) as { error?: string };
+      if (res.ok) {
+        setFaqs((prev) => prev.filter((f) => f.id !== id));
+        setStatus('Deleted FAQ item.');
+        router.refresh();
+      } else {
+        setError(json.error || 'Failed to delete FAQ item.');
+      }
+    } catch {
+      setError('Network error while deleting FAQ item.');
     }
   };
 
@@ -179,6 +261,15 @@ export function AdminContentClient({
           </button>
         </div>
       </div>
+
+      {error && (
+        <div
+          role="alert"
+          className="glass-card flex items-center gap-2 rounded-2xl px-4 py-3 text-xs font-bold text-rose-500 ring-1 ring-rose-500/30"
+        >
+          <span>{error}</span>
+        </div>
+      )}
 
       {status && (
         <div
@@ -295,6 +386,15 @@ export function AdminContentClient({
               />
             </div>
 
+            <label className="theme-text-primary flex items-center gap-2 text-xs font-bold">
+              <input
+                type="checkbox"
+                checked={revVerified}
+                onChange={(e) => setRevVerified(e.target.checked)}
+              />
+              Verified Buyer Badge
+            </label>
+
             <div className="flex gap-2">
               <button
                 type="submit"
@@ -347,6 +447,15 @@ export function AdminContentClient({
                       />
                       <span className="text-xs font-bold">{rev.rating}</span>
                     </span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                        rev.verified
+                          ? 'bg-emerald-500/15 text-emerald-500'
+                          : 'bg-slate-400/15 text-slate-400'
+                      }`}
+                    >
+                      {rev.verified ? 'Verified' : 'Standard'}
+                    </span>
                   </div>
                   <p className="theme-text-secondary text-xs font-medium leading-relaxed">
                     &ldquo;{rev.comment}&rdquo;
@@ -367,6 +476,7 @@ export function AdminContentClient({
                       setRevPlanTag(rev.plan_tag);
                       setRevRating(rev.rating);
                       setRevComment(rev.comment);
+                      setRevVerified(rev.verified);
                     }}
                     className="glass-pill theme-text-primary flex h-8 w-8 items-center justify-center rounded-full"
                   >
@@ -485,7 +595,7 @@ export function AdminContentClient({
           </form>
 
           <div className="space-y-3 lg:col-span-7">
-            {faqs.map((faq) => (
+            {faqs.map((faq, idx) => (
               <article
                 key={faq.id}
                 className="glass-card flex items-start justify-between gap-4 rounded-3xl p-5"
@@ -505,6 +615,24 @@ export function AdminContentClient({
                 </div>
 
                 <div className="flex shrink-0 gap-1.5">
+                  <button
+                    type="button"
+                    disabled={idx === 0}
+                    aria-label={`Move FAQ ${faq.question} up`}
+                    onClick={() => void moveFaq(idx, -1)}
+                    className="glass-inset theme-text-secondary flex h-8 w-8 items-center justify-center rounded-full disabled:opacity-30"
+                  >
+                    <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={idx === faqs.length - 1}
+                    aria-label={`Move FAQ ${faq.question} down`}
+                    onClick={() => void moveFaq(idx, 1)}
+                    className="glass-inset theme-text-secondary flex h-8 w-8 items-center justify-center rounded-full disabled:opacity-30"
+                  >
+                    <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
                   <button
                     type="button"
                     aria-label={`Edit FAQ ${faq.question}`}

@@ -9,6 +9,13 @@ interface FaqSectionProps {
   faqs?: FaqItem[];
 }
 
+const FLOAT_DELAYS = [
+  '',
+  'glass-float-delay-1',
+  'glass-float-delay-2',
+  'glass-float-delay-3',
+];
+
 export function FaqSection({ faqs = DEFAULT_FAQS }: FaqSectionProps) {
   const items = faqs.length > 0 ? faqs : DEFAULT_FAQS;
   const containerRef = useRef<HTMLDivElement>(null);
@@ -55,7 +62,7 @@ export function FaqSection({ faqs = DEFAULT_FAQS }: FaqSectionProps) {
           type="button"
           onClick={handleToggleAll}
           aria-expanded={allExpanded}
-          className="glass-sm theme-text-secondary inline-flex h-9 items-center rounded-full px-4 text-xs font-bold transition hover:scale-105"
+          className="glass-sm theme-text-secondary inline-flex h-9 items-center rounded-full px-4 text-xs font-bold transition-transform duration-200 ease-out hover:-translate-y-0.5 active:scale-[0.97]"
         >
           {allExpanded ? 'Collapse all' : 'Expand all'}
         </button>
@@ -67,7 +74,7 @@ export function FaqSection({ faqs = DEFAULT_FAQS }: FaqSectionProps) {
             key={faq.id}
             open={idx === 0}
             onToggle={syncExpandedState}
-            className="faq-item glass-md glass-card glass-grain glass-float overflow-hidden transition-transform duration-300 ease-out hover:-translate-y-1"
+            className={`faq-item glass-md glass-card glass-grain float-gentle ${FLOAT_DELAYS[idx % FLOAT_DELAYS.length]} overflow-hidden transition-transform duration-300 ease-out hover:-translate-y-1 hover:[animation-play-state:paused]`}
           >
             <summary className="faq-summary flex cursor-pointer items-center gap-3 px-5 py-4 sm:px-6 sm:py-5">
               <ChevronDown

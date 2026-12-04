@@ -33,14 +33,24 @@ async function HomeContent() {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }}
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(faqSchema).replace(/</g, '\\u003c'),
+        }}
       />
       <HeroSection products={products} siteSettings={siteSettings} />
-      <WhyChooseUs />
-      <HowItWorks />
-      <CustomerReviews reviews={reviews} />
-      <PopularStrip products={products} />
-      <FaqSection faqs={faqs} />
+      {siteSettings.show_why_choose_us !== false && (
+        <WhyChooseUs siteSettings={siteSettings} />
+      )}
+      {siteSettings.show_how_it_works !== false && (
+        <HowItWorks siteSettings={siteSettings} />
+      )}
+      {siteSettings.show_reviews !== false && (
+        <CustomerReviews reviews={reviews} />
+      )}
+      {siteSettings.show_popular_strip !== false && (
+        <PopularStrip products={products} />
+      )}
+      {siteSettings.show_faq !== false && <FaqSection faqs={faqs} />}
     </>
   );
 }
@@ -51,7 +61,9 @@ function HomeFallback() {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }}
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(faqSchema).replace(/</g, '\\u003c'),
+        }}
       />
       <HeroSection />
       <WhyChooseUs />

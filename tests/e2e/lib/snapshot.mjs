@@ -62,3 +62,12 @@ export function readStoreJsonSafe() {
   const raw = fs.readFileSync(STORE_PATH, 'utf8');
   return JSON.parse(raw);
 }
+
+export async function withStoreSnapshot(fn) {
+  const snap = captureStoreSnapshot();
+  try {
+    return await fn(snap);
+  } finally {
+    restoreStoreSnapshot(snap);
+  }
+}

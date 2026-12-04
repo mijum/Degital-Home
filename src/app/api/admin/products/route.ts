@@ -14,10 +14,17 @@ export async function GET() {
     return errorResponse;
   }
 
-  const { data, source } = await readAdminCmsSnapshot(
-    session.supabaseAccessToken
-  );
-  return NextResponse.json({ products: data.products, source });
+  try {
+    const { data, source } = await readAdminCmsSnapshot(
+      session.supabaseAccessToken
+    );
+    return NextResponse.json({ products: data.products, source });
+  } catch {
+    return NextResponse.json(
+      { error: 'Failed to load products.' },
+      { status: 500 }
+    );
+  }
 }
 
 export async function POST(request: Request) {
@@ -52,8 +59,8 @@ export async function POST(request: Request) {
       session.supabaseAccessToken
     );
 
-    revalidateTag(CMS_CACHE_TAGS.products, 'max');
-    revalidateTag(CMS_CACHE_TAGS.all, 'max');
+    revalidateTag(CMS_CACHE_TAGS.products, { expire: 0 });
+    revalidateTag(CMS_CACHE_TAGS.all, { expire: 0 });
     revalidatePath('/', 'layout');
     revalidatePath('/products');
     revalidatePath(`/products/${saved.slug}`);
@@ -62,7 +69,7 @@ export async function POST(request: Request) {
   } catch {
     return NextResponse.json(
       { error: 'Failed to save product.' },
-      { status: 400 }
+      { status: 500 }
     );
   }
 }

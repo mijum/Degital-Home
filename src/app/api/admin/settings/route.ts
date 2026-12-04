@@ -1,8 +1,14 @@
 import { revalidatePath, revalidateTag } from 'next/cache';
 import { NextResponse } from 'next/server';
-import { saveSiteSettingsRecord } from '../../../../../backend/lib/cms-store';
+import {
+  readAdminCmsSnapshot,
+  saveSiteSettingsRecord,
+} from '../../../../../backend/lib/cms-store';
 import { verifySameOrigin } from '../../../../../backend/lib/csrf';
-import { validateSiteSettingsInput } from '../../../../../backend/lib/validation';
+import {
+  isPlainObject,
+  validateSiteSettingsInput,
+} from '../../../../../backend/lib/validation';
 import { DEFAULT_SITE_SETTINGS } from '@/data/products';
 import { CMS_CACHE_TAGS, requireAdminSession } from '@/lib/cms';
 
@@ -27,7 +33,33 @@ export async function POST(request: Request) {
     );
   }
 
-  const validated = validateSiteSettingsInput(rawBody, DEFAULT_SITE_SETTINGS);
+  if (!isPlainObject(rawBody)) {
+    return NextResponse.json(
+      { error: 'Site settings payload must be a JSON object.' },
+      { status: 400 }
+    );
+  }
+
+  let currentSettings = DEFAULT_SITE_SETTINGS;
+  try {
+    const { data } = await readAdminCmsSnapshot(session.supabaseAccessToken);
+    currentSettings = data.site_settings;
+  } catch {
+    return NextResponse.json(
+      { error: 'Failed to load current site settings.' },
+      { status: 500 }
+    );
+  }
+
+  const mergedPayload = {
+    ...currentSettings,
+    ...rawBody,
+  };
+
+  const validated = validateSiteSettingsInput(
+    mergedPayload,
+    DEFAULT_SITE_SETTINGS
+  );
   if (!validated.ok) {
     return NextResponse.json({ error: validated.error }, { status: 400 });
   }
@@ -38,14 +70,15 @@ export async function POST(request: Request) {
       session.supabaseAccessToken
     );
 
-    revalidateTag(CMS_CACHE_TAGS.settings, 'max');
-    revalidateTag(CMS_CACHE_TAGS.all, 'max');
+    revalidateTag(CMS_CACHE_TAGS.settings, { expire: 0 });
+    revalidateTag(CMS_CACHE_TAGS.all, { expire: 0 });
     revalidatePath('/', 'layout');
+    revalidatePath('/why-us');
     return NextResponse.json({ site_settings: saved });
   } catch {
     return NextResponse.json(
       { error: 'Failed to save site settings.' },
-      { status: 400 }
+      { status: 500 }
     );
   }
 }

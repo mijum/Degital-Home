@@ -1,9 +1,17 @@
 'use client';
 
-import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { Check, ChevronLeft, ChevronRight, Plus, Sparkles } from 'lucide-react';
-import { BrandIcon } from '@/components/ui/BrandIcon';
+import {
+  ArrowRight,
+  Check,
+  CheckCircle2,
+  Sparkles,
+} from 'lucide-react';
+import {
+  ProductBannerImage,
+  ProductIconImage,
+} from '@/components/ui/BrandIcon';
 import { GlassCard } from '@/components/ui/GlassCard';
 import { useCart } from '@/context/CartContext';
 import { PRODUCTS, formatBDT } from '@/data/products';
@@ -16,13 +24,33 @@ const FLOAT_DELAYS = [
   'glass-float-delay-3',
 ];
 
-const PopularProductCard = memo(function PopularProductCard({
+const HOME_PRODUCT_LIMIT = 3;
+
+function getBentoSpanClass(idx: number, total: number): string {
+  if (total <= 1) return 'md:col-span-2 lg:col-span-6';
+  if (total === 2) return 'lg:col-span-3';
+  if (total === 3) {
+    return idx === 2 ? 'md:col-span-2 lg:col-span-2' : 'lg:col-span-2';
+  }
+  if (idx < 2) return 'lg:col-span-3';
+  const remainingAfterTop = total - 2;
+  if (remainingAfterTop === 5 && idx >= 5) return 'lg:col-span-3';
+  if (remainingAfterTop === 4) return 'lg:col-span-3';
+  if (remainingAfterTop === 2) return 'lg:col-span-3';
+  return 'lg:col-span-2';
+}
+
+const PopularBentoCard = memo(function PopularBentoCard({
   product,
   idx,
+  isHeroBento,
+  spanClass,
   onAdd,
 }: {
   product: Product;
   idx: number;
+  isHeroBento: boolean;
+  spanClass: string;
   onAdd: (product: Product) => void;
 }) {
   const [justAdded, setJustAdded] = useState(false);
@@ -33,83 +61,166 @@ const PopularProductCard = memo(function PopularProductCard({
     return () => window.clearTimeout(t);
   }, [justAdded]);
 
-  const handleAddClick = () => {
-    setJustAdded(true);
-    onAdd(product);
-  };
+  const maxSave = useMemo(
+    () =>
+      Math.max(
+        0,
+        ...product.variants.map((v) =>
+          v.original_price_bdt && v.original_price_bdt > v.price_bdt
+            ? Math.round(
+                ((v.original_price_bdt - v.price_bdt) / v.original_price_bdt) *
+                  100
+              )
+            : 0
+        )
+      ),
+    [product.variants]
+  );
+
+  const standoutBadge =
+    idx === 0
+      ? 'Most Popular'
+      : idx === 1
+        ? 'Best Value'
+        : product.badge ?? null;
 
   return (
     <GlassCard
       as="article"
       tier="md"
-      floatClassName="glass-float"
-      className="group flex w-[275px] shrink-0 snap-start flex-col justify-between overflow-hidden rounded-3xl p-5 transition-transform duration-300 ease-out hover:-translate-y-1.5 sm:w-[295px]"
+      accentGlow={product.brand_color}
+      floatClassName={`float-slow ${FLOAT_DELAYS[idx % FLOAT_DELAYS.length]}`}
+      className={`group flex flex-col justify-between overflow-hidden rounded-[26px] p-6 transition-transform duration-200 ease-out hover:-translate-y-1.5 hover:[animation-play-state:paused] ${spanClass}`}
     >
+      {/* Saturated Brand-Colored Ambient Corner Glow */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none -right-10 -top-10 absolute h-52 w-52 rounded-full opacity-55 transition-transform duration-300 group-hover:scale-125 group-hover:opacity-80"
+        style={{
+          background: `radial-gradient(circle, ${product.brand_color}68 0%, ${product.brand_color}1e 48%, transparent 72%)`,
+        }}
+      />
+
       <Link
         href={`/products/${product.slug}`}
         prefetch={true}
         draggable={false}
         className="relative z-10 block rounded-2xl focus-visible:outline-offset-4"
       >
-        <div className="mb-4 flex items-start justify-between gap-2">
+        <div className="relative mb-4 aspect-[16/10] w-full overflow-hidden rounded-2xl ring-1 ring-white/25 shadow-md">
+          <ProductBannerImage
+            iconKey={product.icon_key}
+            thumbnailUrl={product.thumbnail_url}
+            alt={`${product.name} product showcase`}
+            sizes="(max-width: 768px) 92vw, (max-width: 1200px) 46vw, 380px"
+            className="transition-transform duration-500 ease-out group-hover:scale-105"
+          />
           <div
-            className={`float-gentle ${FLOAT_DELAYS[idx % FLOAT_DELAYS.length]} flex h-13 w-13 items-center justify-center rounded-2xl bg-gradient-to-br ${product.brand_gradient} text-white transition-transform duration-200 ease-out group-hover:scale-105`}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/60 via-transparent to-white/10"
+          />
+          <div
+            className={`glossy-medallion pointer-events-none absolute bottom-2.5 left-2.5 flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br ${product.brand_gradient} text-white ring-1 ring-white/40`}
             style={{
-              boxShadow: `0 12px 24px -6px ${product.glow_color}`,
+              boxShadow: `0 10px 22px -4px ${product.glow_color}`,
             }}
           >
-            <BrandIcon iconKey={product.icon_key} className="h-7 w-7" />
+            <ProductIconImage
+              iconKey={product.icon_key}
+              iconUrl={product.icon_url}
+              alt={`${product.name} logo`}
+              width={20}
+              height={20}
+              className="h-5 w-5"
+            />
           </div>
-
-          <span className="theme-text-muted text-xs font-bold">
-            {product.category}
-          </span>
+          {standoutBadge && (
+            <span
+              className={`pointer-events-none absolute top-2.5 right-2.5 rounded-full px-3 py-1 text-[10px] font-bold backdrop-blur-md ${
+                idx === 0
+                  ? 'bg-gradient-to-r from-[#E2136E] to-rose-600 text-white shadow-[0_6px_16px_-4px_rgba(226,19,110,0.55)]'
+                  : idx === 1
+                    ? 'bg-gradient-to-r from-emerald-500 to-teal-600 text-white shadow-[0_6px_16px_-4px_rgba(16,185,129,0.5)]'
+                    : 'bg-slate-950/70 text-white ring-1 ring-white/20'
+              }`}
+            >
+              {standoutBadge}
+            </span>
+          )}
         </div>
 
-        <h3 className="theme-text-primary text-lg font-extrabold group-hover:underline">
-          {product.name}
-        </h3>
-        <p className="theme-text-secondary mt-1 line-clamp-2 text-xs font-medium leading-relaxed">
+        <div className="mb-2 flex items-start justify-between gap-2">
+          <div>
+            <span className="theme-text-muted block text-[10px] font-bold uppercase tracking-wider">
+              {product.category}
+            </span>
+            <h3 className="theme-text-primary text-lg font-extrabold tracking-tight group-hover:underline sm:text-xl">
+              {product.name}
+            </h3>
+          </div>
+        </div>
+
+        <p className="theme-text-secondary line-clamp-2 text-xs font-medium leading-relaxed sm:text-sm">
           {product.tagline}
         </p>
+
+        {isHeroBento && (
+          <div className="glass-inset mt-4 grid grid-cols-1 gap-1.5 rounded-2xl px-3.5 py-3 sm:grid-cols-2">
+            {product.features.slice(0, 2).map((feat) => (
+              <div
+                key={feat}
+                className="theme-text-primary flex items-center gap-2 text-xs font-semibold"
+              >
+                <CheckCircle2
+                  className="h-3.5 w-3.5 shrink-0 text-emerald-500"
+                  aria-hidden="true"
+                />
+                <span className="truncate">{feat}</span>
+              </div>
+            ))}
+          </div>
+        )}
       </Link>
 
       <div className="theme-divider relative z-10 mt-5 border-t pt-4">
-        <div className="mb-3.5 flex items-baseline justify-between">
+        <div className="mb-4 flex items-baseline justify-between gap-2">
           <div>
-            <span className="theme-text-muted text-[11px] font-semibold uppercase tracking-wide">
+            <span className="theme-text-muted block text-[10px] font-bold uppercase tracking-wider">
               Starting at
             </span>
-            <p className="theme-text-primary text-xl font-extrabold tabular-nums">
+            <p className="theme-text-primary text-2xl font-extrabold tabular-nums">
               {formatBDT(product.starting_price_bdt)}
               <span className="theme-text-muted text-xs font-semibold">
                 {product.billing_cycle_label}
               </span>
             </p>
           </div>
-          {product.badge && (
-            <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-500 ring-1 ring-emerald-500/30">
-              {product.badge}
+          {maxSave > 0 && (
+            <span className="rounded-full bg-emerald-500/15 px-2.5 py-1 text-[11px] font-bold text-emerald-500 ring-1 ring-emerald-500/30 transition-transform duration-300 group-hover:scale-105">
+              Save {maxSave}%
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2.5">
           <Link
             href={`/products/${product.slug}`}
             prefetch={true}
             draggable={false}
-            className="glass-sm theme-text-primary inline-flex flex-1 items-center justify-center rounded-full py-2.5 text-xs font-bold transition-transform duration-150 ease-out active:scale-[0.97]"
+            className="glass-sm theme-text-primary inline-flex items-center justify-center rounded-full px-4 py-2.5 text-xs font-bold transition-transform duration-200 ease-out hover:-translate-y-0.5 active:scale-[0.97]"
           >
             Details
           </Link>
           <button
             type="button"
-            onClick={handleAddClick}
-            className={`group/btn inline-flex flex-1 items-center justify-center gap-1 rounded-full py-2.5 text-xs font-bold text-white shadow-md transition-all duration-150 ease-out active:scale-[0.97] ${
+            onClick={() => {
+              setJustAdded(true);
+              onAdd(product);
+            }}
+            className={`group/btn inline-flex flex-1 items-center justify-center gap-1.5 rounded-full py-2.5 text-xs font-bold text-white ring-1 ring-white/20 transition-transform duration-200 ease-out hover:-translate-y-0.5 active:scale-[0.97] ${
               justAdded
-                ? 'bg-emerald-600 shadow-emerald-500/25'
-                : 'bg-gradient-to-r from-indigo-600 to-violet-600 shadow-indigo-500/25 hover:from-indigo-500 hover:to-violet-500'
+                ? 'bg-emerald-600 shadow-[0_8px_20px_-4px_rgba(16,185,129,0.5)]'
+                : 'brand-cta'
             }`}
           >
             {justAdded ? (
@@ -119,11 +230,11 @@ const PopularProductCard = memo(function PopularProductCard({
               </>
             ) : (
               <>
-                <Plus
-                  className="h-3.5 w-3.5 transition-transform duration-150 group-hover/btn:rotate-90"
+                <span>Buy</span>
+                <ArrowRight
+                  className="h-3.5 w-3.5 transition-transform duration-150 group-hover/btn:translate-x-0.5"
                   aria-hidden="true"
                 />
-                <span>Add</span>
               </>
             )}
           </button>
@@ -139,119 +250,62 @@ interface PopularStripProps {
 
 export function PopularStrip({ products = PRODUCTS }: PopularStripProps) {
   const { addItem, searchQuery, setSearchQuery } = useCart();
-  const scrollerRef = useRef<HTMLDivElement>(null);
-  const [isDragging, setIsDragging] = useState(false);
-  const dragStateRef = useRef({
-    active: false,
-    startX: 0,
-    scrollLeft: 0,
-    moved: false,
-  });
 
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return products;
-    return products.filter(
-      (p) =>
-        p.name.toLowerCase().includes(q) ||
-        p.short_name.toLowerCase().includes(q) ||
-        p.category.toLowerCase().includes(q) ||
-        p.tagline.toLowerCase().includes(q)
-    );
+    const base = q
+      ? products.filter(
+          (p) =>
+            p.name.toLowerCase().includes(q) ||
+            p.short_name.toLowerCase().includes(q) ||
+            p.category.toLowerCase().includes(q) ||
+            p.tagline.toLowerCase().includes(q)
+        )
+      : [
+          ...products.filter((p) => p.is_featured),
+          ...products.filter((p) => !p.is_featured),
+        ];
+
+    return base.slice(0, HOME_PRODUCT_LIMIT);
   }, [products, searchQuery]);
-
-  const scrollByAmount = (delta: number) => {
-    scrollerRef.current?.scrollBy({ left: delta, behavior: 'smooth' });
-  };
-
-  const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
-    const el = scrollerRef.current;
-    if (!el) return;
-    // Never initiate drag-to-scroll when clicking any button or link
-    if ((e.target as HTMLElement).closest('button, a')) return;
-    dragStateRef.current = {
-      active: true,
-      startX: e.pageX - el.offsetLeft,
-      scrollLeft: el.scrollLeft,
-      moved: false,
-    };
-  };
-
-  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    const el = scrollerRef.current;
-    if (!el || !dragStateRef.current.active) return;
-    const x = e.pageX - el.offsetLeft;
-    const walk = (x - dragStateRef.current.startX) * 1.2;
-    if (Math.abs(walk) > 18 && !dragStateRef.current.moved) {
-      dragStateRef.current.moved = true;
-      setIsDragging(true);
-    }
-    if (dragStateRef.current.moved) {
-      el.scrollLeft = dragStateRef.current.scrollLeft - walk;
-    }
-  };
-
-  const stopDragging = () => {
-    if (!dragStateRef.current.active) return;
-    dragStateRef.current.active = false;
-    if (isDragging) {
-      setIsDragging(false);
-    }
-    window.setTimeout(() => {
-      dragStateRef.current.moved = false;
-    }, 0);
-  };
-
-  const handleClickCapture = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (dragStateRef.current.moved) {
-      e.preventDefault();
-      e.stopPropagation();
-      dragStateRef.current.moved = false;
-    }
-  };
 
   return (
     <section
       id="popular-plans"
       className="mx-auto max-w-7xl scroll-mt-28 px-4 pb-20 pt-16 sm:px-6 lg:pt-20"
     >
-      <div className="mb-7 flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-end">
+      <div className="mb-8 flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <span className="glass-sm theme-text-accent inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wider">
+          <span className="glass-sm theme-text-accent float-gentle inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wider hover:[animation-play-state:paused]">
             <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
             Popular Subscriptions
           </span>
           <h2 className="theme-text-primary mt-3 text-2xl font-extrabold tracking-tight sm:text-3xl">
-            Drag &amp; Pick Your Next Plan
+            Curated Digital Essentials
           </h2>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
           {searchQuery.trim() && (
             <button
               type="button"
               onClick={() => setSearchQuery('')}
-              className="glass-sm rounded-full px-3.5 py-2 text-xs font-bold text-rose-500 transition-transform duration-150 ease-out hover:scale-105 active:scale-95"
+              className="glass-sm rounded-full px-3.5 py-2 text-xs font-bold text-rose-500 transition-transform duration-200 ease-out hover:-translate-y-0.5 active:scale-[0.97]"
             >
               Clear filter &ldquo;{searchQuery.trim()}&rdquo;
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => scrollByAmount(-320)}
-            aria-label="Scroll products left"
-            className="glass-sm theme-text-primary flex h-10 w-10 items-center justify-center rounded-full transition-transform duration-150 ease-out hover:scale-105 active:scale-95"
+          <Link
+            href="/products"
+            prefetch={true}
+            className="glass-sm theme-text-primary group inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold transition-transform duration-200 ease-out hover:-translate-y-0.5 active:scale-[0.97]"
           >
-            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={() => scrollByAmount(320)}
-            aria-label="Scroll products right"
-            className="glass-sm theme-text-primary flex h-10 w-10 items-center justify-center rounded-full transition-transform duration-150 ease-out hover:scale-105 active:scale-95"
-          >
-            <ChevronRight className="h-4 w-4" aria-hidden="true" />
-          </button>
+            <span>View All Plans</span>
+            <ArrowRight
+              className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5"
+              aria-hidden="true"
+            />
+          </Link>
         </div>
       </div>
 
@@ -269,23 +323,14 @@ export function PopularStrip({ products = PRODUCTS }: PopularStripProps) {
           </button>
         </div>
       ) : (
-        <div
-          ref={scrollerRef}
-          onMouseDown={handleMouseDown}
-          onMouseMove={handleMouseMove}
-          onMouseUp={stopDragging}
-          onMouseLeave={stopDragging}
-          onClickCapture={handleClickCapture}
-          style={{ touchAction: 'pan-y' }}
-          className={`custom-scrollbar flex snap-x snap-mandatory gap-5 overflow-x-auto pb-5 pt-2 select-none ${
-            isDragging ? 'cursor-grabbing' : 'cursor-grab'
-          }`}
-        >
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-6">
           {filteredProducts.map((product, idx) => (
-            <PopularProductCard
+            <PopularBentoCard
               key={product.id}
               product={product}
               idx={idx}
+              isHeroBento={filteredProducts.length <= 3 || idx < 2}
+              spanClass={getBentoSpanClass(idx, filteredProducts.length)}
               onAdd={addItem}
             />
           ))}

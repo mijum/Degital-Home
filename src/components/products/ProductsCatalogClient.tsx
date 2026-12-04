@@ -1,22 +1,24 @@
 'use client';
 
 import React, { memo, useEffect, useMemo, useState } from 'react';
-import Image from 'next/image';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 import {
+  ArrowRight,
   ArrowUpDown,
   Check,
   CheckCircle2,
   Headphones,
-  Plus,
   Search,
   ShieldCheck,
   Star,
   Zap,
 } from 'lucide-react';
 import { AnimatedPriceBDT } from '@/components/ui/AnimatedPriceBDT';
-import { getBrandLogoSrc } from '@/components/ui/BrandIcon';
+import {
+  ProductBannerImage,
+  ProductIconImage,
+} from '@/components/ui/BrandIcon';
 import { GlassCard } from '@/components/ui/GlassCard';
 import { useCart } from '@/context/CartContext';
 import { PRODUCTS } from '@/data/products';
@@ -39,13 +41,27 @@ const FLOAT_DELAYS = [
   'glass-float-delay-3',
 ];
 
+function getCatalogBentoSpan(idx: number, total: number): string {
+  if (total <= 1) return 'md:col-span-2 lg:col-span-6';
+  if (total === 2) return 'lg:col-span-3';
+  if (idx < 2) return 'lg:col-span-3';
+  const remainingAfterTop = total - 2;
+  if (remainingAfterTop === 5 && idx >= 5) return 'lg:col-span-3';
+  if (remainingAfterTop === 4 || remainingAfterTop === 2) return 'lg:col-span-3';
+  return 'lg:col-span-2';
+}
+
 const CatalogProductCard = memo(function CatalogProductCard({
   product,
   idx,
+  isHeroBento,
+  spanClass,
   onAdd,
 }: {
   product: Product;
   idx: number;
+  isHeroBento: boolean;
+  spanClass: string;
   onAdd: (product: Product) => void;
 }) {
   const [justAdded, setJustAdded] = useState(false);
@@ -72,18 +88,26 @@ const CatalogProductCard = memo(function CatalogProductCard({
     [product.variants]
   );
 
+  const standoutBadge =
+    isHeroBento && idx === 0
+      ? 'Most Popular'
+      : isHeroBento && idx === 1
+        ? 'Best Value'
+        : product.badge ?? null;
+
   return (
     <GlassCard
       as="article"
       tier="md"
-      floatClassName="glass-float"
-      className="group flex flex-col justify-between overflow-hidden rounded-3xl p-6 transition-transform duration-300 ease-out hover:-translate-y-1.5"
+      accentGlow={product.brand_color}
+      floatClassName={`float-slow ${FLOAT_DELAYS[idx % FLOAT_DELAYS.length]}`}
+      className={`group flex flex-col justify-between overflow-hidden rounded-[26px] p-6 transition-transform duration-200 ease-out hover:-translate-y-1.5 hover:[animation-play-state:paused] ${spanClass}`}
     >
       <div
         aria-hidden="true"
-        className="pointer-events-none -right-8 -top-8 absolute h-32 w-32 rounded-full opacity-25 transition-transform duration-500 group-hover:scale-125"
+        className="pointer-events-none -right-10 -top-10 absolute h-52 w-52 rounded-full opacity-55 transition-transform duration-300 group-hover:scale-125 group-hover:opacity-80"
         style={{
-          background: `radial-gradient(circle, ${product.brand_color} 0%, transparent 70%)`,
+          background: `radial-gradient(circle, ${product.brand_color}68 0%, ${product.brand_color}1e 48%, transparent 72%)`,
         }}
       />
 
@@ -93,50 +117,72 @@ const CatalogProductCard = memo(function CatalogProductCard({
         draggable={false}
         className="relative z-10 block rounded-2xl focus-visible:outline-offset-4"
       >
-        {/* Top Row: Glowing Brand Tile + Category & Discount Kicker */}
-        <div className="mb-4 flex items-start justify-between gap-2">
+        {/* Real 16:10 Product Showcase Banner + Official Brand Badge Overlay */}
+        <div className="relative mb-4 aspect-[16/10] w-full overflow-hidden rounded-2xl ring-1 ring-white/25 shadow-md">
+          <ProductBannerImage
+            iconKey={product.icon_key}
+            thumbnailUrl={product.thumbnail_url}
+            alt={`${product.name} product showcase`}
+            sizes="(max-width: 768px) 92vw, (max-width: 1200px) 46vw, 420px"
+            className="transition-transform duration-500 ease-out group-hover:scale-105"
+          />
           <div
-            className={`float-gentle ${FLOAT_DELAYS[idx % FLOAT_DELAYS.length]} flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${product.brand_gradient} text-white transition-transform duration-200 group-hover:scale-105`}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/65 via-transparent to-white/10"
+          />
+          <div
+            className={`glossy-medallion pointer-events-none absolute bottom-2.5 left-2.5 flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br ${product.brand_gradient} text-white ring-1 ring-white/40`}
             style={{
-              boxShadow: `0 12px 26px -6px ${product.glow_color}`,
+              boxShadow: `0 12px 24px -6px ${product.glow_color}`,
             }}
           >
-            <Image
-              src={getBrandLogoSrc(product.icon_key)}
+            <ProductIconImage
+              iconKey={product.icon_key}
+              iconUrl={product.icon_url}
               alt={`${product.name} logo`}
-              width={32}
-              height={32}
-              className="h-8 w-8 object-contain"
+              width={22}
+              height={22}
+              className="h-5 w-5"
             />
           </div>
 
-          <div className="flex flex-col items-end gap-1.5">
-            <span className="theme-text-muted whitespace-nowrap text-xs font-bold">
-              {product.category}
-            </span>
-            {maxSave > 0 ? (
-              <span className="whitespace-nowrap rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-bold text-emerald-500 ring-1 ring-emerald-500/30">
+          <div className="pointer-events-none absolute top-2.5 right-2.5 flex flex-col items-end gap-1.5">
+            {standoutBadge && (
+              <span
+                className={`whitespace-nowrap rounded-full px-3 py-0.5 text-[10px] font-bold backdrop-blur-md ${
+                  isHeroBento && idx === 0
+                    ? 'bg-gradient-to-r from-[#E2136E] to-rose-600 text-white shadow-[0_6px_16px_-4px_rgba(226,19,110,0.55)]'
+                    : isHeroBento && idx === 1
+                      ? 'bg-gradient-to-r from-emerald-500 to-teal-600 text-white shadow-[0_6px_16px_-4px_rgba(16,185,129,0.5)]'
+                      : 'bg-slate-950/70 text-white ring-1 ring-white/20'
+                }`}
+              >
+                {standoutBadge}
+              </span>
+            )}
+            {maxSave > 0 && (
+              <span className="whitespace-nowrap rounded-full bg-emerald-500/85 px-2.5 py-0.5 text-[10px] font-bold text-white shadow-sm backdrop-blur-md">
                 Save up to {maxSave}%
               </span>
-            ) : product.badge ? (
-              <span className="glass-sm theme-text-primary whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold">
-                {product.badge}
-              </span>
-            ) : null}
+            )}
           </div>
         </div>
 
         {/* Delivery Indicator + Title + Tagline */}
         <div className="mb-4 space-y-1.5">
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2">
+            <span className="theme-text-muted text-[10px] font-bold uppercase tracking-wider">
+              {product.category}
+            </span>
+            <span className="theme-text-muted text-[10px]">•</span>
             <span className="theme-text-emerald text-[11px] font-bold">
               {product.variants[0]?.delivery_type ?? 'Instant Delivery'}
             </span>
           </div>
-          <h2 className="theme-text-primary text-lg font-extrabold tracking-tight group-hover:underline">
+          <h2 className="theme-text-primary text-lg font-extrabold tracking-tight group-hover:underline sm:text-xl">
             {product.name}
           </h2>
-          <p className="theme-text-secondary text-xs font-medium leading-relaxed">
+          <p className="theme-text-secondary line-clamp-2 text-xs font-medium leading-relaxed">
             {product.description}
           </p>
         </div>
@@ -177,7 +223,7 @@ const CatalogProductCard = memo(function CatalogProductCard({
           <Link
             href={`/products/${product.slug}`}
             prefetch={true}
-            className="glass-sm theme-text-primary inline-flex items-center justify-center rounded-full px-3.5 py-2 text-xs font-bold transition-transform duration-150 ease-out active:scale-[0.97]"
+            className="glass-sm theme-text-primary inline-flex items-center justify-center rounded-full px-3.5 py-2 text-xs font-bold transition-transform duration-200 ease-out hover:-translate-y-0.5 active:scale-[0.97]"
           >
             Details
           </Link>
@@ -187,10 +233,10 @@ const CatalogProductCard = memo(function CatalogProductCard({
               setJustAdded(true);
               onAdd(product);
             }}
-            className={`group/add inline-flex items-center gap-1 rounded-full px-3.5 py-2 text-xs font-bold text-white shadow-md transition-all duration-150 ease-out active:scale-[0.97] ${
+            className={`group/add inline-flex items-center gap-1 rounded-full px-4 py-2 text-xs font-bold text-white ring-1 ring-white/20 transition-transform duration-200 ease-out hover:-translate-y-0.5 active:scale-[0.97] ${
               justAdded
-                ? 'bg-emerald-600 shadow-emerald-500/25'
-                : 'bg-gradient-to-r from-indigo-600 to-violet-600 shadow-indigo-500/25 hover:from-indigo-500 hover:to-violet-500'
+                ? 'bg-emerald-600 shadow-[0_8px_20px_-4px_rgba(16,185,129,0.5)]'
+                : 'brand-cta'
             }`}
           >
             {justAdded ? (
@@ -200,11 +246,11 @@ const CatalogProductCard = memo(function CatalogProductCard({
               </>
             ) : (
               <>
-                <Plus
-                  className="h-3.5 w-3.5 transition-transform duration-150 group-hover/add:rotate-90"
+                <span>Buy</span>
+                <ArrowRight
+                  className="h-3.5 w-3.5 transition-transform duration-150 group-hover/add:translate-x-0.5"
                   aria-hidden="true"
                 />
-                <span>Add</span>
               </>
             )}
           </button>
@@ -260,31 +306,37 @@ export function ProductsCatalogClient({
         <GlassCard
           tier="md"
           floatClassName="glass-float"
-          className="overflow-hidden rounded-3xl p-6 sm:p-10"
+          className="overflow-hidden rounded-[28px] p-6 sm:p-10"
         >
           <div
             aria-hidden="true"
-            className="pointer-events-none -top-16 left-1/4 absolute h-64 w-64 rounded-full"
+            className="pointer-events-none -top-20 left-1/4 absolute h-72 w-72 rounded-full"
             style={{
               background:
-                'radial-gradient(circle, rgba(99, 102, 241, 0.2) 0%, transparent 70%)',
+                'radial-gradient(circle, rgba(99, 102, 241, 0.28) 0%, rgba(236, 72, 153, 0.14) 48%, transparent 72%)',
             }}
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none top-4 right-1/4 absolute h-72 w-72 rounded-full"
+            className="pointer-events-none top-0 right-1/5 absolute h-80 w-80 rounded-full"
             style={{
               background:
-                'radial-gradient(circle, rgba(16, 185, 129, 0.16) 0%, transparent 70%)',
+                'radial-gradient(circle, rgba(6, 182, 212, 0.26) 0%, rgba(52, 211, 153, 0.14) 50%, transparent 72%)',
             }}
           />
 
           <div className="relative z-10 flex flex-col items-start justify-between gap-6 lg:flex-row lg:items-center">
             <div className="max-w-2xl space-y-3">
-              <div className="glass-sm inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-bold">
-                <span className="theme-text-primary">
-                  Instant Delivery · bKash &amp; Nagad Accepted · Replacement
-                  Warranty
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="glass-sm theme-text-accent inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-bold uppercase tracking-wider">
+                  01 / Catalog
+                </span>
+                <span className="glass-sm theme-text-primary inline-flex items-center gap-2 rounded-full px-3.5 py-1 text-xs font-bold">
+                  <span aria-hidden="true" className="flex items-center gap-1">
+                    <span className="h-2 w-2 rounded-full bg-[#E2136E]" />
+                    <span className="h-2 w-2 rounded-full bg-[#F6921E]" />
+                  </span>
+                  bKash &amp; Nagad Ready
                 </span>
               </div>
 
@@ -426,7 +478,7 @@ export function ProductsCatalogClient({
         </div>
       </section>
 
-      {/* 3-Column Bento Product Grid */}
+      {/* Dynamic Bento Product Grid */}
       <section id="catalog-grid" className="mb-10">
         {visibleProducts.length === 0 ? (
           <GlassCard
@@ -449,67 +501,99 @@ export function ProductsCatalogClient({
             </button>
           </GlassCard>
         ) : (
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {visibleProducts.map((product, idx) => (
-              <CatalogProductCard
-                key={product.id}
-                product={product}
-                idx={idx}
-                onAdd={addItem}
-              />
-            ))}
-          </div>
+          (() => {
+            const isBentoMode =
+              selectedCategory === 'All' &&
+              !searchQuery.trim() &&
+              sortMode === 'popular' &&
+              visibleProducts.length >= 2;
+            return (
+              <div
+                className={
+                  isBentoMode
+                    ? 'grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-6'
+                    : 'grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3'
+                }
+              >
+                {visibleProducts.map((product, idx) => (
+                  <CatalogProductCard
+                    key={product.id}
+                    product={product}
+                    idx={idx}
+                    isHeroBento={isBentoMode && idx < 2}
+                    spanClass={
+                      isBentoMode
+                        ? getCatalogBentoSpan(idx, visibleProducts.length)
+                        : ''
+                    }
+                    onAdd={addItem}
+                  />
+                ))}
+              </div>
+            );
+          })()
         )}
       </section>
 
-      {/* Bottom 3-Column Trust Strip Card */}
+      {/* Bottom 4-Column Trust & Guarantee Bento Strip */}
       <section aria-label="Service guarantees">
         <GlassCard
           tier="md"
           floatClassName="glass-float"
-          className="grid grid-cols-1 gap-6 rounded-3xl p-6 sm:p-8 md:grid-cols-3"
+          className="grid grid-cols-1 gap-6 rounded-3xl p-6 sm:grid-cols-2 sm:p-8 lg:grid-cols-4"
         >
-          <div className="relative z-10 flex items-start gap-3.5">
-            <div className="theme-chip flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl">
-              <Zap className="h-5 w-5" aria-hidden="true" />
+          <div className="group relative z-10 flex items-start gap-3.5">
+            <div className="float-gentle flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-500 transition-transform duration-300 group-hover:scale-105">
+              <ShieldCheck className="h-5 w-5" aria-hidden="true" />
             </div>
             <div>
               <h3 className="theme-text-primary text-sm font-extrabold">
-                Instant Auto-Delivery
+                100% Genuine Accounts
               </h3>
               <p className="theme-text-secondary mt-1 text-xs font-medium leading-relaxed">
-                Credentials arrive on your WhatsApp and Email in minutes after
-                payment verification.
+                Full-period replacement warranty on every subscription.
               </p>
             </div>
           </div>
 
-          <div className="relative z-10 flex items-start gap-3.5">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-500">
-              <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+          <div className="group relative z-10 flex items-start gap-3.5">
+            <div className="theme-chip float-gentle glass-float-delay-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl transition-transform duration-300 group-hover:scale-105">
+              <Zap className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <div>
+              <h3 className="theme-text-primary text-sm font-extrabold">
+                2–10 Min Delivery
+              </h3>
+              <p className="theme-text-secondary mt-1 text-xs font-medium leading-relaxed">
+                Credentials delivered fast via WhatsApp &amp; Email.
+              </p>
+            </div>
+          </div>
+
+          <div className="group relative z-10 flex items-start gap-3.5">
+            <div className="float-gentle glass-float-delay-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-pink-500/15 text-pink-500 transition-transform duration-300 group-hover:scale-105">
+              <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
             </div>
             <div>
               <h3 className="theme-text-primary text-sm font-extrabold">
                 bKash &amp; Nagad Verified
               </h3>
               <p className="theme-text-secondary mt-1 text-xs font-medium leading-relaxed">
-                Local BDT payments with zero hidden USD conversion fees and
-                instant order receipt.
+                Local BDT pricing with zero hidden USD gateway fees.
               </p>
             </div>
           </div>
 
-          <div className="relative z-10 flex items-start gap-3.5">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-sky-500/15 text-sky-500">
+          <div className="group relative z-10 flex items-start gap-3.5">
+            <div className="float-gentle glass-float-delay-3 flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-sky-500/15 text-sky-500 transition-transform duration-300 group-hover:scale-105">
               <Headphones className="h-5 w-5" aria-hidden="true" />
             </div>
             <div>
               <h3 className="theme-text-primary text-sm font-extrabold">
-                24/7 Replacement Desk
+                24/7 WhatsApp Support
               </h3>
               <p className="theme-text-secondary mt-1 text-xs font-medium leading-relaxed">
-                Account glitch or PIN reset needed? Our Dhaka support team
-                resolves issues under 15 minutes.
+                Our Dhaka team resolves any issue under 15 minutes.
               </p>
             </div>
           </div>

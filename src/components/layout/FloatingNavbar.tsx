@@ -28,6 +28,7 @@ import { BrandIcon } from '@/components/ui/BrandIcon';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { useCart } from '@/context/CartContext';
 import { formatBDT } from '@/data/products';
+import type { SiteSettings } from '@/types/store';
 
 const NAV_LINKS = [
   { label: 'Home', href: '/' },
@@ -175,7 +176,7 @@ function NavLinksFallback({ variant }: { variant: 'desktop' | 'mobile' }) {
   );
 }
 
-export function FloatingNavbar() {
+export function FloatingNavbar({ siteSettings }: { siteSettings?: SiteSettings }) {
   const router = useRouter();
   const pathname = usePathname();
   const searchInputId = useId();
@@ -301,11 +302,26 @@ export function FloatingNavbar() {
               onClick={(e) => handleNavClick(e, '/')}
               className="group flex shrink-0 items-center gap-2 rounded-full pr-1 transition-transform duration-150 ease-out active:scale-[0.97] sm:gap-2.5"
             >
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-indigo-600 via-violet-600 to-sky-500 text-white shadow-md shadow-indigo-500/30 transition-transform duration-200 group-hover:scale-105 sm:h-9 sm:w-9">
-                <Sparkles className="h-4 w-4" aria-hidden="true" />
+              <span className="glossy-medallion flex h-8 w-8 items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-indigo-500 via-violet-600 to-cyan-500 text-white shadow-md shadow-indigo-500/30 transition-transform duration-200 group-hover:scale-105 sm:h-9 sm:w-9">
+                {siteSettings?.logo_url ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={siteSettings.logo_url}
+                    alt={siteSettings.site_name || 'Digital Home'}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <Sparkles className="h-4 w-4" aria-hidden="true" />
+                )}
               </span>
               <span className="theme-text-primary whitespace-nowrap text-sm font-extrabold tracking-tight sm:text-lg">
-                Digital <span className="theme-text-accent">Home</span>
+                {siteSettings?.site_name ? (
+                  siteSettings.site_name
+                ) : (
+                  <>
+                    Digital <span className="theme-text-accent">Home</span>
+                  </>
+                )}
               </span>
             </Link>
 
@@ -362,7 +378,7 @@ export function FloatingNavbar() {
               type="button"
               onClick={() => setIsCartOpen(true)}
               aria-label={`Open cart with ${visibleTotalItems} items`}
-              className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 px-2.5 text-[11px] font-bold text-white shadow-md shadow-indigo-500/25 transition-all duration-150 ease-out hover:from-indigo-500 hover:to-violet-500 active:scale-[0.96] sm:h-9 sm:gap-2 sm:px-4 sm:text-sm"
+              className="brand-cta inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[11px] font-bold text-white ring-1 ring-white/25 transition-transform duration-200 ease-out hover:-translate-y-0.5 active:scale-[0.97] sm:h-9 sm:gap-2 sm:px-4 sm:text-sm"
             >
               <ShoppingBag className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
               <span className="tabular-nums">Cart ({visibleTotalItems})</span>
@@ -510,10 +526,13 @@ export function FloatingNavbar() {
                   href="/products"
                   prefetch={true}
                   onClick={() => setIsCartOpen(false)}
-                  className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-sm transition-transform duration-150 hover:bg-indigo-700 active:scale-[0.97]"
+                  className="group mt-4 inline-flex items-center gap-1.5 rounded-full bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-sm transition-transform duration-200 ease-out hover:-translate-y-0.5 hover:bg-indigo-700 active:scale-[0.97]"
                 >
-                  Browse All Plans
-                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Browse All Plans</span>
+                  <ArrowRight
+                    className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-1"
+                    aria-hidden="true"
+                  />
                 </Link>
               </div>
             ) : (
@@ -531,7 +550,11 @@ export function FloatingNavbar() {
                     <div
                       className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${item.brand_gradient} text-white shadow-md`}
                     >
-                      <BrandIcon iconKey={item.icon_key} className="h-5 w-5" />
+                      <BrandIcon
+                        iconKey={item.icon_key}
+                        iconUrl={item.icon_url}
+                        className="h-5 w-5"
+                      />
                     </div>
                     <div className="min-w-0 flex-1">
                       <p className="theme-text-primary truncate text-sm font-bold hover:underline">
@@ -605,10 +628,13 @@ export function FloatingNavbar() {
                   href="/products"
                   prefetch={true}
                   onClick={() => setIsCartOpen(false)}
-                  className="flex flex-1 items-center justify-center gap-2 rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 px-5 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/25 transition-all duration-150 hover:from-indigo-500 hover:to-violet-500 active:scale-[0.97]"
+                  className="group flex flex-1 items-center justify-center gap-2 rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 px-5 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/25 transition-transform duration-200 ease-out hover:-translate-y-0.5 hover:from-indigo-500 hover:to-violet-500 active:scale-[0.97]"
                 >
-                  Continue to Plans
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  <span>Continue to Plans</span>
+                  <ArrowRight
+                    className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1"
+                    aria-hidden="true"
+                  />
                 </Link>
               </div>
             </div>

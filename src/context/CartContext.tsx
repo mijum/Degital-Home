@@ -156,6 +156,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
             quantity: 1,
             brand_gradient: product.brand_gradient,
             icon_key: product.icon_key,
+            ...(product.icon_url ? { icon_url: product.icon_url } : {}),
           },
         ];
 

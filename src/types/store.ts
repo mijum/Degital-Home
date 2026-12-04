@@ -15,6 +15,13 @@ export type DeliveryType =
   | 'Personal Invite'
   | 'Family Slot';
 
+export interface AccessTierCopy {
+  description?: string;
+  features?: string[];
+  devices?: string;
+  delivery_note?: string;
+}
+
 export interface PlanVariant {
   id: string;
   product_id: string;
@@ -41,9 +48,14 @@ export interface Product {
   brand_gradient: string;
   glow_color: string;
   icon_key: BrandIconKey;
+  icon_url?: string;
+  thumbnail_url?: string;
   badge?: string;
   features: string[];
   variants: PlanVariant[];
+  shared_copy?: AccessTierCopy;
+  private_copy?: AccessTierCopy;
+  sort_order?: number;
   is_featured: boolean;
   is_active?: boolean;
   stock_status: 'in_stock' | 'low_stock';
@@ -60,6 +72,7 @@ export interface CartItem {
   quantity: number;
   brand_gradient: string;
   icon_key: BrandIconKey;
+  icon_url?: string;
 }
 
 export type PaymentMethod = 'bkash' | 'nagad';
@@ -79,6 +92,7 @@ export interface Order {
   items: CartItem[];
   total_bdt: number;
   status: OrderStatus;
+  admin_note?: string;
   n8n_webhook_dispatched?: boolean;
   created_at: string;
 }
@@ -105,6 +119,46 @@ export interface FaqItem {
   is_active: boolean;
 }
 
+export interface Coupon {
+  id: string;
+  code: string;
+  discount_type: 'percent' | 'fixed_bdt';
+  discount_value: number;
+  min_order_bdt: number;
+  expires_at?: string;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface WhyChooseCardCopy {
+  id: string;
+  title: string;
+  description: string;
+  badge: string;
+}
+
+export interface HowItWorksStepCopy {
+  step: string;
+  title: string;
+  description: string;
+  badge: string;
+}
+
+export type StorefrontThemeBaseMode = 'light' | 'dark';
+
+export type StorefrontThemeGlassIntensity = 'subtle' | 'balanced' | 'deep';
+
+export interface StorefrontThemePreset {
+  id: string;
+  name: string;
+  baseMode: StorefrontThemeBaseMode;
+  primaryColor: string;
+  secondaryColor: string;
+  auroraColors: [string, string, string];
+  glassIntensity: StorefrontThemeGlassIntensity;
+  isBuiltin?: boolean;
+}
+
 export interface SiteSettings {
   id: string;
   hero_headline: string;
@@ -115,6 +169,30 @@ export interface SiteSettings {
   whatsapp_url: string;
   telegram_url: string;
   facebook_url: string;
+  site_name?: string;
+  site_tagline?: string;
+  logo_url?: string;
+  favicon_url?: string;
+  default_theme?: 'system' | 'light' | 'dark';
+  announcement_enabled?: boolean;
+  announcement_text?: string;
+  announcement_link?: string;
+  show_floating_support?: boolean;
+  hero_badge_delivery?: string;
+  hero_badge_payments?: string;
+  hero_cta_primary?: string;
+  hero_cta_secondary?: string;
+  why_choose_cards?: WhyChooseCardCopy[];
+  how_it_works_steps?: HowItWorksStepCopy[];
+  show_why_choose_us?: boolean;
+  show_how_it_works?: boolean;
+  show_reviews?: boolean;
+  show_popular_strip?: boolean;
+  show_faq?: boolean;
+  footer_about?: string;
+  footer_copyright?: string;
+  activeThemeId?: string;
+  customThemes?: StorefrontThemePreset[];
 }
 
 export interface CmsSnapshot {
@@ -123,6 +201,7 @@ export interface CmsSnapshot {
   orders: Order[];
   reviews: Review[];
   faqs: FaqItem[];
+  coupons?: Coupon[];
 }
 
 export interface CelebrationPayload {

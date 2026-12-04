@@ -270,6 +270,7 @@ export function SpotlightCommandPalette({
                           >
                             <BrandIcon
                               iconKey={product.icon_key}
+                              iconUrl={product.icon_url}
                               className="h-5 w-5"
                             />
                           </div>

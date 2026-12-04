@@ -3,16 +3,24 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
+  ArrowDown,
+  ArrowUp,
   CheckCircle2,
+  Copy,
   Edit3,
+  FolderOpen,
+  ImagePlus,
   Loader2,
   Plus,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react';
-import { BrandIcon } from '@/components/ui/BrandIcon';
+import { BrandIcon, getProductBannerSrc } from '@/components/ui/BrandIcon';
+import { MediaLibraryModal } from '@/components/admin/MediaLibraryModal';
 import { formatBDT } from '@/data/products';
 import type {
+  AccessTierCopy,
   BrandIconKey,
   DeliveryType,
   PlanVariant,
@@ -68,11 +76,12 @@ const DELIVERY_OPTIONS: DeliveryType[] = [
   'Family Slot',
 ];
 
-function createBlankProduct(): Product {
-  const id = `prod_${Date.now()}`;
+function createBlankProduct(seedSuffix?: string): Product {
+  const stamp = seedSuffix ?? String(Date.now());
+  const id = `prod_${stamp}`;
   return {
     id,
-    slug: `new-plan-${Date.now().toString().slice(-4)}`,
+    slug: `new-plan-${stamp.slice(-4)}`,
     name: '',
     short_name: '',
     category: 'Streaming',
@@ -91,7 +100,7 @@ function createBlankProduct(): Product {
     stock_status: 'in_stock',
     variants: [
       {
-        id: `var_${Date.now()}_1m`,
+        id: `var_${stamp}_1m`,
         product_id: id,
         label: '1 Month',
         duration_months: 1,
@@ -107,10 +116,14 @@ function createBlankProduct(): Product {
 
 interface AdminProductsClientProps {
   initialProducts: Product[];
+  initialOpenNew?: boolean;
+  initialSeedSuffix?: string;
 }
 
 export function AdminProductsClient({
   initialProducts,
+  initialOpenNew = false,
+  initialSeedSuffix,
 }: AdminProductsClientProps) {
   const router = useRouter();
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -118,11 +131,31 @@ export function AdminProductsClient({
   const variantSeqRef = useRef(0);
 
   const [products, setProducts] = useState<Product[]>(initialProducts);
-  const [editing, setEditing] = useState<Product | null>(null);
-  const [featuresText, setFeaturesText] = useState('');
+  const [editing, setEditing] = useState<Product | null>(() =>
+    initialOpenNew ? createBlankProduct(initialSeedSuffix) : null
+  );
+  const [featuresText, setFeaturesText] = useState(() =>
+    initialOpenNew
+      ? 'Instant WhatsApp delivery\nFull-period replacement warranty'
+      : ''
+  );
+  const [sharedFeaturesText, setSharedFeaturesText] = useState('');
+  const [privateFeaturesText, setPrivateFeaturesText] = useState('');
+  const [accessCopyTab, setAccessCopyTab] = useState<'shared' | 'private'>('shared');
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [mediaPickerTarget, setMediaPickerTarget] = useState<
+    'icon' | 'thumbnail' | null
+  >(null);
   const [saving, setSaving] = useState(false);
+  const [uploadingField, setUploadingField] = useState<
+    'icon' | 'thumbnail' | null
+  >(null);
   const [statusMessage, setStatusMessage] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
+  const [actionError, setActionError] = useState('');
+  const iconFileInputRef = useRef<HTMLInputElement>(null);
+  const thumbFileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -136,39 +169,243 @@ export function AdminProductsClient({
 
   const openEditor = (product: Product) => {
     setErrorMessage('');
+    setUploadingField(null);
+    setAccessCopyTab('shared');
     setEditing({
       ...product,
+      shared_copy: product.shared_copy ? { ...product.shared_copy } : undefined,
+      private_copy: product.private_copy ? { ...product.private_copy } : undefined,
       variants: product.variants.map((v) => ({ ...v })),
     });
     setFeaturesText(product.features.join('\n'));
+    setSharedFeaturesText(product.shared_copy?.features?.join('\n') ?? '');
+    setPrivateFeaturesText(product.private_copy?.features?.join('\n') ?? '');
+  };
+
+  useEffect(() => {
+    if (!initialOpenNew || typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('new') === '1') {
+      params.delete('new');
+      const nextSearch = params.toString();
+      window.history.replaceState(
+        null,
+        '',
+        window.location.pathname + (nextSearch ? `?${nextSearch}` : '')
+      );
+    }
+  }, [initialOpenNew]);
+
+  const handleMediaUpload = async (
+    kind: 'icon' | 'thumbnail',
+    file: File | undefined
+  ) => {
+    if (!file || !editing) return;
+    setErrorMessage('');
+    setUploadingField(kind);
+
+    try {
+      const formData = new FormData();
+      formData.append('kind', kind);
+      formData.append('file', file);
+
+      const res = await fetch('/api/admin/upload', {
+        method: 'POST',
+        body: formData,
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        url?: string;
+        error?: string;
+      };
+      if (!res.ok || !json.url) {
+        setErrorMessage(json.error || `Failed to upload ${kind} image.`);
+        return;
+      }
+
+      setEditing((prev) => {
+        if (!prev) return prev;
+        return kind === 'icon'
+          ? { ...prev, icon_url: json.url }
+          : { ...prev, thumbnail_url: json.url };
+      });
+    } catch {
+      setErrorMessage(`Network error while uploading ${kind} image.`);
+    } finally {
+      setUploadingField(null);
+    }
   };
 
   const handleToggleActive = async (product: Product) => {
+    const previousActive = product.is_active;
     const nextActive = product.is_active === false;
+    setActionError('');
+    setStatusMessage('');
     setProducts((prev) =>
       prev.map((p) => (p.id === product.id ? { ...p, is_active: nextActive } : p))
     );
-    const res = await fetch(`/api/admin/products/${product.id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ is_active: nextActive }),
-    });
-    if (res.ok) {
+    try {
+      const res = await fetch(`/api/admin/products/${product.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ is_active: nextActive }),
+      });
+      const json = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        setProducts((prev) =>
+          prev.map((p) =>
+            p.id === product.id ? { ...p, is_active: previousActive } : p
+          )
+        );
+        setActionError(
+          json.error || `Failed to update "${product.name}" visibility.`
+        );
+        return;
+      }
       setStatusMessage(
         `${product.name} ${nextActive ? 'activated' : 'hidden'} on storefront.`
       );
       router.refresh();
+    } catch {
+      setProducts((prev) =>
+        prev.map((p) =>
+          p.id === product.id ? { ...p, is_active: previousActive } : p
+        )
+      );
+      setActionError(`Network error while updating "${product.name}".`);
     }
   };
 
   const handleDelete = async (product: Product) => {
-    const res = await fetch(`/api/admin/products/${product.id}`, {
-      method: 'DELETE',
-    });
-    if (res.ok) {
+    setActionError('');
+    setStatusMessage('');
+    try {
+      const res = await fetch(`/api/admin/products/${product.id}`, {
+        method: 'DELETE',
+      });
+      const json = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        setActionError(json.error || `Failed to delete "${product.name}".`);
+        return;
+      }
       setProducts((prev) => prev.filter((p) => p.id !== product.id));
+      setSelectedIds((prev) => prev.filter((id) => id !== product.id));
       setStatusMessage(`Deleted "${product.name}".`);
       router.refresh();
+    } catch {
+      setActionError(`Network error while deleting "${product.name}".`);
+    }
+  };
+
+  const handleDuplicate = async (product: Product) => {
+    setActionError('');
+    setStatusMessage('');
+    const stamp = Date.now().toString().slice(-4);
+    const clonedId = `prod_${Date.now()}`;
+    const cloned: Product = {
+      ...product,
+      id: clonedId,
+      slug: `${product.slug}-copy-${stamp}`,
+      name: `${product.name} (Copy)`,
+      short_name: `${product.short_name} Copy`,
+      sort_order: products.length + 1,
+      variants: product.variants.map((v, idx) => ({
+        ...v,
+        id: `var_${clonedId}_${idx + 1}`,
+        product_id: clonedId,
+      })),
+    };
+    try {
+      const res = await fetch('/api/admin/products', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(cloned),
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        product?: Product;
+        error?: string;
+      };
+      if (!res.ok || !json.product) {
+        setActionError(json.error || `Failed to duplicate "${product.name}".`);
+        return;
+      }
+      setProducts((prev) => [...prev, json.product!]);
+      setStatusMessage(`Duplicated "${product.name}".`);
+      router.refresh();
+    } catch {
+      setActionError(`Network error while duplicating "${product.name}".`);
+    }
+  };
+
+  const moveProduct = async (index: number, delta: -1 | 1) => {
+    const targetIndex = index + delta;
+    if (targetIndex < 0 || targetIndex >= products.length) return;
+    setActionError('');
+    setStatusMessage('');
+    const reordered = [...products];
+    const [moved] = reordered.splice(index, 1);
+    reordered.splice(targetIndex, 0, moved);
+    const orderedIds = reordered.map((p) => p.id);
+    const previous = products;
+    setProducts(reordered.map((p, i) => ({ ...p, sort_order: i + 1 })));
+    try {
+      const res = await fetch('/api/admin/products/bulk', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'reorder', orderedIds }),
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        products?: Product[];
+        error?: string;
+      };
+      if (!res.ok || !json.products) {
+        setProducts(previous);
+        setActionError(json.error || 'Failed to reorder subscriptions.');
+        return;
+      }
+      setProducts(json.products);
+      setStatusMessage(`Updated catalog display order.`);
+      router.refresh();
+    } catch {
+      setProducts(previous);
+      setActionError('Network error while reordering subscriptions.');
+    }
+  };
+
+  const handleBulkAction = async (
+    action: 'activate' | 'deactivate' | 'delete'
+  ) => {
+    if (selectedIds.length === 0) return;
+    setBulkBusy(true);
+    setActionError('');
+    setStatusMessage('');
+    try {
+      const res = await fetch('/api/admin/products/bulk', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, ids: selectedIds }),
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        products?: Product[];
+        error?: string;
+      };
+      if (!res.ok || !json.products) {
+        setActionError(json.error || 'Bulk action failed.');
+        return;
+      }
+      setProducts(json.products);
+      setSelectedIds([]);
+      setStatusMessage(
+        action === 'activate'
+          ? 'Selected subscriptions activated.'
+          : action === 'deactivate'
+            ? 'Selected subscriptions hidden.'
+            : 'Selected subscriptions deleted.'
+      );
+      router.refresh();
+    } catch {
+      setActionError('Network error during bulk action.');
+    } finally {
+      setBulkBusy(false);
     }
   };
 
@@ -223,6 +460,26 @@ export function AdminProductsClient({
     setSaving(true);
     setErrorMessage('');
 
+    const buildTierCopy = (
+      raw: AccessTierCopy | undefined,
+      rawFeaturesText: string
+    ): AccessTierCopy | undefined => {
+      const desc = raw?.description?.trim() || undefined;
+      const dev = raw?.devices?.trim() || undefined;
+      const note = raw?.delivery_note?.trim() || undefined;
+      const feats = rawFeaturesText
+        .split('\n')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (!desc && !dev && !note && feats.length === 0) return undefined;
+      return {
+        description: desc,
+        devices: dev,
+        delivery_note: note,
+        features: feats.length > 0 ? feats : undefined,
+      };
+    };
+
     const preset = ICON_PRESETS[editing.icon_key];
     const payload: Product = {
       ...editing,
@@ -230,6 +487,10 @@ export function AdminProductsClient({
       brand_color: preset.color,
       brand_gradient: preset.gradient,
       glow_color: preset.glow,
+      icon_url: editing.icon_url?.trim() || undefined,
+      thumbnail_url: editing.thumbnail_url?.trim() || undefined,
+      shared_copy: buildTierCopy(editing.shared_copy, sharedFeaturesText),
+      private_copy: buildTierCopy(editing.private_copy, privateFeaturesText),
       features: featuresText
         .split('\n')
         .map((s) => s.trim())
@@ -289,6 +550,15 @@ export function AdminProductsClient({
         </button>
       </div>
 
+      {actionError && (
+        <div
+          role="alert"
+          className="glass-card flex items-center gap-2 rounded-2xl px-4 py-3 text-xs font-bold text-rose-500 ring-1 ring-rose-500/30"
+        >
+          <span>{actionError}</span>
+        </div>
+      )}
+
       {statusMessage && (
         <div
           role="status"
@@ -299,6 +569,48 @@ export function AdminProductsClient({
         </div>
       )}
 
+      {selectedIds.length > 0 && (
+        <div className="glass-card flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3 ring-1 ring-indigo-500/30">
+          <span className="theme-text-primary text-xs font-extrabold">
+            {selectedIds.length} subscription
+            {selectedIds.length === 1 ? '' : 's'} selected
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={bulkBusy}
+              onClick={() => void handleBulkAction('activate')}
+              className="rounded-full bg-emerald-500/15 px-3.5 py-1.5 text-xs font-bold text-emerald-500 ring-1 ring-emerald-500/30 transition-transform active:scale-[0.97] disabled:opacity-50"
+            >
+              Activate Selected
+            </button>
+            <button
+              type="button"
+              disabled={bulkBusy}
+              onClick={() => void handleBulkAction('deactivate')}
+              className="glass-pill theme-text-secondary rounded-full px-3.5 py-1.5 text-xs font-bold transition-transform active:scale-[0.97] disabled:opacity-50"
+            >
+              Hide Selected
+            </button>
+            <button
+              type="button"
+              disabled={bulkBusy}
+              onClick={() => void handleBulkAction('delete')}
+              className="rounded-full bg-rose-500/15 px-3.5 py-1.5 text-xs font-bold text-rose-500 ring-1 ring-rose-500/30 transition-transform active:scale-[0.97] disabled:opacity-50"
+            >
+              Delete Selected
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedIds([])}
+              className="theme-text-muted px-2 text-xs font-bold hover:underline"
+            >
+              Clear
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="glass-card rounded-3xl p-5 sm:p-6">
         <div
           tabIndex={0}
@@ -306,9 +618,25 @@ export function AdminProductsClient({
           aria-label="Products catalog management table"
           className="custom-scrollbar overflow-x-auto"
         >
-          <table className="w-full min-w-[760px] border-collapse text-left text-xs">
+          <table className="w-full min-w-[820px] border-collapse text-left text-xs">
             <thead>
               <tr className="theme-divider theme-text-muted border-b uppercase tracking-wider">
+                <th className="w-8 py-3 pr-2">
+                  <input
+                    type="checkbox"
+                    aria-label="Select all subscriptions"
+                    checked={
+                      products.length > 0 &&
+                      selectedIds.length === products.length
+                    }
+                    onChange={(e) =>
+                      setSelectedIds(
+                        e.target.checked ? products.map((p) => p.id) : []
+                      )
+                    }
+                  />
+                </th>
+                <th className="py-3 pr-4 font-bold">Order</th>
                 <th className="py-3 pr-4 font-bold">Subscription</th>
                 <th className="py-3 pr-4 font-bold">Category</th>
                 <th className="py-3 pr-4 font-bold">Starting Price</th>
@@ -318,20 +646,67 @@ export function AdminProductsClient({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-400/15">
-              {products.map((product) => {
+              {products.map((product, index) => {
                 const isActive = product.is_active !== false;
+                const isSelected = selectedIds.includes(product.id);
                 return (
                   <tr key={product.id}>
+                    <td className="py-3.5 pr-2">
+                      <input
+                        type="checkbox"
+                        aria-label={`Select ${product.name}`}
+                        checked={isSelected}
+                        onChange={(e) =>
+                          setSelectedIds((prev) =>
+                            e.target.checked
+                              ? [...prev, product.id]
+                              : prev.filter((id) => id !== product.id)
+                          )
+                        }
+                      />
+                    </td>
+                    <td className="py-3.5 pr-3">
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={index === 0}
+                          onClick={() => void moveProduct(index, -1)}
+                          aria-label={`Move ${product.name} up`}
+                          className="glass-inset flex h-7 w-7 items-center justify-center rounded-full disabled:opacity-30"
+                        >
+                          <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={index === products.length - 1}
+                          onClick={() => void moveProduct(index, 1)}
+                          aria-label={`Move ${product.name} down`}
+                          className="glass-inset flex h-7 w-7 items-center justify-center rounded-full disabled:opacity-30"
+                        >
+                          <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </td>
                     <td className="py-3.5 pr-4">
                       <div className="flex items-center gap-3">
                         <div
-                          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${product.brand_gradient} text-white shadow-sm`}
+                          className={`glossy-medallion flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br ${product.brand_gradient} text-white shadow-sm`}
                         >
                           <BrandIcon
                             iconKey={product.icon_key}
+                            iconUrl={product.icon_url}
                             className="h-5 w-5"
                           />
                         </div>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={getProductBannerSrc(
+                            product.icon_key,
+                            product.thumbnail_url
+                          )}
+                          alt={`${product.name} showcase banner`}
+                          className="h-10 w-16 shrink-0 rounded-lg object-cover ring-1 ring-white/20"
+                        />
                         <div>
                           <p className="theme-text-primary font-extrabold">
                             {product.name}
@@ -372,7 +747,7 @@ export function AdminProductsClient({
                       </button>
                     </td>
                     <td className="py-3.5 text-right">
-                      <div className="inline-flex items-center gap-2">
+                      <div className="inline-flex items-center gap-1.5">
                         <button
                           type="button"
                           onClick={() => openEditor(product)}
@@ -380,6 +755,15 @@ export function AdminProductsClient({
                         >
                           <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>Edit</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleDuplicate(product)}
+                          aria-label={`Duplicate ${product.name}`}
+                          title="Duplicate subscription"
+                          className="glass-inset theme-text-secondary inline-flex h-8 w-8 items-center justify-center rounded-full transition-transform duration-150 active:scale-[0.97]"
+                        >
+                          <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
                         <button
                           type="button"
@@ -407,14 +791,14 @@ export function AdminProductsClient({
           if (e.target === dialogRef.current) setEditing(null);
         }}
         aria-labelledby={dialogTitleId}
-        className="cart-dialog m-auto w-[min(95vw,860px)] max-h-[90vh] rounded-3xl border-0 bg-transparent p-2"
+        className="cart-dialog m-auto w-[min(95vw,860px)] max-h-[90vh] overflow-hidden rounded-[28px] border-0 bg-transparent p-0"
       >
         {editing && (
           <form
             onSubmit={handleSave}
-            className="glass-card custom-scrollbar max-h-[86vh] overflow-y-auto rounded-3xl p-6 shadow-2xl sm:p-7"
+            className="glass-lg glass-grain flex max-h-[90vh] flex-col overflow-hidden rounded-[28px]"
           >
-            <div className="theme-divider mb-5 flex items-center justify-between border-b pb-4">
+            <div className="theme-divider flex shrink-0 items-center justify-between border-b px-6 py-4 sm:px-7 sm:py-5">
               <div>
                 <h2
                   id={dialogTitleId}
@@ -436,14 +820,15 @@ export function AdminProductsClient({
               </button>
             </div>
 
-            {errorMessage && (
-              <div
-                role="alert"
-                className="mb-4 rounded-2xl bg-rose-500/15 px-4 py-3 text-xs font-bold text-rose-500"
-              >
-                {errorMessage}
-              </div>
-            )}
+            <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto px-6 py-5 sm:px-7">
+              {errorMessage && (
+                <div
+                  role="alert"
+                  className="mb-4 rounded-2xl bg-rose-500/15 px-4 py-3 text-xs font-bold text-rose-500"
+                >
+                  {errorMessage}
+                </div>
+              )}
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="flex flex-col gap-1">
@@ -635,6 +1020,413 @@ export function AdminProductsClient({
               </div>
             </div>
 
+            {/* Product Media Uploader (Thumbnail & Custom Icon) */}
+            <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {/* Custom Icon Upload */}
+              <div className="glass-inset flex flex-col justify-between gap-3 rounded-2xl p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="theme-text-primary text-xs font-extrabold">
+                      Product Icon
+                    </p>
+                    <p className="theme-text-muted text-[11px]">
+                      PNG, JPG, WebP, GIF, or SVG (max 5 MB)
+                    </p>
+                  </div>
+                  <div
+                    className={`glossy-medallion flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-gradient-to-br ${ICON_PRESETS[editing.icon_key].gradient} text-white`}
+                  >
+                    <BrandIcon
+                      iconKey={editing.icon_key}
+                      iconUrl={editing.icon_url}
+                      className="h-7 w-7"
+                    />
+                  </div>
+                </div>
+
+                <input
+                  ref={iconFileInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = '';
+                    void handleMediaUpload('icon', f);
+                  }}
+                  className="sr-only"
+                  aria-label="Upload custom product icon file"
+                />
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={uploadingField !== null}
+                    onClick={() => iconFileInputRef.current?.click()}
+                    className="glass-pill theme-text-primary inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition-transform duration-150 active:scale-[0.97] disabled:opacity-60"
+                  >
+                    {uploadingField === 'icon' ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    <span>
+                      {uploadingField === 'icon' ? 'Uploading...' : 'Upload Icon'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMediaPickerTarget('icon')}
+                    className="glass-pill theme-text-accent inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition-transform duration-150 active:scale-[0.97]"
+                  >
+                    <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Media Library</span>
+                  </button>
+                  {editing.icon_url && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditing({ ...editing, icon_url: undefined })
+                      }
+                      className="rounded-full bg-rose-500/10 px-3 py-1.5 text-[11px] font-bold text-rose-500 hover:bg-rose-500/20"
+                    >
+                      Use Preset
+                    </button>
+                  )}
+                </div>
+
+                <input
+                  type="text"
+                  aria-label="Custom icon URL"
+                  placeholder="Or paste /api/uploads/... or https://..."
+                  value={editing.icon_url ?? ''}
+                  onChange={(e) =>
+                    setEditing({
+                      ...editing,
+                      icon_url: e.target.value || undefined,
+                    })
+                  }
+                  className="glass-pill theme-text-primary h-9 w-full rounded-xl px-3 text-xs font-medium"
+                />
+              </div>
+
+              {/* Thumbnail Upload */}
+              <div className="glass-inset flex flex-col justify-between gap-3 rounded-2xl p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="theme-text-primary text-xs font-extrabold">
+                      Product Thumbnail
+                    </p>
+                    <p className="theme-text-muted text-[11px]">
+                      16:9 banner image shown on cards &amp; product page
+                    </p>
+                  </div>
+                  <div className="glass-pill flex h-12 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl">
+                    {editing.thumbnail_url ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={editing.thumbnail_url}
+                        alt="Thumbnail preview"
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <ImagePlus
+                        className="theme-text-muted h-5 w-5"
+                        aria-hidden="true"
+                      />
+                    )}
+                  </div>
+                </div>
+
+                <input
+                  ref={thumbFileInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = '';
+                    void handleMediaUpload('thumbnail', f);
+                  }}
+                  className="sr-only"
+                  aria-label="Upload custom product thumbnail file"
+                />
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={uploadingField !== null}
+                    onClick={() => thumbFileInputRef.current?.click()}
+                    className="glass-pill theme-text-primary inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition-transform duration-150 active:scale-[0.97] disabled:opacity-60"
+                  >
+                    {uploadingField === 'thumbnail' ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    <span>
+                      {uploadingField === 'thumbnail'
+                        ? 'Uploading...'
+                        : 'Upload Thumbnail'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMediaPickerTarget('thumbnail')}
+                    className="glass-pill theme-text-accent inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition-transform duration-150 active:scale-[0.97]"
+                  >
+                    <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Media Library</span>
+                  </button>
+                  {editing.thumbnail_url && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditing({ ...editing, thumbnail_url: undefined })
+                      }
+                      className="rounded-full bg-rose-500/10 px-3 py-1.5 text-[11px] font-bold text-rose-500 hover:bg-rose-500/20"
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
+
+                <input
+                  type="text"
+                  aria-label="Thumbnail image URL"
+                  placeholder="Or paste /api/uploads/... or https://..."
+                  value={editing.thumbnail_url ?? ''}
+                  onChange={(e) =>
+                    setEditing({
+                      ...editing,
+                      thumbnail_url: e.target.value || undefined,
+                    })
+                  }
+                  className="glass-pill theme-text-primary h-9 w-full rounded-xl px-3 text-xs font-medium"
+                />
+              </div>
+            </div>
+
+            {/* Shared vs Private / Personal Access Copy Editor */}
+            <div className="glass-inset mt-5 rounded-2xl p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="theme-text-primary text-xs font-extrabold">
+                    Dynamic Access-Tier Copy (Shared Profile vs Private Account)
+                  </h3>
+                  <p className="theme-text-muted text-[11px]">
+                    Shown dynamically on the product page when buyers switch access types. Leave blank to use automatic smart defaults.
+                  </p>
+                </div>
+                <div className="glass-pill inline-flex rounded-full p-1">
+                  <button
+                    type="button"
+                    onClick={() => setAccessCopyTab('shared')}
+                    className={`rounded-full px-3 py-1 text-[11px] font-bold transition-colors ${
+                      accessCopyTab === 'shared'
+                        ? 'bg-indigo-600 text-white'
+                        : 'theme-text-secondary'
+                    }`}
+                  >
+                    Shared Profile Copy
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAccessCopyTab('private')}
+                    className={`rounded-full px-3 py-1 text-[11px] font-bold transition-colors ${
+                      accessCopyTab === 'private'
+                        ? 'bg-emerald-600 text-white'
+                        : 'theme-text-secondary'
+                    }`}
+                  >
+                    Private / Personal Copy
+                  </button>
+                </div>
+              </div>
+
+              {accessCopyTab === 'shared' ? (
+                <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="sm:col-span-2">
+                    <label
+                      htmlFor="shared-desc"
+                      className="theme-text-primary block text-[11px] font-bold"
+                    >
+                      Shared Profile Description
+                    </label>
+                    <textarea
+                      id="shared-desc"
+                      rows={2}
+                      placeholder="Dedicated PIN-locked profile on a shared 4K account..."
+                      value={editing.shared_copy?.description ?? ''}
+                      onChange={(e) =>
+                        setEditing({
+                          ...editing,
+                          shared_copy: {
+                            ...editing.shared_copy,
+                            description: e.target.value,
+                          },
+                        })
+                      }
+                      className="glass-pill theme-text-primary mt-1 w-full rounded-xl p-2.5 text-xs font-medium"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="shared-devices"
+                      className="theme-text-primary block text-[11px] font-bold"
+                    >
+                      Devices Allowed Label
+                    </label>
+                    <input
+                      id="shared-devices"
+                      type="text"
+                      placeholder="e.g. 1 active device at a time"
+                      value={editing.shared_copy?.devices ?? ''}
+                      onChange={(e) =>
+                        setEditing({
+                          ...editing,
+                          shared_copy: {
+                            ...editing.shared_copy,
+                            devices: e.target.value,
+                          },
+                        })
+                      }
+                      className="glass-pill theme-text-primary mt-1 h-9 w-full rounded-xl px-3 text-xs font-medium"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="shared-note"
+                      className="theme-text-primary block text-[11px] font-bold"
+                    >
+                      Delivery Note
+                    </label>
+                    <input
+                      id="shared-note"
+                      type="text"
+                      placeholder="e.g. Email, password & 4-digit profile PIN via WhatsApp"
+                      value={editing.shared_copy?.delivery_note ?? ''}
+                      onChange={(e) =>
+                        setEditing({
+                          ...editing,
+                          shared_copy: {
+                            ...editing.shared_copy,
+                            delivery_note: e.target.value,
+                          },
+                        })
+                      }
+                      className="glass-pill theme-text-primary mt-1 h-9 w-full rounded-xl px-3 text-xs font-medium"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label
+                      htmlFor="shared-features"
+                      className="theme-text-primary block text-[11px] font-bold"
+                    >
+                      Shared Feature Highlights (one per line)
+                    </label>
+                    <textarea
+                      id="shared-features"
+                      rows={3}
+                      placeholder="1 dedicated PIN-locked profile&#10;Do not change account email or password&#10;Full-period replacement warranty"
+                      value={sharedFeaturesText}
+                      onChange={(e) => setSharedFeaturesText(e.target.value)}
+                      className="glass-pill theme-text-primary mt-1 w-full rounded-xl p-2.5 text-xs font-medium"
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="sm:col-span-2">
+                    <label
+                      htmlFor="private-desc"
+                      className="theme-text-primary block text-[11px] font-bold"
+                    >
+                      Private / Personal Account Description
+                    </label>
+                    <textarea
+                      id="private-desc"
+                      rows={2}
+                      placeholder="100% private account or direct upgrade on your own email..."
+                      value={editing.private_copy?.description ?? ''}
+                      onChange={(e) =>
+                        setEditing({
+                          ...editing,
+                          private_copy: {
+                            ...editing.private_copy,
+                            description: e.target.value,
+                          },
+                        })
+                      }
+                      className="glass-pill theme-text-primary mt-1 w-full rounded-xl p-2.5 text-xs font-medium"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="private-devices"
+                      className="theme-text-primary block text-[11px] font-bold"
+                    >
+                      Devices Allowed Label
+                    </label>
+                    <input
+                      id="private-devices"
+                      type="text"
+                      placeholder="e.g. Multiple devices (full account)"
+                      value={editing.private_copy?.devices ?? ''}
+                      onChange={(e) =>
+                        setEditing({
+                          ...editing,
+                          private_copy: {
+                            ...editing.private_copy,
+                            devices: e.target.value,
+                          },
+                        })
+                      }
+                      className="glass-pill theme-text-primary mt-1 h-9 w-full rounded-xl px-3 text-xs font-medium"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="private-note"
+                      className="theme-text-primary block text-[11px] font-bold"
+                    >
+                      Delivery Note
+                    </label>
+                    <input
+                      id="private-note"
+                      type="text"
+                      placeholder="e.g. Private login or direct upgrade on your own email"
+                      value={editing.private_copy?.delivery_note ?? ''}
+                      onChange={(e) =>
+                        setEditing({
+                          ...editing,
+                          private_copy: {
+                            ...editing.private_copy,
+                            delivery_note: e.target.value,
+                          },
+                        })
+                      }
+                      className="glass-pill theme-text-primary mt-1 h-9 w-full rounded-xl px-3 text-xs font-medium"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label
+                      htmlFor="private-features"
+                      className="theme-text-primary block text-[11px] font-bold"
+                    >
+                      Private / Personal Feature Highlights (one per line)
+                    </label>
+                    <textarea
+                      id="private-features"
+                      rows={3}
+                      placeholder="Private workspace or full account control&#10;Change password & manage all profiles&#10;Direct upgrade on your personal email"
+                      value={privateFeaturesText}
+                      onChange={(e) => setPrivateFeaturesText(e.target.value)}
+                      className="glass-pill theme-text-primary mt-1 w-full rounded-xl p-2.5 text-xs font-medium"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+
             {/* Duration Variants Editor */}
             <div className="mt-6 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -768,8 +1560,9 @@ export function AdminProductsClient({
                 ))}
               </div>
             </div>
+            </div>
 
-            <div className="mt-6 flex justify-end gap-2.5">
+            <div className="theme-divider flex shrink-0 justify-end gap-2.5 border-t px-6 py-4 sm:px-7">
               <button
                 type="button"
                 onClick={() => setEditing(null)}
@@ -791,6 +1584,25 @@ export function AdminProductsClient({
           </form>
         )}
       </dialog>
+
+      <MediaLibraryModal
+        isOpen={mediaPickerTarget !== null}
+        onClose={() => setMediaPickerTarget(null)}
+        title={
+          mediaPickerTarget === 'icon'
+            ? 'Choose Product Icon'
+            : 'Choose Product Thumbnail'
+        }
+        onSelect={(url) => {
+          if (!editing || !mediaPickerTarget) return;
+          if (mediaPickerTarget === 'icon') {
+            setEditing({ ...editing, icon_url: url });
+          } else {
+            setEditing({ ...editing, thumbnail_url: url });
+          }
+          setMediaPickerTarget(null);
+        }}
+      />
     </div>
   );
 }

@@ -138,7 +138,9 @@ async function ProductDetailLoader({
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(productSchema) }}
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(productSchema).replace(/</g, '\\u003c'),
+        }}
       />
       <ProductDetailClient
         key={product.id}

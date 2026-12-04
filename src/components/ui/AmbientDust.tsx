@@ -30,7 +30,7 @@ const DUST_MOTES: DustMote[] = [
   { id: 14, left: '68%', top: '38%', sizePx: 3.4, durationSec: 20, delaySec: 3.8, driftX: '-18px', driftY: '-94px', tone: 'cyan' },
   { id: 15, left: '88%', top: '44%', sizePx: 2.0, durationSec: 15, delaySec: 1.7, driftX: '11px', driftY: '-80px', tone: 'pearl' },
   { id: 16, left: '18%', top: '20%', sizePx: 2.6, durationSec: 18, delaySec: 4.5, driftX: '-13px', driftY: '-76px', tone: 'indigo' },
-  // Desktop-only particles (brings desktop total to 32 particles, mobile stays at 16 particles)
+  // Desktop-only particles (brings desktop total to 36 particles, mobile stays at 16 particles)
   { id: 17, left: '4%', top: '58%', sizePx: 1.8, durationSec: 14, delaySec: 2.1, driftX: '15px', driftY: '-85px', tone: 'cyan', desktopOnly: true },
   { id: 18, left: '12%', top: '26%', sizePx: 3.8, durationSec: 22, delaySec: 0.6, driftX: '-16px', driftY: '-100px', tone: 'pearl', desktopOnly: true },
   { id: 19, left: '20%', top: '52%', sizePx: 2.4, durationSec: 17, delaySec: 3.3, driftX: '14px', driftY: '-92px', tone: 'indigo', desktopOnly: true },
@@ -47,6 +47,10 @@ const DUST_MOTES: DustMote[] = [
   { id: 30, left: '89%', top: '64%', sizePx: 3.3, durationSec: 20, delaySec: 3.0, driftX: '-17px', driftY: '-96px', tone: 'pearl', desktopOnly: true },
   { id: 31, left: '95%', top: '32%', sizePx: 2.2, durationSec: 15, delaySec: 0.5, driftX: '11px', driftY: '-80px', tone: 'indigo', desktopOnly: true },
   { id: 32, left: '50%', top: '94%', sizePx: 2.7, durationSec: 18, delaySec: 2.2, driftX: '-13px', driftY: '-102px', tone: 'cyan', desktopOnly: true },
+  { id: 33, left: '8%', top: '14%', sizePx: 2.6, durationSec: 17, delaySec: 2.9, driftX: '12px', driftY: '-76px', tone: 'pearl', desktopOnly: true },
+  { id: 34, left: '33%', top: '12%', sizePx: 1.7, durationSec: 15, delaySec: 1.3, driftX: '-10px', driftY: '-74px', tone: 'cyan', desktopOnly: true },
+  { id: 35, left: '66%', top: '14%', sizePx: 3.1, durationSec: 20, delaySec: 3.4, driftX: '14px', driftY: '-80px', tone: 'indigo', desktopOnly: true },
+  { id: 36, left: '91%', top: '16%', sizePx: 2.5, durationSec: 18, delaySec: 0.9, driftX: '-13px', driftY: '-78px', tone: 'pearl', desktopOnly: true },
 ];
 
 export function AmbientDust() {
@@ -56,6 +60,36 @@ export function AmbientDust() {
       data-testid="ambient-dust-layer"
       className="pointer-events-none fixed inset-0 -z-10 overflow-hidden select-none"
     >
+      {/* Vibrant pastel-to-vivid aurora mesh orbs shining through translucent glass */}
+      <div
+        className="pointer-events-none absolute -left-36 -top-28 h-[520px] w-[520px] rounded-full opacity-75"
+        style={{
+          background:
+            'radial-gradient(circle, rgba(99, 102, 241, 0.28) 0%, rgba(139, 92, 246, 0.12) 45%, transparent 72%)',
+        }}
+      />
+      <div
+        className="pointer-events-none absolute -right-28 top-12 h-[480px] w-[480px] rounded-full opacity-75"
+        style={{
+          background:
+            'radial-gradient(circle, rgba(236, 72, 153, 0.22) 0%, rgba(244, 114, 182, 0.1) 45%, transparent 72%)',
+        }}
+      />
+      <div
+        className="pointer-events-none absolute left-1/3 top-1/3 h-[560px] w-[560px] -translate-x-1/2 rounded-full opacity-75"
+        style={{
+          background:
+            'radial-gradient(circle, rgba(6, 182, 212, 0.24) 0%, rgba(56, 189, 248, 0.1) 46%, transparent 72%)',
+        }}
+      />
+      <div
+        className="pointer-events-none absolute -bottom-36 right-1/4 h-[520px] w-[520px] rounded-full opacity-70"
+        style={{
+          background:
+            'radial-gradient(circle, rgba(52, 211, 153, 0.24) 0%, rgba(16, 185, 129, 0.08) 46%, transparent 72%)',
+        }}
+      />
+
       {DUST_MOTES.map((mote) => (
         <span
           key={mote.id}

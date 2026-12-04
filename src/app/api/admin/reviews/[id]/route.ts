@@ -25,11 +25,18 @@ export async function DELETE(
     return NextResponse.json({ error: idCheck.error }, { status: 400 });
   }
 
-  await deleteReviewRecord(idCheck.data, session.supabaseAccessToken);
-  revalidateTag(CMS_CACHE_TAGS.reviews, 'max');
-  revalidateTag(CMS_CACHE_TAGS.all, 'max');
-  revalidatePath('/', 'layout');
-  revalidatePath('/reviews');
+  try {
+    await deleteReviewRecord(idCheck.data, session.supabaseAccessToken);
+    revalidateTag(CMS_CACHE_TAGS.reviews, { expire: 0 });
+    revalidateTag(CMS_CACHE_TAGS.all, { expire: 0 });
+    revalidatePath('/', 'layout');
+    revalidatePath('/reviews');
 
-  return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true });
+  } catch {
+    return NextResponse.json(
+      { error: 'Failed to delete review.' },
+      { status: 500 }
+    );
+  }
 }

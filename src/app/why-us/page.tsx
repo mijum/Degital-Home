@@ -22,6 +22,7 @@ import { getBrandLogoSrc } from '@/components/ui/BrandIcon';
 import { GlassCard } from '@/components/ui/GlassCard';
 import { DEFAULT_FAQS, DEFAULT_SITE_SETTINGS, PRODUCTS } from '@/data/products';
 import { getStorefrontData } from '@/lib/cms';
+import { safeExternalHref } from '@/lib/url';
 import type { FaqItem, Product, SiteSettings } from '@/types/store';
 
 export const metadata: Metadata = {
@@ -123,15 +124,18 @@ function WhyUsPageView({
                 <Link
                   href="/products"
                   prefetch={true}
-                  className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-indigo-600 via-violet-600 to-indigo-600 px-6 py-3 text-sm font-bold text-white shadow-lg shadow-indigo-500/30 transition-all duration-150 hover:-translate-y-0.5 active:scale-[0.97]"
+                  className="group inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-indigo-600 via-violet-600 to-indigo-600 px-6 py-3 text-sm font-bold text-white shadow-lg shadow-indigo-500/30 transition-transform duration-200 ease-out hover:-translate-y-0.5 active:scale-[0.97]"
                 >
-                  Browse All Subscriptions
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  <span>Browse All Subscriptions</span>
+                  <ArrowRight
+                    className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1"
+                    aria-hidden="true"
+                  />
                 </Link>
                 <Link
                   href="/reviews"
                   prefetch={true}
-                  className="glass-sm theme-text-primary inline-flex items-center gap-2 rounded-full px-5 py-3 text-sm font-bold transition-transform duration-150 hover:-translate-y-0.5 active:scale-[0.97]"
+                  className="glass-sm theme-text-primary inline-flex items-center gap-2 rounded-full px-5 py-3 text-sm font-bold transition-transform duration-200 ease-out hover:-translate-y-0.5 active:scale-[0.97]"
                 >
                   Read Customer Reviews
                 </Link>
@@ -295,10 +299,10 @@ function WhyUsPageView({
                   key={item.id}
                   href={`/products/${item.slug}`}
                   prefetch={true}
-                  className="glass-sm inline-flex items-center gap-2 rounded-full py-1.5 pl-2 pr-3.5 text-xs font-bold transition-transform duration-150 hover:-translate-y-0.5 active:scale-[0.97]"
+                  className="glass-sm group inline-flex items-center gap-2 rounded-full py-1.5 pl-2 pr-3.5 text-xs font-bold transition-transform duration-200 ease-out hover:-translate-y-0.5 active:scale-[0.97]"
                 >
                   <span
-                    className={`flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br ${item.brand_gradient}`}
+                    className={`flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br ${item.brand_gradient} transition-transform duration-300 ease-out group-hover:scale-105`}
                   >
                     <Image
                       src={getBrandLogoSrc(item.icon_key)}
@@ -320,9 +324,12 @@ function WhyUsPageView({
             </p>
             <div className="flex flex-wrap items-center gap-2">
               <a
-                href={siteSettings.whatsapp_url}
+                href={safeExternalHref(
+                  siteSettings.whatsapp_url,
+                  DEFAULT_SITE_SETTINGS.whatsapp_url
+                )}
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 className="glass-inset theme-text-primary inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition-transform duration-150 active:scale-[0.97]"
               >
                 <MessageCircle
@@ -332,9 +339,12 @@ function WhyUsPageView({
                 WhatsApp Support
               </a>
               <a
-                href={siteSettings.telegram_url}
+                href={safeExternalHref(
+                  siteSettings.telegram_url,
+                  DEFAULT_SITE_SETTINGS.telegram_url
+                )}
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 className="glass-inset theme-text-primary inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition-transform duration-150 active:scale-[0.97]"
               >
                 <Send

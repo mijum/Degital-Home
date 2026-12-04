@@ -1,36 +1,22 @@
 import React from 'react';
 import { CreditCard, Layers, Sparkles } from 'lucide-react';
 import { GlassCard } from '@/components/ui/GlassCard';
+import type { SiteSettings } from '@/types/store';
 
-const STEPS = [
+const STEP_STYLES = [
   {
-    step: '01',
-    title: '01. Choose Plan',
-    description:
-      'Pick Netflix, ChatGPT Plus, Claude Pro, Gemini AI, Spotify, Crunchyroll, or Prime Video and select your preferred duration.',
-    badge: 'Shared & Private Tiers',
     icon: Layers,
     gradient: 'from-indigo-500 to-violet-600',
     glow: 'shadow-indigo-500/25',
     delay: '',
   },
   {
-    step: '02',
-    title: '02. Pay via bKash or Nagad',
-    description:
-      'Complete checkout in BDT ৳ using bKash or Nagad Send Money—no international dual-currency card or extra fee needed.',
-    badge: '0% Extra Gateway Fee',
     icon: CreditCard,
     gradient: 'from-pink-500 to-rose-600',
     glow: 'shadow-rose-500/25',
     delay: 'glass-float-delay-1',
   },
   {
-    step: '03',
-    title: '03. Instant Delivery & Warranty',
-    description:
-      'Get verified login credentials or official email invites on WhatsApp & Email in 2–10 minutes with full-period warranty.',
-    badge: '24/7 Replacement Desk',
     icon: Sparkles,
     gradient: 'from-emerald-400 to-teal-600',
     glow: 'shadow-emerald-500/25',
@@ -38,7 +24,37 @@ const STEPS = [
   },
 ];
 
-export function HowItWorks() {
+const DEFAULT_STEPS = [
+  {
+    step: '01',
+    title: '01. Choose Plan',
+    description:
+      'Pick Netflix, ChatGPT Plus, Claude Pro, Gemini AI, Spotify, Crunchyroll, or Prime Video and select your preferred duration.',
+    badge: 'Shared & Private Tiers',
+  },
+  {
+    step: '02',
+    title: '02. Pay via bKash or Nagad',
+    description:
+      'Complete checkout in BDT ৳ using bKash or Nagad Send Money—no international dual-currency card or extra fee needed.',
+    badge: '0% Extra Gateway Fee',
+  },
+  {
+    step: '03',
+    title: '03. Instant Delivery & Warranty',
+    description:
+      'Get verified login credentials or official email invites on WhatsApp & Email in 2–10 minutes with full-period warranty.',
+    badge: '24/7 Replacement Desk',
+  },
+];
+
+export function HowItWorks({ siteSettings }: { siteSettings?: SiteSettings }) {
+  const steps =
+    siteSettings?.how_it_works_steps &&
+    siteSettings.how_it_works_steps.length > 0
+      ? siteSettings.how_it_works_steps
+      : DEFAULT_STEPS;
+
   return (
     <section
       id="how-it-works"
@@ -64,24 +80,25 @@ export function HowItWorks() {
       </div>
 
       <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
-        {STEPS.map((item) => {
-          const Icon = item.icon;
+        {steps.map((item, idx) => {
+          const style = STEP_STYLES[idx % STEP_STYLES.length];
+          const Icon = style.icon;
           return (
             <div key={item.step} className="h-full">
               <GlassCard
                 as="article"
                 tier="md"
-                floatClassName={`float-slow ${item.delay}`}
-                className="group flex h-full flex-col justify-between overflow-hidden rounded-3xl p-6 transition-transform duration-300 ease-out hover:-translate-y-1.5 hover:[animation-play-state:paused] sm:p-7"
+                floatClassName={`float-slow ${style.delay}`}
+                className="group flex h-full flex-col justify-between overflow-hidden rounded-[26px] p-6 transition-transform duration-200 ease-out hover:-translate-y-1.5 hover:[animation-play-state:paused] sm:p-7"
               >
                 <div className="relative z-10">
                   <div className="mb-5 flex items-center justify-between gap-3">
                     <div
-                      className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${item.gradient} text-white shadow-lg ${item.glow} transition-transform duration-300 group-hover:scale-105`}
+                      className={`glossy-medallion flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${style.gradient} text-white shadow-lg ${style.glow} transition-transform duration-250 group-hover:scale-105`}
                     >
                       <Icon className="h-6 w-6" aria-hidden="true" />
                     </div>
-                    <span className="glass-sm theme-text-secondary rounded-full px-3 py-1 text-[11px] font-bold">
+                    <span className="glass-sm theme-text-secondary rounded-full px-3 py-1 text-[11px] font-bold transition-transform duration-300 group-hover:scale-105">
                       {item.badge}
                     </span>
                   </div>

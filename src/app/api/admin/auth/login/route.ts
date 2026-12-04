@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import {
   ADMIN_COOKIE_NAME,
+  DEFAULT_TTL_SECONDS,
   authenticateAdminCredentials,
   getSessionCookieOptions,
   signAdminSession,
@@ -12,6 +13,11 @@ import {
   extractClientIp,
   recordLoginFailure,
 } from '../../../../../../backend/lib/rate-limit';
+import {
+  getConfiguredTotpSecret,
+  isAdminTotpEnabled,
+  verifyTotpCode,
+} from '../../../../../../backend/lib/totp';
 
 export async function POST(request: Request) {
   const csrfError = verifySameOrigin(request);
@@ -94,19 +100,59 @@ export async function POST(request: Request) {
     );
   }
 
-  const result = await authenticateAdminCredentials({
-    email,
-    password,
-  });
+  let result: Awaited<ReturnType<typeof authenticateAdminCredentials>>;
+  try {
+    result = await authenticateAdminCredentials({
+      email,
+      password,
+    });
+  } catch {
+    return NextResponse.json(
+      { error: 'Authentication service error.' },
+      { status: 500 }
+    );
+  }
 
   if (!result.ok) {
     recordLoginFailure(ip);
     return NextResponse.json({ error: result.error }, { status: 401 });
   }
 
+  // Optional step-up TOTP 2FA verification when ADMIN_TOTP_SECRET is configured
+  let totpEnabled = false;
+  let totpSecret = '';
+  try {
+    totpEnabled = isAdminTotpEnabled();
+    if (totpEnabled) {
+      totpSecret = getConfiguredTotpSecret();
+    }
+  } catch {
+    return NextResponse.json(
+      { error: 'Server 2FA configuration error.' },
+      { status: 500 }
+    );
+  }
+
+  if (totpEnabled) {
+    const rawTotp = body.totpCode ?? body.otp;
+    if (!verifyTotpCode(totpSecret, rawTotp)) {
+      recordLoginFailure(ip);
+      return NextResponse.json(
+        {
+          error:
+            typeof rawTotp === 'string' && rawTotp.trim().length > 0
+              ? 'Invalid 2FA authenticator code.'
+              : '2FA authenticator code is required.',
+          totpRequired: true,
+        },
+        { status: 401 }
+      );
+    }
+  }
+
   let token: string;
   try {
-    token = await signAdminSession(result.session);
+    token = await signAdminSession(result.session, DEFAULT_TTL_SECONDS);
   } catch {
     return NextResponse.json(
       { error: 'Server authentication configuration error.' },
@@ -125,7 +171,7 @@ export async function POST(request: Request) {
   response.cookies.set(
     ADMIN_COOKIE_NAME,
     token,
-    getSessionCookieOptions(60 * 60 * 24 * 7)
+    getSessionCookieOptions(DEFAULT_TTL_SECONDS)
   );
 
   return response;

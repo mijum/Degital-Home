@@ -196,3 +196,143 @@ export async function spawnNextStart(options = {}) {
     throw new Error(`${err.message}\nServer logs:\n${logs.join('')}`);
   }
 }
+
+/**
+ * Spawns an isolated `next start` production instance expecting `src/instrumentation.ts`
+ * (`assertProductionEnvReady()`) to fail startup validation before any requests can succeed.
+ * Clears inherited `.env.local` auth/env keys with empty strings so Next.js `loadEnvConfig`
+ * cannot backfill them from disk.
+ */
+export async function spawnNextStartExpectValidationFailure(options = {}) {
+  if (!isNextBuilt()) {
+    throw new Error('Cannot spawn next start: .next/BUILD_ID does not exist.');
+  }
+
+  const port = options.port || (await getFreePort());
+  const nextBin = path.join(PROJECT_ROOT, 'node_modules', 'next', 'dist', 'bin', 'next');
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  const childEnv = {
+    ...process.env,
+    NODE_ENV: 'production',
+    SESSION_SECRET: '',
+    ADMIN_SESSION_SECRET: '',
+    NEXT_PUBLIC_SUPABASE_URL: '',
+    NEXT_PUBLIC_SUPABASE_ANON_KEY: '',
+    SUPABASE_SERVICE_ROLE_KEY: '',
+    ALLOW_LOCAL_ADMIN_FALLBACK: '',
+    ADMIN_PASSWORD: '',
+    ADMIN_TOTP_SECRET: '',
+  };
+
+  for (const [k, v] of Object.entries(options.envOverrides || {})) {
+    if (v === undefined || v === null) {
+      childEnv[k] = '';
+    } else {
+      childEnv[k] = String(v);
+    }
+  }
+
+  const logs = [];
+  const child = spawn(
+    process.execPath,
+    [nextBin, 'start', '-H', '127.0.0.1', '-p', String(port)],
+    {
+      cwd: PROJECT_ROOT,
+      env: childEnv,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    }
+  );
+
+  const capture = (chunk) => {
+    const s = chunk.toString('utf8');
+    logs.push(s);
+    if (logs.length > 100) logs.shift();
+  };
+  child.stdout?.on('data', capture);
+  child.stderr?.on('data', capture);
+
+  const stop = async () => {
+    killProcessTree(child);
+    await sleep(100);
+  };
+
+  try {
+    const timeoutMs = options.timeoutMs || 15000;
+    const deadline = Date.now() + timeoutMs;
+    let sawValidationError = false;
+
+    while (Date.now() < deadline) {
+      if (/Invalid production configuration/i.test(logs.join(''))) {
+        sawValidationError = true;
+        break;
+      }
+      if (child.exitCode !== null) {
+        break;
+      }
+      await sleep(150);
+    }
+
+    const combinedLogs = logs.join('');
+    if (!sawValidationError) {
+      throw new Error(
+        `Expected production startup validation error, but none was logged (exitCode=${child.exitCode}).\nLogs:\n${combinedLogs}`
+      );
+    }
+    if (options.expectedErrorRegex && !options.expectedErrorRegex.test(combinedLogs)) {
+      throw new Error(
+        `Startup validation logs did not match ${options.expectedErrorRegex}.\nLogs:\n${combinedLogs}`
+      );
+    }
+
+    // Verify requests are rejected fail-closed before any page or API route executes
+    let homeStatus = null;
+    let loginStatus = null;
+    let issuedSessionCookie = false;
+
+    if (child.exitCode === null) {
+      const homeRes = await fetch(`${baseUrl}/`, {
+        redirect: 'manual',
+        signal: AbortSignal.timeout(5000),
+      });
+      homeStatus = homeRes.status;
+
+      const loginRes = await fetch(`${baseUrl}/api/admin/auth/login`, {
+        method: 'POST',
+        headers: {
+          Host: `127.0.0.1:${port}`,
+          Origin: baseUrl,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(
+          options.loginBody || {
+            email: 'admin@digitalhome.local',
+            password: 'StrongTestPassword!2026',
+          }
+        ),
+        signal: AbortSignal.timeout(5000),
+      });
+      loginStatus = loginRes.status;
+      const setCookies =
+        typeof loginRes.headers.getSetCookie === 'function'
+          ? loginRes.headers.getSetCookie()
+          : [];
+      issuedSessionCookie = setCookies.some((c) =>
+        /^\s*dh_admin_session=[^;]+/i.test(c)
+      );
+    }
+
+    return {
+      baseUrl,
+      port,
+      exitCode: child.exitCode,
+      logs: combinedLogs,
+      homeStatus,
+      loginStatus,
+      issuedSessionCookie,
+    };
+  } finally {
+    await stop();
+  }
+}

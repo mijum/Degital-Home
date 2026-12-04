@@ -2,6 +2,21 @@ import crypto from 'node:crypto';
 import { getTestAdminPassword } from './env.mjs';
 
 /**
+ * Generates per-run isolated RFC 5737 test IP addresses so repeated E2E runs
+ * against a persistent server never collide on in-memory rate-limit buckets.
+ */
+export function createRunIpAllocator(prefix = '198.51.100', startOctet = 10) {
+  const baseOctet = Math.max(1, Math.min(254, Math.floor(startOctet)));
+  const seedOffset = ((process.pid ^ Date.now()) % 180) + 1;
+  let step = 0;
+  return function nextIp() {
+    const octet = ((baseOctet + seedOffset + step - 1) % 254) + 1;
+    step += 1;
+    return `${prefix}.${octet}`;
+  };
+}
+
+/**
  * Parses Set-Cookie headers from a Fetch Headers object.
  */
 export function parseSetCookies(headers) {

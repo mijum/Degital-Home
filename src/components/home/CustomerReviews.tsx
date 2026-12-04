@@ -92,7 +92,7 @@ export function CustomerReviews({ reviews = REVIEWS }: CustomerReviewsProps) {
             aria-label={
               isPaused ? 'Resume review rotation' : 'Pause review rotation'
             }
-            className="glass-sm theme-text-secondary inline-flex h-10 items-center gap-1.5 rounded-full px-3.5 text-xs font-bold transition-transform duration-150 ease-out hover:scale-105 active:scale-[0.97]"
+            className="glass-sm theme-text-secondary inline-flex h-10 items-center gap-1.5 rounded-full px-3.5 text-xs font-bold transition-transform duration-200 ease-out hover:-translate-y-0.5 active:scale-[0.97]"
           >
             {isPaused || shouldReduceMotion ? (
               <>
@@ -110,7 +110,7 @@ export function CustomerReviews({ reviews = REVIEWS }: CustomerReviewsProps) {
           <button
             type="button"
             onClick={shuffleReviews}
-            className="glass-sm theme-text-accent inline-flex h-10 items-center gap-2 rounded-full px-4 text-xs font-bold transition-all duration-150 ease-out hover:-translate-y-0.5 hover:shadow-md active:scale-[0.97] sm:text-sm"
+            className="glass-sm theme-text-accent inline-flex h-10 items-center gap-2 rounded-full px-4 text-xs font-bold transition-transform duration-200 ease-out hover:-translate-y-0.5 active:scale-[0.97] sm:text-sm"
           >
             <Shuffle className="h-4 w-4" aria-hidden="true" />
             Shuffle Reviews
@@ -135,13 +135,13 @@ export function CustomerReviews({ reviews = REVIEWS }: CustomerReviewsProps) {
             as="article"
             tier="md"
             floatClassName={`float-slow ${FLOAT_DELAYS[idx % FLOAT_DELAYS.length]}`}
-            className="flex flex-col justify-between overflow-hidden rounded-3xl p-6 transition-transform duration-300 ease-out hover:-translate-y-1.5 hover:[animation-play-state:paused]"
+            className="group flex flex-col justify-between overflow-hidden rounded-3xl p-6 transition-transform duration-300 ease-out hover:-translate-y-1.5 hover:[animation-play-state:paused]"
           >
             <div className="relative z-10">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <div
-                    className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${review.avatar_gradient} text-sm font-extrabold text-white shadow-md`}
+                    className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${review.avatar_gradient} text-sm font-extrabold text-white shadow-md transition-transform duration-300 ease-out group-hover:scale-105`}
                   >
                     {review.initials}
                   </div>

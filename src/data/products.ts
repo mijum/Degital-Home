@@ -1,4 +1,5 @@
 import type {
+  Coupon,
   FaqItem,
   Order,
   Product,
@@ -22,6 +23,7 @@ export const PRODUCTS: Product[] = [
     brand_gradient: 'from-rose-500 via-red-600 to-rose-700',
     glow_color: 'rgba(229, 9, 20, 0.32)',
     icon_key: 'netflix',
+    thumbnail_url: '/products/netflix-banner.png',
     badge: 'Best Seller',
     is_featured: true,
     stock_status: 'in_stock',
@@ -80,6 +82,7 @@ export const PRODUCTS: Product[] = [
     brand_gradient: 'from-emerald-400 via-teal-500 to-emerald-600',
     glow_color: 'rgba(16, 163, 127, 0.32)',
     icon_key: 'chatgpt',
+    thumbnail_url: '/products/chatgpt-banner.png',
     badge: 'Trending AI',
     is_featured: true,
     stock_status: 'in_stock',
@@ -137,6 +140,7 @@ export const PRODUCTS: Product[] = [
     brand_gradient: 'from-blue-500 via-indigo-500 to-violet-600',
     glow_color: 'rgba(79, 70, 229, 0.34)',
     icon_key: 'gemini',
+    thumbnail_url: '/products/gemini-banner.png',
     badge: 'Hot Deal',
     is_featured: true,
     stock_status: 'in_stock',
@@ -194,6 +198,7 @@ export const PRODUCTS: Product[] = [
     brand_gradient: 'from-amber-500 via-orange-500 to-rose-500',
     glow_color: 'rgba(217, 119, 6, 0.3)',
     icon_key: 'claude',
+    thumbnail_url: '/products/claude-banner.png',
     badge: 'Dev Favorite',
     is_featured: true,
     stock_status: 'in_stock',
@@ -241,6 +246,7 @@ export const PRODUCTS: Product[] = [
     brand_gradient: 'from-green-400 via-emerald-500 to-green-600',
     glow_color: 'rgba(29, 185, 84, 0.3)',
     icon_key: 'spotify',
+    thumbnail_url: '/products/spotify-banner.png',
     badge: 'On Your Account',
     is_featured: true,
     stock_status: 'in_stock',
@@ -297,6 +303,7 @@ export const PRODUCTS: Product[] = [
     brand_gradient: 'from-orange-400 via-orange-500 to-amber-600',
     glow_color: 'rgba(244, 117, 33, 0.32)',
     icon_key: 'crunchyroll',
+    thumbnail_url: '/products/crunchyroll-banner.png',
     badge: 'Anime Fan Pick',
     is_featured: true,
     stock_status: 'in_stock',
@@ -353,6 +360,7 @@ export const PRODUCTS: Product[] = [
     brand_gradient: 'from-sky-400 via-cyan-500 to-blue-600',
     glow_color: 'rgba(0, 168, 225, 0.32)',
     icon_key: 'prime',
+    thumbnail_url: '/products/prime-banner.png',
     badge: 'Budget Friendly',
     is_featured: true,
     stock_status: 'in_stock',
@@ -526,7 +534,97 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   whatsapp_url: 'https://wa.me/8801700000000',
   telegram_url: 'https://t.me/digitalhome_support',
   facebook_url: 'https://facebook.com/digitalhomebd',
+  site_name: 'Digital Home',
+  site_tagline: 'Instant Digital Subscriptions in Bangladesh',
+  default_theme: 'system',
+  announcement_enabled: false,
+  announcement_text: 'Flash Deal: Up to 30% OFF 6-Month & 1-Year Bundles — Instant Delivery!',
+  announcement_link: '/products',
+  show_floating_support: true,
+  hero_badge_delivery: 'Instant 2–10 Min Delivery',
+  hero_badge_payments: 'bKash & Nagad Accepted',
+  hero_cta_primary: 'Explore Plans',
+  hero_cta_secondary: 'How It Works',
+  why_choose_cards: [
+    {
+      id: 'fast-delivery',
+      title: 'Fast Delivery',
+      description:
+        'Instant delivery to your WhatsApp & Email within 10 minutes.',
+      badge: 'Avg. 4 min activation',
+    },
+    {
+      id: 'safe-secure',
+      title: 'Safe & Secure',
+      description:
+        'Verified accounts with full-period replacement warranty.',
+      badge: '100% Genuine Billing',
+    },
+    {
+      id: 'active-support',
+      title: '24/7 Active Support',
+      description:
+        'Direct local support on WhatsApp, Telegram & Facebook.',
+      badge: 'Bangla & English Team',
+    },
+  ],
+  how_it_works_steps: [
+    {
+      step: '01',
+      title: '01. Choose Plan',
+      description:
+        'Pick Netflix, ChatGPT Plus, Claude Pro, Gemini AI, Spotify, Crunchyroll, or Prime Video and select your preferred duration.',
+      badge: 'Shared & Private Tiers',
+    },
+    {
+      step: '02',
+      title: '02. Pay via bKash or Nagad',
+      description:
+        'Complete checkout in BDT ৳ using bKash or Nagad Send Money—no international dual-currency card or extra fee needed.',
+      badge: '0% Extra Gateway Fee',
+    },
+    {
+      step: '03',
+      title: '03. Instant Delivery & Warranty',
+      description:
+        'Get verified login credentials or official email invites on WhatsApp & Email in 2–10 minutes with full-period warranty.',
+      badge: '24/7 Replacement Desk',
+    },
+  ],
+  show_why_choose_us: true,
+  show_how_it_works: true,
+  show_reviews: true,
+  show_popular_strip: true,
+  show_faq: true,
+  footer_about:
+    "Bangladesh's trusted liquid-glass digital subscription hub. Genuine streaming & AI plans delivered in minutes with full-term replacement protection.",
+  footer_copyright: '© 2026 Digital Home Bangladesh. All rights reserved.',
+  activeThemeId: 'apple-pearlescent-light',
+  customThemes: [],
 };
+
+export const DEFAULT_COUPONS: Coupon[] = [
+  {
+    id: 'cpn_welcome10',
+    code: 'WELCOME10',
+    discount_type: 'percent',
+    discount_value: 10,
+    min_order_bdt: 300,
+    expires_at: '2027-12-31',
+    is_active: true,
+    created_at: '2026-11-25T10:00:00Z',
+  },
+  {
+    id: 'cpn_bKash50',
+    code: 'BDT50OFF',
+    discount_type: 'fixed_bdt',
+    discount_value: 50,
+    min_order_bdt: 500,
+    expires_at: '2027-12-31',
+    is_active: true,
+    created_at: '2026-11-28T12:00:00Z',
+  },
+];
 
 export const DEFAULT_FAQS: FaqItem[] = [
   {

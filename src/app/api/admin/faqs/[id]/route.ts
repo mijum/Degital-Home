@@ -25,11 +25,18 @@ export async function DELETE(
     return NextResponse.json({ error: idCheck.error }, { status: 400 });
   }
 
-  await deleteFaqRecord(idCheck.data, session.supabaseAccessToken);
-  revalidateTag(CMS_CACHE_TAGS.faqs, 'max');
-  revalidateTag(CMS_CACHE_TAGS.all, 'max');
-  revalidatePath('/', 'layout');
-  revalidatePath('/why-us');
+  try {
+    await deleteFaqRecord(idCheck.data, session.supabaseAccessToken);
+    revalidateTag(CMS_CACHE_TAGS.faqs, { expire: 0 });
+    revalidateTag(CMS_CACHE_TAGS.all, { expire: 0 });
+    revalidatePath('/', 'layout');
+    revalidatePath('/why-us');
 
-  return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true });
+  } catch {
+    return NextResponse.json(
+      { error: 'Failed to delete FAQ.' },
+      { status: 500 }
+    );
+  }
 }

@@ -146,7 +146,7 @@ export function TopProgressBar() {
       }}
     >
       <div
-        className="h-full w-full origin-left bg-gradient-to-r from-indigo-500 via-violet-500 to-cyan-400 shadow-[0_0_12px_rgba(99,102,241,0.9),0_0_5px_rgba(34,211,238,0.95)]"
+        className="brand-cta h-full w-full origin-left"
         style={{
           transform: `scaleX(${Math.max(0, Math.min(100, progress)) / 100})`,
           transition:

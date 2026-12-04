@@ -1,6 +1,6 @@
 'use client';
 
-import React, { Suspense, useId, useState } from 'react';
+import React, { Suspense, useEffect, useId, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowLeft, Eye, EyeOff, Loader2, Lock, ShieldCheck } from 'lucide-react';
@@ -35,16 +35,31 @@ function sanitizeAdminNextPath(raw: string | null | undefined): string {
   }
 }
 
+function NextPathReader({
+  onResolve,
+}: {
+  onResolve: (path: string) => void;
+}) {
+  const searchParams = useSearchParams();
+  const rawNext = searchParams.get('next');
+  useEffect(() => {
+    onResolve(sanitizeAdminNextPath(rawNext));
+  }, [rawNext, onResolve]);
+  return null;
+}
+
 function AdminLoginForm() {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const nextPath = sanitizeAdminNextPath(searchParams.get('next'));
+  const [nextPath, setNextPath] = useState('/admin');
 
   const emailId = useId();
   const passwordId = useId();
+  const totpId = useId();
 
   const [email, setEmail] = useState('admin@digitalhome.local');
   const [password, setPassword] = useState('');
+  const [totpCode, setTotpCode] = useState('');
+  const [showTotpField, setShowTotpField] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -58,17 +73,34 @@ function AdminLoginForm() {
       const res = await fetch('/api/admin/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({
+          email,
+          password,
+          ...(totpCode.trim() ? { totpCode: totpCode.trim() } : {}),
+        }),
       });
 
-      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        totpRequired?: boolean;
+      };
       if (!res.ok) {
+        if (data.totpRequired) {
+          setShowTotpField(true);
+        }
         setError(data.error || `Authentication failed (HTTP ${res.status}).`);
         setIsSubmitting(false);
         return;
       }
 
-      router.push(nextPath);
+      const targetNextPath =
+        typeof window !== 'undefined'
+          ? sanitizeAdminNextPath(
+              new URLSearchParams(window.location.search).get('next')
+            )
+          : nextPath;
+
+      router.push(targetNextPath);
       router.refresh();
     } catch {
       setError('Network error while signing in.');
@@ -81,6 +113,9 @@ function AdminLoginForm() {
       onSubmit={handleSubmit}
       className="glass-card mx-auto w-full max-w-md rounded-3xl p-7 sm:p-9"
     >
+      <Suspense fallback={null}>
+        <NextPathReader onResolve={setNextPath} />
+      </Suspense>
       <div className="mb-6 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-lg shadow-indigo-500/25">
@@ -171,6 +206,32 @@ function AdminLoginForm() {
             </button>
           </div>
         </div>
+
+        {showTotpField && (
+          <div className="flex flex-col gap-1.5">
+            <label
+              htmlFor={totpId}
+              className="theme-text-primary text-xs font-bold"
+            >
+              2FA Authenticator Code (6 digits) *
+            </label>
+            <input
+              id={totpId}
+              name="totpCode"
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]{6}"
+              maxLength={6}
+              autoComplete="one-time-code"
+              value={totpCode}
+              onChange={(e) =>
+                setTotpCode(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))
+              }
+              placeholder="123456"
+              className="glass-inset theme-text-primary h-11 rounded-2xl px-4 font-mono text-sm font-bold tracking-widest"
+            />
+          </div>
+        )}
       </div>
 
       <button
@@ -204,13 +265,7 @@ function AdminLoginForm() {
 export default function AdminLoginPage() {
   return (
     <section className="mx-auto flex min-h-[calc(100vh-140px)] max-w-5xl items-center justify-center px-4 py-12 sm:px-6">
-      <Suspense
-        fallback={
-          <div className="glass-card h-80 w-full max-w-md animate-pulse rounded-3xl p-8" />
-        }
-      >
-        <AdminLoginForm />
-      </Suspense>
+      <AdminLoginForm />
     </section>
   );
 }

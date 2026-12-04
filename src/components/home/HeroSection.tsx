@@ -1,11 +1,10 @@
 'use client';
 
 import React from 'react';
-import Image from 'next/image';
 import Link from 'next/link';
 import { ArrowRight, Star, Users } from 'lucide-react';
 import { HeroCarouselBox } from '@/components/home/HeroCarouselBox';
-import { getBrandLogoSrc } from '@/components/ui/BrandIcon';
+import { ProductIconImage } from '@/components/ui/BrandIcon';
 import { GlassCard } from '@/components/ui/GlassCard';
 import { DEFAULT_SITE_SETTINGS, PRODUCTS } from '@/data/products';
 import type { Product, SiteSettings } from '@/types/store';
@@ -38,41 +37,49 @@ export function HeroSection({
           <GlassCard
             tier="md"
             floatClassName="glass-float"
-            className="flex h-full flex-col justify-between overflow-hidden rounded-3xl p-7 sm:p-10"
+            className="flex h-full flex-col justify-between overflow-hidden rounded-[28px] p-7 sm:p-10"
           >
-            {/* Decorative soft specular highlight */}
+            {/* Decorative Apple-style vibrant pastel-to-vivid aurora wash */}
             <div
               aria-hidden="true"
-              className="pointer-events-none -top-24 -left-24 absolute h-72 w-72 rounded-full"
+              className="pointer-events-none -top-24 -left-24 absolute h-80 w-80 rounded-full"
               style={{
                 background:
-                  'radial-gradient(circle, rgba(56, 189, 248, 0.2) 0%, transparent 70%)',
+                  'radial-gradient(circle, rgba(99, 102, 241, 0.28) 0%, rgba(56, 189, 248, 0.14) 48%, transparent 72%)',
               }}
             />
             <div
               aria-hidden="true"
-              className="pointer-events-none -bottom-24 right-10 absolute h-72 w-72 rounded-full"
+              className="pointer-events-none -bottom-24 right-4 absolute h-80 w-80 rounded-full"
               style={{
                 background:
-                  'radial-gradient(circle, rgba(129, 140, 248, 0.18) 0%, transparent 70%)',
+                  'radial-gradient(circle, rgba(236, 72, 153, 0.22) 0%, rgba(52, 211, 153, 0.14) 50%, transparent 72%)',
               }}
             />
 
             <div className="relative z-10">
               {/* Glossy Trust Pills (glass-sm) */}
               <div className="mb-6 flex flex-wrap items-center gap-2.5">
-                <span className="glass-sm theme-text-accent float-gentle inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold">
-                  Instant 2–10 Min Delivery
+                <span className="glass-sm theme-text-emerald float-gentle inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-bold transition-transform duration-200 ease-out hover:-translate-y-0.5 hover:[animation-play-state:paused]">
+                  <span
+                    aria-hidden="true"
+                    className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(16,185,129,0.85)]"
+                  />
+                  {siteSettings.hero_badge_delivery || 'Instant 2–10 Min Delivery'}
                 </span>
-                <span className="glass-sm theme-text-emerald float-gentle glass-float-delay-1 inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold">
-                  bKash &amp; Nagad Accepted
+                <span className="glass-sm theme-text-primary float-gentle glass-float-delay-1 inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-bold transition-transform duration-200 ease-out hover:-translate-y-0.5 hover:[animation-play-state:paused]">
+                  <span aria-hidden="true" className="flex items-center gap-1">
+                    <span className="h-2 w-2 rounded-full bg-[#E2136E] shadow-[0_0_8px_rgba(226,19,110,0.8)]" />
+                    <span className="h-2 w-2 rounded-full bg-[#F6921E] shadow-[0_0_8px_rgba(246,146,30,0.8)]" />
+                  </span>
+                  {siteSettings.hero_badge_payments || 'bKash & Nagad Accepted'}
                 </span>
               </div>
 
               {/* Hero Headline */}
-              <h1 className="theme-text-primary max-w-2xl text-3xl font-extrabold leading-[1.12] tracking-tight text-balance sm:text-5xl">
+              <h1 className="theme-text-primary max-w-2xl text-4xl font-extrabold leading-[1.08] tracking-tight text-balance sm:text-5xl lg:text-[3.35rem]">
                 {siteSettings.hero_headline}{' '}
-                <span className="bg-gradient-to-r from-indigo-500 via-violet-500 to-sky-400 bg-clip-text text-transparent">
+                <span className="brand-gradient-text">
                   {siteSettings.hero_highlight}
                 </span>
               </h1>
@@ -86,11 +93,11 @@ export function HeroSection({
                 <Link
                   href="/products"
                   prefetch={true}
-                  className="group inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-indigo-600 via-violet-600 to-indigo-600 px-6 py-3.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/30 transition-all duration-150 ease-out hover:-translate-y-0.5 hover:shadow-xl hover:shadow-indigo-500/35 active:scale-[0.97]"
+                  className="brand-cta group inline-flex items-center gap-2 rounded-full px-7 py-3.5 text-sm font-bold text-white ring-1 ring-white/25 transition-transform duration-200 ease-out hover:-translate-y-0.5 active:scale-[0.97]"
                 >
-                  <span>Explore Plans</span>
+                  <span>{siteSettings.hero_cta_primary || 'Explore Plans'}</span>
                   <ArrowRight
-                    className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-1"
+                    className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1"
                     aria-hidden="true"
                   />
                 </Link>
@@ -99,9 +106,9 @@ export function HeroSection({
                   href="/#how-it-works"
                   prefetch={true}
                   onClick={handleHowItWorksClick}
-                  className="glass-sm theme-text-primary inline-flex items-center gap-2 rounded-full px-6 py-3.5 text-sm font-bold transition-transform duration-150 ease-out hover:-translate-y-0.5 active:scale-[0.97]"
+                  className="glass-sm theme-text-primary inline-flex items-center gap-2 rounded-full px-6 py-3.5 text-sm font-bold transition-transform duration-200 ease-out hover:-translate-y-0.5 active:scale-[0.97]"
                 >
-                  How It Works
+                  {siteSettings.hero_cta_secondary || 'How It Works'}
                 </Link>
               </div>
 
@@ -116,17 +123,21 @@ export function HeroSection({
                     href={`/products/${item.slug}`}
                     prefetch={true}
                     title={`${item.name} (${item.short_name})`}
-                    className="glass-sm group/logo inline-flex items-center gap-1.5 rounded-full py-1 pl-1.5 pr-2.5 text-xs font-bold transition-transform duration-150 ease-out hover:-translate-y-0.5 active:scale-[0.97]"
+                    className="glass-sm group/logo inline-flex items-center gap-1.5 rounded-full py-1 pl-1.5 pr-2.5 text-xs font-bold transition-transform duration-200 ease-out hover:-translate-y-0.5 active:scale-[0.97]"
                   >
                     <span
-                      className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gradient-to-br ${item.brand_gradient} shadow-xs`}
+                      className={`glossy-medallion flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gradient-to-br ${item.brand_gradient} transition-transform duration-300 ease-out group-hover/logo:scale-105`}
+                      style={{
+                        boxShadow: `0 4px 12px -2px ${item.glow_color}`,
+                      }}
                     >
-                      <Image
-                        src={getBrandLogoSrc(item.icon_key)}
+                      <ProductIconImage
+                        iconKey={item.icon_key}
+                        iconUrl={item.icon_url}
                         alt={`${item.short_name} logo`}
                         width={14}
                         height={14}
-                        className="h-3.5 w-3.5 object-contain"
+                        className="h-3.5 w-3.5"
                       />
                     </span>
                     <span className="theme-text-primary text-[11px] font-bold">
@@ -139,8 +150,8 @@ export function HeroSection({
 
             {/* Bottom Metrics Strip */}
             <div className="theme-divider relative z-10 mt-9 grid grid-cols-1 gap-3 border-t pt-6 sm:grid-cols-2">
-              <div className="glass-inset flex items-center gap-3.5 rounded-2xl px-4 py-3">
-                <div className="theme-chip flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">
+              <div className="glass-inset group flex items-center gap-3.5 rounded-2xl px-4 py-3 transition-transform duration-200 ease-out hover:-translate-y-0.5">
+                <div className="theme-chip float-gentle flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-transform duration-300 group-hover:scale-105">
                   <Users className="h-5 w-5" aria-hidden="true" />
                 </div>
                 <div>
@@ -153,8 +164,8 @@ export function HeroSection({
                 </div>
               </div>
 
-              <div className="glass-inset flex items-center gap-3.5 rounded-2xl px-4 py-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-500">
+              <div className="glass-inset group flex items-center gap-3.5 rounded-2xl px-4 py-3 transition-transform duration-200 ease-out hover:-translate-y-0.5">
+                <div className="float-gentle glass-float-delay-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-500 transition-transform duration-300 group-hover:scale-105">
                   <Star
                     className="h-5 w-5 fill-amber-400 text-amber-400"
                     aria-hidden="true"

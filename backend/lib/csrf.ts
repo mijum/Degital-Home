@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+const VALID_HOST_REGEX = /^[a-z0-9.-]+(?::\d{1,5})?$/i;
 
 function safeUrlHost(rawUrl: string): string | null {
   try {
@@ -8,6 +9,20 @@ function safeUrlHost(rawUrl: string): string | null {
   } catch {
     return null;
   }
+}
+
+function resolveExpectedHost(request: Request): string | null {
+  if (process.env.TRUST_PROXY_HEADERS === 'true') {
+    const forwardedHost = request.headers
+      .get('x-forwarded-host')
+      ?.split(',')[0]
+      ?.trim();
+    if (forwardedHost && VALID_HOST_REGEX.test(forwardedHost)) {
+      return forwardedHost;
+    }
+  }
+
+  return request.headers.get('host')?.trim() || safeUrlHost(request.url);
 }
 
 function forbiddenResponse(message: string): NextResponse {
@@ -27,14 +42,7 @@ export function verifySameOrigin(request: Request): NextResponse | null {
     return forbiddenResponse('Forbidden: cross-site request blocked.');
   }
 
-  const forwardedHost = request.headers
-    .get('x-forwarded-host')
-    ?.split(',')[0]
-    ?.trim();
-  const expectedHost =
-    forwardedHost ||
-    request.headers.get('host')?.trim() ||
-    safeUrlHost(request.url);
+  const expectedHost = resolveExpectedHost(request);
 
   if (!expectedHost) {
     return forbiddenResponse('Forbidden: missing host header.');

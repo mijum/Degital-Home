@@ -10,7 +10,11 @@ import {
   isSpawnDisabled,
 } from './lib/env.mjs';
 import { loginAsAdmin, request } from './lib/http.mjs';
-import { isNextBuilt, spawnNextStart } from './lib/prod-spawn.mjs';
+import {
+  isNextBuilt,
+  spawnNextStart,
+  spawnNextStartExpectValidationFailure,
+} from './lib/prod-spawn.mjs';
 import {
   STORE_PATH,
   captureStoreSnapshot,
@@ -277,6 +281,9 @@ describe('Tier 3 — Pairwise Combinations: Production Env Matrix & Cookie Secur
       envOverrides: {
         NODE_ENV: 'production',
         SESSION_SECRET: STRONG_SECRET,
+        NEXT_PUBLIC_SUPABASE_URL: '',
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: '',
+        ADMIN_TOTP_SECRET: '',
         ALLOW_LOCAL_ADMIN_FALLBACK: 'true',
         ADMIN_PASSWORD: STRONG_PASS,
       },
@@ -291,45 +298,44 @@ describe('Tier 3 — Pairwise Combinations: Production Env Matrix & Cookie Secur
     }
   });
 
-  it('T3-13: Prod Matrix (valid SECRET + FALLBACK=false + strong PASS) -> 401', async (t) => {
+  it('T3-13: Prod Matrix (valid SECRET + FALLBACK=false + no Supabase) -> fails startup validation closed', async (t) => {
     if (!CAN_SPAWN_PROD) return t.skip('Spawn disabled or .next not built');
-    const srv = await spawnNextStart({
+    const res = await spawnNextStartExpectValidationFailure({
+      expectedErrorRegex: /No production admin authentication backend/i,
       envOverrides: {
         NODE_ENV: 'production',
         SESSION_SECRET: STRONG_SECRET,
         ALLOW_LOCAL_ADMIN_FALLBACK: 'false',
         ADMIN_PASSWORD: STRONG_PASS,
       },
+      loginBody: { password: STRONG_PASS },
     });
-    try {
-      const res = await loginAsAdmin(srv.baseUrl, { password: STRONG_PASS, ip: '198.51.100.221' });
-      assert.equal(res.response.status, 401);
-    } finally {
-      await srv.stop();
-    }
+    assert.equal(res.issuedSessionCookie, false);
+    assert.ok(res.homeStatus === null || res.homeStatus === 500);
+    assert.ok(res.loginStatus === null || res.loginStatus >= 400);
   });
 
-  it('T3-14: Prod Matrix (valid SECRET + FALLBACK=true + weak PASS) -> 401', async (t) => {
+  it('T3-14: Prod Matrix (valid SECRET + FALLBACK=true + weak PASS) -> fails startup validation closed', async (t) => {
     if (!CAN_SPAWN_PROD) return t.skip('Spawn disabled or .next not built');
-    const srv = await spawnNextStart({
+    const res = await spawnNextStartExpectValidationFailure({
+      expectedErrorRegex: /ADMIN_PASSWORD/i,
       envOverrides: {
         NODE_ENV: 'production',
         SESSION_SECRET: STRONG_SECRET,
         ALLOW_LOCAL_ADMIN_FALLBACK: 'true',
         ADMIN_PASSWORD: 'password',
       },
+      loginBody: { password: 'password' },
     });
-    try {
-      const res = await loginAsAdmin(srv.baseUrl, { password: 'password', ip: '198.51.100.222' });
-      assert.equal(res.response.status, 401);
-    } finally {
-      await srv.stop();
-    }
+    assert.equal(res.issuedSessionCookie, false);
+    assert.ok(res.homeStatus === null || res.homeStatus === 500);
+    assert.ok(res.loginStatus === null || res.loginStatus >= 400);
   });
 
-  it('T3-15: Prod Matrix (missing SESSION_SECRET + FALLBACK=true + strong PASS) -> fails closed', async (t) => {
+  it('T3-15: Prod Matrix (missing SESSION_SECRET + FALLBACK=true + strong PASS) -> fails startup validation closed', async (t) => {
     if (!CAN_SPAWN_PROD) return t.skip('Spawn disabled or .next not built');
-    const srv = await spawnNextStart({
+    const res = await spawnNextStartExpectValidationFailure({
+      expectedErrorRegex: /SESSION_SECRET/i,
       envOverrides: {
         NODE_ENV: 'production',
         SESSION_SECRET: '',
@@ -337,19 +343,17 @@ describe('Tier 3 — Pairwise Combinations: Production Env Matrix & Cookie Secur
         ALLOW_LOCAL_ADMIN_FALLBACK: 'true',
         ADMIN_PASSWORD: STRONG_PASS,
       },
+      loginBody: { password: STRONG_PASS },
     });
-    try {
-      const res = await loginAsAdmin(srv.baseUrl, { password: STRONG_PASS, ip: '198.51.100.223' });
-      assert.ok(res.response.status >= 400 && res.response.status !== 200);
-      assert.equal(res.token, '');
-    } finally {
-      await srv.stop();
-    }
+    assert.equal(res.issuedSessionCookie, false);
+    assert.ok(res.homeStatus === null || res.homeStatus === 500);
+    assert.ok(res.loginStatus === null || res.loginStatus >= 400);
   });
 
-  it('T3-16: Prod Matrix (dev-fallback SESSION_SECRET + FALLBACK=true + strong PASS) -> fails closed', async (t) => {
+  it('T3-16: Prod Matrix (dev-fallback SESSION_SECRET + FALLBACK=true + strong PASS) -> fails startup validation closed', async (t) => {
     if (!CAN_SPAWN_PROD) return t.skip('Spawn disabled or .next not built');
-    const srv = await spawnNextStart({
+    const res = await spawnNextStartExpectValidationFailure({
+      expectedErrorRegex: /SESSION_SECRET/i,
       envOverrides: {
         NODE_ENV: 'production',
         SESSION_SECRET: 'digital-home-local-dev-secret-2026',
@@ -357,10 +361,66 @@ describe('Tier 3 — Pairwise Combinations: Production Env Matrix & Cookie Secur
         ALLOW_LOCAL_ADMIN_FALLBACK: 'true',
         ADMIN_PASSWORD: STRONG_PASS,
       },
+      loginBody: { password: STRONG_PASS },
+    });
+    assert.equal(res.issuedSessionCookie, false);
+    assert.ok(res.homeStatus === null || res.homeStatus === 500);
+    assert.ok(res.loginStatus === null || res.loginStatus >= 400);
+  });
+
+  it('T3-16B: Prod Matrix (valid SECRET + SUPABASE + FALLBACK=true conflict) -> fails startup validation closed', async (t) => {
+    if (!CAN_SPAWN_PROD) return t.skip('Spawn disabled or .next not built');
+    const res = await spawnNextStartExpectValidationFailure({
+      expectedErrorRegex: /Conflicting production authentication configuration/i,
+      envOverrides: {
+        NODE_ENV: 'production',
+        SESSION_SECRET: STRONG_SECRET,
+        NEXT_PUBLIC_SUPABASE_URL: 'https://demo-proj.supabase.co',
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: 'anon-key-placeholder',
+        ALLOW_LOCAL_ADMIN_FALLBACK: 'true',
+        ADMIN_PASSWORD: STRONG_PASS,
+      },
+      loginBody: { email: '', password: STRONG_PASS },
+    });
+    assert.equal(res.issuedSessionCookie, false);
+    assert.ok(res.homeStatus === null || res.homeStatus === 500);
+    assert.ok(res.loginStatus === null || res.loginStatus >= 400);
+  });
+
+  it('T3-16C: Prod Matrix (valid SECRET + SUPABASE + malformed ADMIN_TOTP_SECRET) -> fails startup validation closed', async (t) => {
+    if (!CAN_SPAWN_PROD) return t.skip('Spawn disabled or .next not built');
+    const res = await spawnNextStartExpectValidationFailure({
+      expectedErrorRegex: /ADMIN_TOTP_SECRET/i,
+      envOverrides: {
+        NODE_ENV: 'production',
+        SESSION_SECRET: STRONG_SECRET,
+        NEXT_PUBLIC_SUPABASE_URL: 'https://demo-proj.supabase.co',
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: 'anon-key-placeholder',
+        ALLOW_LOCAL_ADMIN_FALLBACK: 'false',
+        ADMIN_TOTP_SECRET: '========',
+      },
+    });
+    assert.equal(res.issuedSessionCookie, false);
+    assert.ok(res.homeStatus === null || res.homeStatus === 500);
+    assert.ok(res.loginStatus === null || res.loginStatus >= 400);
+  });
+
+  it('T3-16D: Prod Matrix (valid SECRET + SUPABASE + FALLBACK=false + strong ADMIN_PASSWORD) -> boots and rejects empty-email local bypass 401', async (t) => {
+    if (!CAN_SPAWN_PROD) return t.skip('Spawn disabled or .next not built');
+    const srv = await spawnNextStart({
+      envOverrides: {
+        NODE_ENV: 'production',
+        SESSION_SECRET: STRONG_SECRET,
+        NEXT_PUBLIC_SUPABASE_URL: 'https://demo-proj.supabase.co',
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: 'anon-key-placeholder',
+        ALLOW_LOCAL_ADMIN_FALLBACK: 'false',
+        ADMIN_PASSWORD: STRONG_PASS,
+        ADMIN_TOTP_SECRET: '',
+      },
     });
     try {
-      const res = await loginAsAdmin(srv.baseUrl, { password: STRONG_PASS, ip: '198.51.100.224' });
-      assert.ok(res.response.status >= 400 && res.response.status !== 200);
+      const res = await loginAsAdmin(srv.baseUrl, { email: '', password: STRONG_PASS, ip: '198.51.100.225' });
+      assert.equal(res.response.status, 401);
       assert.equal(res.token, '');
     } finally {
       await srv.stop();

@@ -112,8 +112,8 @@ describe('Tier 4 — Real-World End-to-End Scenarios (Headless Chrome/Edge CDP)'
     });
     await browser.reload();
 
-    // Add item from PopularStrip
-    await browser.clickByText('#popular-plans article button', 'Add');
+    // Add item from PopularStrip ("Buy" CTA triggers CartContext addItem + confetti toast)
+    await browser.clickByText('#popular-plans article button', 'Buy');
     await browser.waitForFunction(() => {
       const toast = document.querySelector('#cart-celebration-toast');
       return Boolean(toast && (toast.textContent || '').includes('Added to Cart!'));
@@ -155,7 +155,10 @@ describe('Tier 4 — Real-World End-to-End Scenarios (Headless Chrome/Edge CDP)'
 
     // Login
     await loginInBrowser(browser);
-    await browser.waitForFunction(() => (document.body.textContent || '').includes('Total Products'));
+    await browser.waitForFunction(() => {
+      const txt = (document.body.innerText || '').toLowerCase();
+      return txt.includes('active subscriptions') && txt.includes('at a glance');
+    });
     assertZeroBrowserErrors(browser, 'T4-S3 Admin Login & Dashboard');
 
     // Logout
@@ -211,20 +214,18 @@ describe('Tier 4 — Real-World End-to-End Scenarios (Headless Chrome/Edge CDP)'
         toggleBtn?.click();
       }, uniqueName);
       await browser.waitForFunction(
-        (name) => {
-          const rows = Array.from(document.querySelectorAll('tbody tr'));
-          const row = rows.find((r) => (r.textContent || '').includes(name));
-          return (row?.textContent || '').includes('Hidden');
-        },
+        (name) => (document.body.innerText || '').includes(`${name} hidden on storefront.`),
         8000,
         uniqueName
       );
 
       await browser.click(`button[aria-label="Delete ${uniqueName}"]`);
       await browser.waitForFunction(
-        (slug) => !(document.body.textContent || '').includes(`/products/${slug}`),
+        ({ name, slug }) =>
+          (document.body.innerText || '').includes(`Deleted "${name}".`) &&
+          !(document.querySelector('tbody')?.innerText || '').includes(`/products/${slug}`),
         8000,
-        uniqueSlug
+        { name: uniqueName, slug: uniqueSlug }
       );
 
       assertZeroBrowserErrors(browser, 'T4-S4 Admin Product CRUD');
@@ -247,7 +248,9 @@ describe('Tier 4 — Real-World End-to-End Scenarios (Headless Chrome/Edge CDP)'
       await browser.click('button[type="submit"]');
       await browser.waitForFunction(() => (document.body.textContent || '').includes('Site settings saved'), 8000);
 
-      // Verify javascript: URL rejected via API in authenticated browser session
+      assertZeroBrowserErrors(browser, 'T4-S5 Settings Save');
+
+      // Verify javascript: URL rejected via API in authenticated browser session (intentional 400)
       const xssRejectStatus = await browser.evaluate(async () => {
         const r = await fetch('/api/admin/settings', {
           method: 'POST',
@@ -260,6 +263,7 @@ describe('Tier 4 — Real-World End-to-End Scenarios (Headless Chrome/Edge CDP)'
         return r.status;
       });
       assert.equal(xssRejectStatus, 400);
+      browser.clearErrors();
 
       // Verify updated headline on /
       await browser.goto(`${BASE_URL}/`);
@@ -288,24 +292,33 @@ describe('Tier 4 — Real-World End-to-End Scenarios (Headless Chrome/Edge CDP)'
         testFaqQ
       );
 
-      // Verify FAQ & Review appear on /
+      // Verify FAQ & Review appear on / (wait for streamed Suspense content)
       await browser.goto(`${BASE_URL}/`);
-      const homeBody = await browser.evaluate(() => document.body.textContent || '');
-      assert.ok(homeBody.includes(testFaqQ));
-      assert.ok(homeBody.includes(testRevName));
+      await browser.waitForFunction(
+        ({ q, rev }) => {
+          const text = document.body.innerText || '';
+          return text.includes(q) && text.includes(rev);
+        },
+        8000,
+        { q: testFaqQ, rev: testRevName }
+      );
 
       // Cleanup via UI
       await browser.goto(`${BASE_URL}/admin/content`);
       await browser.click(`button[aria-label="Delete review by ${testRevName}"]`);
       await browser.waitForFunction(
-        (name) => !(document.body.textContent || '').includes(name),
+        (name) =>
+          (document.body.innerText || '').includes('Deleted customer review.') &&
+          !(document.body.innerText || '').includes(name),
         8000,
         testRevName
       );
       await browser.clickByText('button', 'FAQs (');
       await browser.click(`button[aria-label="Delete FAQ ${testFaqQ}"]`);
       await browser.waitForFunction(
-        (q) => !(document.body.textContent || '').includes(q),
+        (q) =>
+          (document.body.innerText || '').includes('Deleted FAQ item.') &&
+          !(document.body.innerText || '').includes(q),
         8000,
         testFaqQ
       );
@@ -320,22 +333,26 @@ describe('Tier 4 — Real-World End-to-End Scenarios (Headless Chrome/Edge CDP)'
     const snap = captureStoreSnapshot();
     browser.clearErrors();
 
+    const orderSelect = 'select[aria-label="Status for order DH-261130-03"]';
     try {
       await loginInBrowser(browser);
       await browser.goto(`${BASE_URL}/admin/orders`);
-      await browser.waitForSelector('#status-ord_1003');
+      await browser.waitForSelector(orderSelect);
 
       await browser.clickByText('button', 'pending');
-      await browser.select('#status-ord_1003', 'delivered');
+      await browser.select(orderSelect, 'delivered');
       await browser.waitForFunction(() => (document.body.textContent || '').includes('Order updated to "delivered"'));
 
       await browser.reload();
-      await browser.waitForSelector('#status-ord_1003');
-      const persisted = await browser.evaluate(() => document.querySelector('#status-ord_1003')?.value);
+      await browser.waitForSelector(orderSelect);
+      const persisted = await browser.evaluate(
+        (sel) => document.querySelector(sel)?.value,
+        orderSelect
+      );
       assert.equal(persisted, 'delivered');
 
       // Restore back to pending
-      await browser.select('#status-ord_1003', 'pending');
+      await browser.select(orderSelect, 'pending');
       await browser.waitForFunction(() => (document.body.textContent || '').includes('Order updated to "pending"'));
 
       assertZeroBrowserErrors(browser, 'T4-S6 Order Status');
@@ -360,11 +377,23 @@ describe('Tier 4 — Real-World End-to-End Scenarios (Headless Chrome/Edge CDP)'
       '/admin/settings',
     ];
 
+    const adminCookie = (await loginAsAdmin(BASE_URL, { ip: '198.51.100.40' })).cookieHeader;
+
     for (const route of allPages) {
       await browser.goto(`${BASE_URL}${route}`);
-      const hRes = await request(BASE_URL, route, {
-        cookie: (await loginAsAdmin(BASE_URL, { ip: '198.51.100.40' })).cookieHeader,
-      });
+      if (route === '/admin/login') {
+        const anonRes = await request(BASE_URL, route);
+        assert.equal(anonRes.status, 200, 'Expected HTTP 200 for unauthenticated /admin/login');
+        assert.equal(anonRes.headers.get('x-frame-options')?.toUpperCase(), 'DENY');
+        assert.equal(anonRes.headers.get('x-content-type-options')?.toLowerCase(), 'nosniff');
+        assert.equal(anonRes.headers.get('x-powered-by'), null);
+
+        const authRes = await request(BASE_URL, route, { cookie: adminCookie });
+        assert.equal(authRes.status, 307, 'Expected authenticated /admin/login to redirect (307) to /admin');
+        continue;
+      }
+
+      const hRes = await request(BASE_URL, route, { cookie: adminCookie });
       assert.equal(hRes.status, 200, `Expected HTTP 200 for ${route}`);
       assert.equal(hRes.headers.get('x-frame-options')?.toUpperCase(), 'DENY');
       assert.equal(hRes.headers.get('x-content-type-options')?.toLowerCase(), 'nosniff');

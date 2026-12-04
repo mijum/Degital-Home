@@ -21,9 +21,10 @@ import {
   Zap,
 } from 'lucide-react';
 import { AnimatedPriceBDT } from '@/components/ui/AnimatedPriceBDT';
-import { BrandIcon } from '@/components/ui/BrandIcon';
+import { BrandIcon, ProductBannerImage } from '@/components/ui/BrandIcon';
 import { GlassCard } from '@/components/ui/GlassCard';
 import { useCart } from '@/context/CartContext';
+import { safeExternalHref } from '@/lib/url';
 import {
   DEFAULT_SITE_SETTINGS,
   formatBDT,
@@ -32,6 +33,7 @@ import {
 import {
   computeVariantSavings,
   formatDurationShortTag,
+  getAccessTierDetails,
   getAccessTypeComparison,
   getContrastingComparisonPair,
 } from '@/lib/liquid-glass';
@@ -100,6 +102,29 @@ export function ProductDetailClient({
     [selectedDelivery]
   );
 
+  const activeTierDetails = useMemo(
+    () => getAccessTierDetails(product, selectedDelivery),
+    [product, selectedDelivery]
+  );
+
+  const sharedTierDetails = useMemo(
+    () => getAccessTierDetails(product, 'Shared Profile'),
+    [product]
+  );
+
+  const personalDeliveryType = useMemo<DeliveryType>(
+    () =>
+      deliveryTypes.find((t) => t !== 'Shared Profile') ?? 'Private Account',
+    [deliveryTypes]
+  );
+
+  const personalTierDetails = useMemo(
+    () => getAccessTierDetails(product, personalDeliveryType),
+    [product, personalDeliveryType]
+  );
+
+  const isSharedActive = selectedDelivery === 'Shared Profile';
+
   const comparisonPair = useMemo(
     () => getContrastingComparisonPair(deliveryTypes),
     [deliveryTypes]
@@ -155,9 +180,12 @@ export function ProductDetailClient({
         <Link
           href="/products"
           prefetch={true}
-          className="glass-sm theme-text-secondary hidden items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-bold transition-transform duration-150 active:scale-[0.97] sm:inline-flex"
+          className="glass-sm theme-text-secondary group hidden items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-bold transition-transform duration-200 ease-out hover:-translate-y-0.5 active:scale-[0.97] sm:inline-flex"
         >
-          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+          <ArrowLeft
+            className="h-3.5 w-3.5 transition-transform duration-200 group-hover:-translate-x-1"
+            aria-hidden="true"
+          />
           <span>Back to Subscriptions</span>
         </Link>
       </div>
@@ -170,7 +198,7 @@ export function ProductDetailClient({
           <GlassCard
             tier="md"
             floatClassName="glass-float"
-            className="flex flex-col items-center overflow-hidden rounded-3xl p-6 text-center sm:p-8"
+            className="group flex flex-col items-center overflow-hidden rounded-3xl p-6 text-center sm:p-8"
           >
             <div className="relative z-10 mb-6 flex w-full items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-bold text-emerald-500 ring-1 ring-emerald-500/30">
@@ -184,8 +212,8 @@ export function ProductDetailClient({
               </span>
             </div>
 
-            {/* Glowing Brand Showcase Tile */}
-            <div className="relative z-10 my-3 flex items-center justify-center">
+            {/* High-Resolution 16:10 Product Showcase Banner + Official Brand Badge */}
+            <div className="relative z-10 my-3 flex w-full items-center justify-center">
               <div
                 aria-hidden="true"
                 className="pointer-events-none -inset-10 absolute rounded-full opacity-75"
@@ -193,25 +221,37 @@ export function ProductDetailClient({
                   background: `radial-gradient(circle, ${product.brand_color}55 0%, ${product.brand_color}1a 45%, transparent 72%)`,
                 }}
               />
-              <div
-                className={`relative flex h-36 w-36 flex-col items-center justify-center rounded-3xl bg-gradient-to-br ${product.brand_gradient} p-5 text-white ring-1 ring-white/25 transition-transform duration-300 hover:scale-105 sm:h-44 sm:w-44`}
-                style={{
-                  boxShadow: `0 20px 44px -10px ${product.glow_color}`,
-                }}
-              >
-                <BrandIcon
+              <div className="relative aspect-[16/10] w-full overflow-hidden rounded-3xl ring-1 ring-white/30 shadow-xl">
+                <ProductBannerImage
                   iconKey={product.icon_key}
-                  className="h-16 w-16 sm:h-20 sm:w-20"
+                  thumbnailUrl={product.thumbnail_url}
+                  alt={`${product.name} product showcase`}
+                  sizes="(max-width: 1024px) 92vw, 480px"
+                  priority
+                  className="transition-transform duration-500 ease-out group-hover:scale-105"
                 />
-                <span className="mt-2 text-[11px] font-bold uppercase tracking-widest text-white/85">
-                  {product.short_name}
-                </span>
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/60 via-transparent to-white/10"
+                />
+                <div
+                  className={`glossy-medallion pointer-events-none absolute bottom-3 left-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br ${product.brand_gradient} p-2 text-white ring-1 ring-white/40`}
+                  style={{
+                    boxShadow: `0 12px 26px -6px ${product.glow_color}`,
+                  }}
+                >
+                  <BrandIcon
+                    iconKey={product.icon_key}
+                    iconUrl={product.icon_url}
+                    className="h-7 w-7"
+                  />
+                </div>
               </div>
             </div>
 
-            {/* Feature Spec Pill Tags */}
+            {/* Feature Spec Pill Tags (reflects active Shared vs Private access tier) */}
             <div className="relative z-10 mt-5 flex flex-wrap justify-center gap-2">
-              {product.features.slice(0, 3).map((feat) => (
+              {activeTierDetails.features.slice(0, 3).map((feat) => (
                 <span
                   key={feat}
                   className="glass-inset theme-text-primary inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold"
@@ -289,10 +329,10 @@ export function ProductDetailClient({
                   className="h-4 w-4 text-emerald-500"
                   aria-hidden="true"
                 />
-                What&apos;s Included
+                What&apos;s Included ({selectedDelivery})
               </h3>
               <ul className="mt-2.5 space-y-2">
-                {product.features.map((feat) => (
+                {activeTierDetails.features.map((feat) => (
                   <li
                     key={feat}
                     className="theme-text-secondary flex items-start gap-2 text-xs font-medium leading-relaxed sm:text-sm"
@@ -304,6 +344,21 @@ export function ProductDetailClient({
                     <span>{feat}</span>
                   </li>
                 ))}
+                {product.features
+                  .filter((f) => !activeTierDetails.features.includes(f))
+                  .slice(0, 3)
+                  .map((feat) => (
+                    <li
+                      key={`base-${feat}`}
+                      className="theme-text-secondary flex items-start gap-2 text-xs font-medium leading-relaxed sm:text-sm"
+                    >
+                      <Check
+                        className="mt-0.5 h-4 w-4 shrink-0 text-indigo-500"
+                        aria-hidden="true"
+                      />
+                      <span>{feat}</span>
+                    </li>
+                  ))}
               </ul>
             </div>
 
@@ -313,11 +368,7 @@ export function ProductDetailClient({
                 Instant Delivery Process
               </h3>
               <p className="theme-text-secondary mt-1.5 text-xs font-medium leading-relaxed sm:text-sm">
-                Credentials or official invite links are dispatched directly to
-                your <strong className="theme-text-primary">WhatsApp</strong>{' '}
-                and <strong className="theme-text-primary">Email</strong> within{' '}
-                <strong className="theme-text-accent">2 to 10 minutes</strong>{' '}
-                after bKash/Nagad confirmation.
+                {activeTierDetails.deliveryNote}
               </p>
             </div>
 
@@ -365,9 +416,22 @@ export function ProductDetailClient({
               </div>
             </div>
 
-            <p className="theme-text-secondary relative z-10 text-sm font-medium leading-relaxed sm:text-base">
-              {product.description}
-            </p>
+            <div className="glass-inset relative z-10 rounded-2xl p-4">
+              <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                <span className="theme-text-accent text-[11px] font-extrabold uppercase tracking-wider">
+                  {selectedDelivery} · {activeAccessSpec.headline}
+                </span>
+                <span className="rounded-full bg-indigo-500/15 px-2.5 py-0.5 text-[10px] font-bold text-indigo-500">
+                  {activeTierDetails.devices}
+                </span>
+              </div>
+              <p
+                data-testid="active-access-description"
+                className="theme-text-secondary text-sm font-medium leading-relaxed"
+              >
+                {activeTierDetails.description}
+              </p>
+            </div>
 
             {/* Profile / Delivery Type Selector with Sliding layoutId Pill */}
             <div className="relative z-10">
@@ -506,54 +570,160 @@ export function ProductDetailClient({
                 </div>
               </div>
 
-              {/* Clean 3-Row Visual Mini-Comparison for Shared Profile vs. Personal Access */}
-              <div className="glass-inset mt-3 rounded-2xl p-3.5">
-                <div className="mb-2.5 flex items-center justify-between gap-2">
+              {/* 5-Row Visual Comparison for Shared Profile vs. Personal / Private Access */}
+              <div className="glass-inset mt-3 rounded-2xl p-3.5 sm:p-4">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <span className="theme-text-primary text-xs font-extrabold">
-                    Shared Profile vs. Personal Access
+                    Shared Profile vs. Personal / Private Access
                   </span>
-                  <span className="theme-text-accent text-[11px] font-bold">
-                    Active: {activeAccessSpec.shortLabel}
+                  <span className="theme-chip rounded-full px-2.5 py-0.5 text-[11px] font-bold">
+                    Selected: {activeAccessSpec.shortLabel}
                   </span>
                 </div>
 
+                {/* Column Headers with Active Column Highlight */}
+                <div className="mb-2 grid grid-cols-12 items-center gap-2 text-[11px] font-extrabold uppercase tracking-wider">
+                  <div className="theme-text-muted col-span-4">Feature</div>
+                  <div
+                    data-active-column={isSharedActive ? 'true' : 'false'}
+                    className={`col-span-4 rounded-xl px-2.5 py-1.5 text-center transition ${
+                      isSharedActive
+                        ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm'
+                        : 'theme-text-secondary'
+                    }`}
+                  >
+                    Shared Profile
+                  </div>
+                  <div
+                    data-active-column={!isSharedActive ? 'true' : 'false'}
+                    className={`col-span-4 rounded-xl px-2.5 py-1.5 text-center transition ${
+                      !isSharedActive
+                        ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm'
+                        : 'theme-text-secondary'
+                    }`}
+                  >
+                    {personalTierDetails.spec.shortLabel}
+                  </div>
+                </div>
+
                 <div className="divide-y divide-slate-400/15 text-xs">
-                  {/* Row 1: Devices */}
+                  {/* Row 1: Devices Allowed */}
                   <div className="grid grid-cols-12 items-center gap-2 py-2">
                     <div className="theme-text-muted col-span-4 flex items-center gap-1.5 font-bold">
                       <Laptop
                         className="theme-text-accent h-3.5 w-3.5 shrink-0"
                         aria-hidden="true"
                       />
-                      <span>Devices</span>
+                      <span>Devices Allowed</span>
                     </div>
-                    <div className="theme-text-secondary col-span-4 font-semibold">
-                      {comparisonPair[0]?.devices ?? '1 Screen at a time'}
+                    <div
+                      className={`col-span-4 rounded-lg px-2 py-1.5 ${
+                        isSharedActive
+                          ? 'bg-indigo-500/10 theme-text-primary font-bold ring-1 ring-indigo-500/30'
+                          : 'theme-text-secondary font-medium'
+                      }`}
+                    >
+                      {sharedTierDetails.devices}
                     </div>
-                    <div className="theme-text-primary col-span-4 font-bold">
-                      {comparisonPair[1]?.devices ?? activeAccessSpec.devices}
+                    <div
+                      className={`col-span-4 rounded-lg px-2 py-1.5 ${
+                        !isSharedActive
+                          ? 'bg-indigo-500/10 theme-text-primary font-bold ring-1 ring-indigo-500/30'
+                          : 'theme-text-secondary font-medium'
+                      }`}
+                    >
+                      {personalTierDetails.devices}
                     </div>
                   </div>
 
-                  {/* Row 2: PIN Lock */}
+                  {/* Row 2: Account & Password Control */}
                   <div className="grid grid-cols-12 items-center gap-2 py-2">
                     <div className="theme-text-muted col-span-4 flex items-center gap-1.5 font-bold">
                       <KeyRound
-                        className="h-3.5 w-3.5 shrink-0 text-emerald-500"
+                        className="h-3.5 w-3.5 shrink-0 text-amber-500"
                         aria-hidden="true"
                       />
-                      <span>PIN Lock</span>
+                      <span>Account Control</span>
                     </div>
-                    <div className="theme-text-secondary col-span-4 font-semibold">
-                      {comparisonPair[0]?.pinSecurity ?? 'PIN-Locked Profile'}
+                    <div
+                      className={`col-span-4 rounded-lg px-2 py-1.5 ${
+                        isSharedActive
+                          ? 'bg-indigo-500/10 theme-text-primary font-bold ring-1 ring-indigo-500/30'
+                          : 'theme-text-secondary font-medium'
+                      }`}
+                    >
+                      {sharedTierDetails.spec.control}
                     </div>
-                    <div className="theme-text-primary col-span-4 font-bold">
-                      {comparisonPair[1]?.pinSecurity ??
-                        activeAccessSpec.pinSecurity}
+                    <div
+                      className={`col-span-4 rounded-lg px-2 py-1.5 ${
+                        !isSharedActive
+                          ? 'bg-indigo-500/10 theme-text-primary font-bold ring-1 ring-indigo-500/30'
+                          : 'theme-text-secondary font-medium'
+                      }`}
+                    >
+                      {personalTierDetails.spec.control}
                     </div>
                   </div>
 
-                  {/* Row 3: Warranty */}
+                  {/* Row 3: PIN / Privacy */}
+                  <div className="grid grid-cols-12 items-center gap-2 py-2">
+                    <div className="theme-text-muted col-span-4 flex items-center gap-1.5 font-bold">
+                      <CheckCircle2
+                        className="h-3.5 w-3.5 shrink-0 text-emerald-500"
+                        aria-hidden="true"
+                      />
+                      <span>PIN / Privacy</span>
+                    </div>
+                    <div
+                      className={`col-span-4 rounded-lg px-2 py-1.5 ${
+                        isSharedActive
+                          ? 'bg-indigo-500/10 theme-text-primary font-bold ring-1 ring-indigo-500/30'
+                          : 'theme-text-secondary font-medium'
+                      }`}
+                    >
+                      {sharedTierDetails.spec.pinSecurity}
+                    </div>
+                    <div
+                      className={`col-span-4 rounded-lg px-2 py-1.5 ${
+                        !isSharedActive
+                          ? 'bg-indigo-500/10 theme-text-primary font-bold ring-1 ring-indigo-500/30'
+                          : 'theme-text-secondary font-medium'
+                      }`}
+                    >
+                      {personalTierDetails.spec.pinSecurity}
+                    </div>
+                  </div>
+
+                  {/* Row 4: Delivery Format */}
+                  <div className="grid grid-cols-12 items-center gap-2 py-2">
+                    <div className="theme-text-muted col-span-4 flex items-center gap-1.5 font-bold">
+                      <Zap
+                        className="h-3.5 w-3.5 shrink-0 text-violet-500"
+                        aria-hidden="true"
+                      />
+                      <span>Delivery Format</span>
+                    </div>
+                    <div
+                      className={`col-span-4 rounded-lg px-2 py-1.5 ${
+                        isSharedActive
+                          ? 'bg-indigo-500/10 theme-text-primary font-bold ring-1 ring-indigo-500/30'
+                          : 'theme-text-secondary font-medium'
+                      }`}
+                    >
+                      {sharedTierDetails.spec.deliveryFormat}
+                    </div>
+                    <div
+                      className={`col-span-4 rounded-lg px-2 py-1.5 ${
+                        !isSharedActive
+                          ? 'bg-indigo-500/10 theme-text-primary font-bold ring-1 ring-indigo-500/30'
+                          : 'theme-text-secondary font-medium'
+                      }`}
+                    >
+                      {personalTierDetails.spec.deliveryFormat}
+                    </div>
+                  </div>
+
+                  {/* Row 5: Warranty */}
                   <div className="grid grid-cols-12 items-center gap-2 pt-2">
                     <div className="theme-text-muted col-span-4 flex items-center gap-1.5 font-bold">
                       <ShieldCheck
@@ -562,12 +732,23 @@ export function ProductDetailClient({
                       />
                       <span>Warranty</span>
                     </div>
-                    <div className="theme-text-secondary col-span-4 font-semibold">
-                      {comparisonPair[0]?.warranty ??
-                        '100% Full-Term Replacement'}
+                    <div
+                      className={`col-span-4 rounded-lg px-2 py-1.5 ${
+                        isSharedActive
+                          ? 'bg-indigo-500/10 theme-text-primary font-bold ring-1 ring-indigo-500/30'
+                          : 'theme-text-secondary font-medium'
+                      }`}
+                    >
+                      {sharedTierDetails.spec.warranty}
                     </div>
-                    <div className="theme-text-primary col-span-4 font-bold">
-                      {comparisonPair[1]?.warranty ?? activeAccessSpec.warranty}
+                    <div
+                      className={`col-span-4 rounded-lg px-2 py-1.5 ${
+                        !isSharedActive
+                          ? 'bg-indigo-500/10 theme-text-primary font-bold ring-1 ring-indigo-500/30'
+                          : 'theme-text-secondary font-medium'
+                      }`}
+                    >
+                      {personalTierDetails.spec.warranty}
                     </div>
                   </div>
                 </div>
@@ -822,7 +1003,7 @@ export function ProductDetailClient({
                   setJustAdded(true);
                   addItem(product, activeVariant);
                 }}
-                className={`group/cart flex h-13 items-center justify-center gap-2 rounded-full px-6 text-sm font-bold transition-transform duration-150 ease-out active:scale-[0.97] ${
+                className={`group/cart flex h-13 items-center justify-center gap-2 rounded-full px-6 text-sm font-bold transition-transform duration-200 ease-out hover:-translate-y-0.5 active:scale-[0.97] ${
                   justAdded
                     ? 'bg-emerald-600 text-white shadow-md shadow-emerald-500/25'
                     : 'glass-sm theme-text-primary'
@@ -836,7 +1017,7 @@ export function ProductDetailClient({
                 ) : (
                   <>
                     <ShoppingCart
-                      className="h-4 w-4 transition-transform duration-150 group-hover/cart:scale-110"
+                      className="h-4 w-4 transition-transform duration-200 group-hover/cart:scale-110"
                       aria-hidden="true"
                     />
                     <span>Add to Cart</span>
@@ -847,10 +1028,10 @@ export function ProductDetailClient({
               <button
                 type="button"
                 onClick={handleBuyNow}
-                className="group/buy flex h-13 items-center justify-center gap-2 rounded-full bg-gradient-to-r from-indigo-600 via-violet-600 to-indigo-600 px-6 text-sm font-bold text-white shadow-lg shadow-indigo-500/30 transition-all duration-150 ease-out hover:shadow-xl active:scale-[0.97]"
+                className="brand-cta group/buy flex h-13 items-center justify-center gap-2 rounded-full px-6 text-sm font-bold text-white ring-1 ring-white/20 transition-transform duration-200 ease-out hover:-translate-y-0.5 active:scale-[0.97]"
               >
                 <Zap
-                  className="h-4 w-4 transition-transform duration-150 group-hover/buy:scale-110"
+                  className="h-4 w-4 transition-transform duration-200 group-hover/buy:scale-110"
                   aria-hidden="true"
                 />
                 <span>Buy Now with bKash</span>
@@ -883,9 +1064,12 @@ export function ProductDetailClient({
 
             <div className="relative z-10 grid grid-cols-1 gap-3 md:grid-cols-3">
               <a
-                href={settings.whatsapp_url}
+                href={safeExternalHref(
+                  settings.whatsapp_url,
+                  DEFAULT_SITE_SETTINGS.whatsapp_url
+                )}
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 className="glass-inset group flex items-center gap-2.5 rounded-2xl p-3 transition-transform duration-150 ease-out hover:-translate-y-0.5 active:scale-[0.98]"
               >
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-500 transition-transform group-hover:scale-110">
@@ -902,9 +1086,12 @@ export function ProductDetailClient({
               </a>
 
               <a
-                href={settings.facebook_url}
+                href={safeExternalHref(
+                  settings.facebook_url,
+                  DEFAULT_SITE_SETTINGS.facebook_url
+                )}
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 className="glass-inset group flex items-center gap-2.5 rounded-2xl p-3 transition-transform duration-150 ease-out hover:-translate-y-0.5 active:scale-[0.98]"
               >
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-500/15 text-blue-500 transition-transform group-hover:scale-110">
@@ -921,9 +1108,12 @@ export function ProductDetailClient({
               </a>
 
               <a
-                href={settings.telegram_url}
+                href={safeExternalHref(
+                  settings.telegram_url,
+                  DEFAULT_SITE_SETTINGS.telegram_url
+                )}
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 className="glass-inset group flex items-center gap-2.5 rounded-2xl p-3 transition-transform duration-150 ease-out hover:-translate-y-0.5 active:scale-[0.98]"
               >
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 text-sky-500 transition-transform group-hover:scale-110">

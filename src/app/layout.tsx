@@ -1,16 +1,17 @@
 import type { Metadata } from 'next';
 import { Plus_Jakarta_Sans } from 'next/font/google';
 import { Suspense } from 'react';
+import { AnnouncementBanner } from '@/components/layout/AnnouncementBanner';
 import { FloatingNavbar } from '@/components/layout/FloatingNavbar';
 import { Footer } from '@/components/layout/Footer';
 import { HideOnAdmin } from '@/components/layout/HideOnAdmin';
 import { TopProgressBar } from '@/components/layout/TopProgressBar';
-import { AmbientAuroraBackground } from '@/components/ui/AmbientAuroraBackground';
 import { AmbientDust } from '@/components/ui/AmbientDust';
 import { CelebrationToast } from '@/components/ui/CelebrationToast';
 import { FloatingSupport } from '@/components/ui/FloatingSupport';
 import { CartProvider } from '@/context/CartContext';
 import { getStorefrontData } from '@/lib/cms';
+import { buildValidatedThemeCss, resolveActiveTheme } from '@/lib/themes';
 import './globals.css';
 
 const plusJakartaSans = Plus_Jakarta_Sans({
@@ -47,12 +48,40 @@ export const metadata: Metadata = {
 
 const FOUC_THEME_SCRIPT = `try{var s=localStorage.getItem('color-scheme');var d=window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';var t=(s==='light'||s==='dark')?s:d;var r=document.documentElement;r.setAttribute('data-theme',t);r.classList.remove('light','dark');r.classList.add(t);r.style.colorScheme=t;var m=document.querySelector('meta[name="color-scheme"]');if(m){m.content=(s==='light'||s==='dark')?s:'light dark';}}catch(e){}`;
 
+async function StorefrontTopChrome() {
+  const { siteSettings } = await getStorefrontData();
+  const activeTheme = resolveActiveTheme(siteSettings);
+  const themeCss = buildValidatedThemeCss(activeTheme);
+  const defTheme = siteSettings.default_theme;
+  const themeSyncScript =
+    defTheme === 'light' || defTheme === 'dark'
+      ? `try{var s=localStorage.getItem('color-scheme');if(s!=='light'&&s!=='dark'){var r=document.documentElement;r.setAttribute('data-theme','${defTheme}');r.classList.remove('light','dark');r.classList.add('${defTheme}');r.style.colorScheme='${defTheme}';}}catch(e){}`
+      : null;
+
+  return (
+    <HideOnAdmin>
+      <style
+        id="digital-home-theme-vars"
+        data-active-theme-id={activeTheme.id}
+        dangerouslySetInnerHTML={{ __html: themeCss }}
+      />
+      {themeSyncScript && (
+        <script dangerouslySetInnerHTML={{ __html: themeSyncScript }} />
+      )}
+      <AnnouncementBanner siteSettings={siteSettings} />
+      <FloatingNavbar siteSettings={siteSettings} />
+    </HideOnAdmin>
+  );
+}
+
 async function StorefrontBottomChrome() {
   const { siteSettings, products } = await getStorefrontData();
   return (
     <HideOnAdmin>
       <Footer siteSettings={siteSettings} products={products} />
-      <FloatingSupport siteSettings={siteSettings} />
+      {siteSettings.show_floating_support !== false && (
+        <FloatingSupport siteSettings={siteSettings} />
+      )}
     </HideOnAdmin>
   );
 }
@@ -77,7 +106,6 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
           <Suspense fallback={null}>
             <TopProgressBar />
           </Suspense>
-          <AmbientAuroraBackground />
           <Suspense fallback={<AmbientDust />}>
             <HideOnAdmin>
               <AmbientDust />
@@ -89,22 +117,15 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
           >
             Skip to main content
           </a>
-          <Suspense fallback={null}>
-            <HideOnAdmin>
-              <FloatingNavbar />
-            </HideOnAdmin>
+          <Suspense
+            fallback={<div className="h-[72px] w-full" aria-hidden="true" />}
+          >
+            <StorefrontTopChrome />
           </Suspense>
           <main id="main-content" className="flex-1">
             {children}
           </main>
-          <Suspense
-            fallback={
-              <HideOnAdmin>
-                <Footer />
-                <FloatingSupport />
-              </HideOnAdmin>
-            }
-          >
+          <Suspense fallback={null}>
             <StorefrontBottomChrome />
           </Suspense>
           <CelebrationToast />
