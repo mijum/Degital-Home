@@ -22,11 +22,14 @@ import {
   upsertProductRecord,
 } from './cms-store';
 import {
+  DEFAULT_TTL_SECONDS,
   authenticateAdminCredentials,
   constantTimeEqual,
   getSessionCookieOptions,
+  getSessionTtlSeconds,
   hasLocalPasswordOverride,
   isWeakAdminPassword,
+  shouldRefreshRollingSession,
   signAdminSession,
   updateLocalAdminPassword,
   verifyAdminSession,
@@ -768,9 +771,87 @@ describe('Unit Tests — Production Environment Configuration & Validation', () 
         { envMap: supaOnlyEnv }
       );
       assert.equal(supaDenied.ok, false);
+
+      // Allowlisted email WITHOUT app_metadata.role === 'admin' must be rejected (RLS consistency)
+      globalThis.fetch = (async () =>
+        new Response(
+          JSON.stringify({
+            access_token: 'supabase-jwt-no-role',
+            user: {
+              email: 'ops-admin@digitalhome.bd',
+              app_metadata: { role: 'authenticated' },
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )) as typeof fetch;
+
+      const allowlistNoRoleDenied = await authenticateAdminCredentials(
+        { email: 'ops-admin@digitalhome.bd', password: 'StrongAdminPass!2026' },
+        { envMap: supaOnlyEnv }
+      );
+      assert.equal(allowlistNoRoleDenied.ok, false);
+
+      // Admin role whose email is outside configured ADMIN_EMAILS allowlist must be rejected
+      globalThis.fetch = (async () =>
+        new Response(
+          JSON.stringify({
+            access_token: 'supabase-jwt-other-email',
+            user: {
+              email: 'other-admin@digitalhome.bd',
+              app_metadata: { role: 'admin' },
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )) as typeof fetch;
+
+      const outsideAllowlistDenied = await authenticateAdminCredentials(
+        { email: 'other-admin@digitalhome.bd', password: 'StrongAdminPass!2026' },
+        { envMap: supaOnlyEnv }
+      );
+      assert.equal(outsideAllowlistDenied.ok, false);
     } finally {
       globalThis.fetch = originalFetch;
     }
+
+    // Verify Supabase session cookie TTL aligns with 1-hour JWT exp and rejects expired embedded JWT
+    const jwtHeader = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
+    const nowSec = Math.floor(Date.now() / 1000);
+    const jwtPayload1h = Buffer.from(JSON.stringify({ sub: 'admin-1', exp: nowSec + 3600 })).toString('base64url');
+    const supaJwt1h = `${jwtHeader}.${jwtPayload1h}.sig`;
+    const supaSession = {
+      sub: 'ops-admin@digitalhome.bd',
+      provider: 'supabase' as const,
+      supabaseAccessToken: supaJwt1h,
+    };
+    const alignedTtl = getSessionTtlSeconds(supaSession, DEFAULT_TTL_SECONDS);
+    assert.ok(alignedTtl > 3500 && alignedTtl <= 3600, `Expected TTL <= 3600s, got ${alignedTtl}`);
+
+    const signedSupaCookie = await signAdminSession(supaSession, alignedTtl, { envMap: supaOnlyEnv });
+    const verifiedSupa = await verifyAdminSession(signedSupaCookie, { envMap: supaOnlyEnv });
+    assert.ok(verifiedSupa);
+    assert.equal(shouldRefreshRollingSession(verifiedSupa), false);
+
+    // Expired embedded Supabase JWT must invalidate session even if outer cookie exp is still in future
+    const jwtPayloadExpired = Buffer.from(JSON.stringify({ sub: 'admin-1', exp: nowSec - 60 })).toString('base64url');
+    const expiredJwtCookie = await signAdminSession(
+      { sub: 'ops-admin@digitalhome.bd', provider: 'supabase', supabaseAccessToken: `${jwtHeader}.${jwtPayloadExpired}.sig` },
+      DEFAULT_TTL_SECONDS,
+      { envMap: { ...supaOnlyEnv } }
+    ).catch(() => null);
+    assert.equal(expiredJwtCookie, null);
+
+    const payloadB64 = Buffer.from(
+      JSON.stringify({
+        sub: 'ops-admin@digitalhome.bd',
+        provider: 'supabase',
+        supabaseAccessToken: `${jwtHeader}.${jwtPayloadExpired}.sig`,
+        exp: nowSec + 3600,
+      }),
+      'utf8'
+    ).toString('base64url');
+    const forgedExpiredJwtSig = createHmac('sha256', strongSecret).update(payloadB64).digest('base64url');
+    const rejectedExpiredJwt = await verifyAdminSession(`${payloadB64}.${forgedExpiredJwtSig}`, { envMap: supaOnlyEnv });
+    assert.equal(rejectedExpiredJwt, null);
 
     // Local password updates are rejected when Supabase Auth is active
     const updateDenied = await updateLocalAdminPassword(

@@ -14,6 +14,7 @@ import type { Order, OrderStatus } from '@/types/store';
 
 interface AdminOrdersClientProps {
   initialOrders: Order[];
+  verificationSeals?: Record<string, string>;
 }
 
 function escapeCsvCell(value: string | number): string {
@@ -24,7 +25,10 @@ function escapeCsvCell(value: string | number): string {
   return str;
 }
 
-export function AdminOrdersClient({ initialOrders }: AdminOrdersClientProps) {
+export function AdminOrdersClient({
+  initialOrders,
+  verificationSeals = {},
+}: AdminOrdersClientProps) {
   const router = useRouter();
   const [orders, setOrders] = useState<Order[]>(initialOrders);
   const [statusFilter, setStatusFilter] = useState<'all' | OrderStatus>('all');
@@ -386,7 +390,15 @@ export function AdminOrdersClient({ initialOrders }: AdminOrdersClientProps) {
                   </td>
                   <td className="theme-text-primary py-3.5 pr-3 font-extrabold">
                     <p>{order.order_number}</p>
-                    <p className="theme-text-muted text-[10px] font-medium">
+                    <p className="theme-text-muted font-mono text-[10px] font-semibold">
+                      {order.id}
+                    </p>
+                    {verificationSeals[order.id] && (
+                      <span className="mt-1 inline-flex rounded-full bg-indigo-500/12 px-2 py-0.5 font-mono text-[10px] font-extrabold text-indigo-600 ring-1 ring-indigo-500/25 dark:text-indigo-300">
+                        {verificationSeals[order.id]}
+                      </span>
+                    )}
+                    <p className="theme-text-muted mt-0.5 text-[10px] font-medium">
                       {new Date(order.created_at).toLocaleDateString('en-BD')}
                     </p>
                   </td>

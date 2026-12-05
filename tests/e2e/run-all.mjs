@@ -176,6 +176,9 @@ async function main() {
           ADMIN_SESSION_SECRET: strongTestSecret,
           ALLOW_LOCAL_ADMIN_FALLBACK: 'true',
           ADMIN_PASSWORD: strongTestPassword,
+          NEXT_PUBLIC_SUPABASE_URL: 'none',
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: 'none',
+          SUPABASE_SERVICE_ROLE_KEY: 'none',
         },
       });
 

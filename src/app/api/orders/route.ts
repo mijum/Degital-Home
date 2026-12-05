@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import {
   computeVerifiedCouponDiscountBdt,
@@ -6,6 +5,11 @@ import {
   readPublicCmsSnapshot,
 } from '../../../../backend/lib/cms-store';
 import { verifySameOrigin } from '../../../../backend/lib/csrf';
+import {
+  computeOrderVerificationSeal,
+  generateUniqueInvoiceId,
+  generateUniqueOrderId,
+} from '../../../../backend/lib/order-verification';
 import {
   consumeRateLimit,
   extractClientIp,
@@ -205,10 +209,8 @@ export async function POST(request: Request) {
   const serverTotalBdt = Math.max(1, serverSubtotalBdt - verifiedDiscountBdt);
 
   const createdAt = new Date().toISOString();
-  const stamp = createdAt.slice(2, 10).replace(/-/g, '');
-  const shortRand = randomUUID().slice(0, 6).toUpperCase();
-  const orderId = `ord_${randomUUID().replace(/-/g, '').slice(0, 16)}`;
-  const referenceCode = `DH-${stamp}-${shortRand}`;
+  const orderId = generateUniqueOrderId();
+  const referenceCode = generateUniqueInvoiceId(createdAt);
 
   const customerEmail =
     typeof rawBody.customer_email === 'string'
@@ -246,12 +248,21 @@ export async function POST(request: Request) {
 
   try {
     const saved = await createOrderRecord(cleanOrder);
+    const verificationCode = computeOrderVerificationSeal({
+      orderId: saved.id,
+      referenceCode: saved.order_number,
+      totalBdt: saved.total_bdt,
+      paymentMethod: saved.payment_method,
+      transactionId: saved.transaction_id,
+      whatsappNumber: saved.whatsapp_number,
+    });
     // Minimal safe confirmation payload — zero PII echo, zero admin notes, zero internal metadata
     return NextResponse.json(
       {
         ok: true,
         orderId: saved.id,
         referenceCode: saved.order_number,
+        verificationCode,
         status: 'pending',
         totalBdt: saved.total_bdt,
         createdAt: saved.created_at,

@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { motion, useReducedMotion } from 'framer-motion';
 import {
   ArrowLeft,
@@ -49,6 +50,7 @@ export function ProductDetailClient({
   siteSettings,
 }: ProductDetailClientProps) {
   const settings = siteSettings ?? DEFAULT_SITE_SETTINGS;
+  const router = useRouter();
   const { addItem, setIsCartOpen } = useCart();
   const shouldReduceMotion = Boolean(useReducedMotion());
   const [showFullComparison, setShowFullComparison] = useState(false);
@@ -143,8 +145,9 @@ export function ProductDetailClient({
   );
 
   const handleBuyNow = () => {
-    addItem(product, activeVariant);
-    setIsCartOpen(true);
+    addItem(product, activeVariant, { silent: true });
+    setIsCartOpen(false);
+    router.push('/checkout');
   };
 
   return (

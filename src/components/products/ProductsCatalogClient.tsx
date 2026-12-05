@@ -1,7 +1,8 @@
 'use client';
 
-import React, { memo, useEffect, useMemo, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
 import {
   ArrowRight,
@@ -267,7 +268,17 @@ interface ProductsCatalogClientProps {
 export function ProductsCatalogClient({
   products = PRODUCTS,
 }: ProductsCatalogClientProps) {
-  const { addItem, searchQuery, setSearchQuery } = useCart();
+  const router = useRouter();
+  const { addItem, setIsCartOpen, searchQuery, setSearchQuery } = useCart();
+
+  const handleBuyNow = useCallback(
+    (product: Product) => {
+      addItem(product, undefined, { silent: true });
+      setIsCartOpen(false);
+      router.push('/checkout');
+    },
+    [addItem, router, setIsCartOpen]
+  );
   const [selectedCategory, setSelectedCategory] =
     useState<CategoryFilter>('All');
   const [sortMode, setSortMode] = useState<SortMode>('popular');
@@ -526,7 +537,7 @@ export function ProductsCatalogClient({
                         ? getCatalogBentoSpan(idx, visibleProducts.length)
                         : ''
                     }
-                    onAdd={addItem}
+                    onAdd={handleBuyNow}
                   />
                 ))}
               </div>

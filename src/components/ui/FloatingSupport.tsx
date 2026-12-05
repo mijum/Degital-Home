@@ -49,7 +49,7 @@ export function FloatingSupport({ siteSettings }: FloatingSupportProps) {
   return (
     <div
       ref={wrapperRef}
-      className="fixed bottom-5 left-4 z-40 flex flex-col items-start sm:left-6"
+      className="print:hidden fixed bottom-5 left-4 z-40 flex flex-col items-start sm:left-6"
     >
       {isOpen && (
         <motion.div

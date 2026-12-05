@@ -307,8 +307,53 @@ export function getSessionCookieOptions(maxAge = DEFAULT_TTL_SECONDS) {
 }
 
 export function shouldRefreshRollingSession(session: AdminSessionPayload): boolean {
+  if (session.provider === 'supabase') {
+    return false;
+  }
   const remaining = session.exp - Math.floor(Date.now() / 1000);
   return remaining > 0 && remaining <= ROLLING_REFRESH_THRESHOLD_SECONDS;
+}
+
+export function extractJwtExpirationSeconds(jwt: string): number | null {
+  const parts = jwt.split('.');
+  if (parts.length !== 3 || !parts[1]) return null;
+  try {
+    const json = Buffer.from(parts[1], 'base64url').toString('utf8');
+    const parsed: unknown = JSON.parse(json);
+    if (
+      typeof parsed === 'object' &&
+      parsed !== null &&
+      !Array.isArray(parsed)
+    ) {
+      const exp = (parsed as Record<string, unknown>).exp;
+      if (typeof exp === 'number' && Number.isFinite(exp) && exp > 0) {
+        return Math.floor(exp);
+      }
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export function getSessionTtlSeconds(
+  payload: Omit<AdminSessionPayload, 'exp'>,
+  requestedTtl = DEFAULT_TTL_SECONDS
+): number {
+  const baseTtl =
+    Number.isFinite(requestedTtl) && requestedTtl > 0
+      ? Math.floor(requestedTtl)
+      : DEFAULT_TTL_SECONDS;
+
+  if (payload.provider === 'supabase' && payload.supabaseAccessToken) {
+    const jwtExp = extractJwtExpirationSeconds(payload.supabaseAccessToken);
+    if (jwtExp !== null) {
+      const remaining = jwtExp - Math.floor(Date.now() / 1000);
+      return remaining > 0 ? Math.min(baseTtl, remaining) : 0;
+    }
+  }
+
+  return baseTtl;
 }
 
 export async function signAdminSession(
@@ -318,10 +363,10 @@ export async function signAdminSession(
 ): Promise<string> {
   const secret = getSigningSecret(options?.envMap);
   const credentialsPath = options?.credentialsPath ?? CREDENTIALS_PATH;
-  const normalizedTtl =
-    Number.isFinite(ttlSeconds) && ttlSeconds > 0
-      ? Math.floor(ttlSeconds)
-      : DEFAULT_TTL_SECONDS;
+  const normalizedTtl = getSessionTtlSeconds(payload, ttlSeconds);
+  if (normalizedTtl <= 0) {
+    throw new Error('Upstream Supabase access token has expired.');
+  }
 
   const nowSeconds = Math.floor(Date.now() / 1000);
   const resolvedVer =
@@ -400,6 +445,19 @@ export async function verifyAdminSession(
       candidate.exp <= Math.floor(Date.now() / 1000)
     ) {
       return null;
+    }
+
+    if (candidate.provider === 'supabase') {
+      if (
+        typeof candidate.supabaseAccessToken !== 'string' ||
+        candidate.supabaseAccessToken.length === 0
+      ) {
+        return null;
+      }
+      const jwtExp = extractJwtExpirationSeconds(candidate.supabaseAccessToken);
+      if (jwtExp !== null && jwtExp <= Math.floor(Date.now() / 1000)) {
+        return null;
+      }
     }
 
     // Enforce forced session invalidation when local password version advances
@@ -513,10 +571,11 @@ export async function authenticateAdminCredentials(
         if (data.access_token) {
           const allowlistedEmails = getAllowlistedAdminEmails(options?.envMap);
           const userEmail = (data.user?.email || trimmedEmail).toLowerCase();
-          const isAdmin =
-            data.user?.app_metadata?.role === 'admin' ||
-            (allowlistedEmails.length > 0 &&
-              allowlistedEmails.includes(userEmail));
+          const hasAdminRole = data.user?.app_metadata?.role === 'admin';
+          const emailAllowed =
+            allowlistedEmails.length === 0 ||
+            allowlistedEmails.includes(userEmail);
+          const isAdmin = hasAdminRole && emailAllowed;
 
           if (!isAdmin) {
             return {

@@ -24,7 +24,7 @@ export function AnnouncementBanner({
   const isExternal = href.startsWith('https://');
 
   return (
-    <div className="mx-auto max-w-7xl px-3 pt-2 sm:px-6">
+    <div className="print:hidden mx-auto max-w-7xl px-3 pt-2 sm:px-6">
       <div className="glass-sm flex items-center justify-between gap-2 rounded-full px-3.5 py-1.5 text-xs font-bold">
         <div className="flex min-w-0 flex-1 items-center justify-center gap-2">
           <Sparkles

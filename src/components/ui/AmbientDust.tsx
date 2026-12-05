@@ -58,7 +58,7 @@ export function AmbientDust() {
     <div
       aria-hidden="true"
       data-testid="ambient-dust-layer"
-      className="pointer-events-none fixed inset-0 -z-10 overflow-hidden select-none"
+      className="print:hidden pointer-events-none fixed inset-0 -z-10 overflow-hidden select-none"
     >
       {/* Vibrant pastel-to-vivid aurora mesh orbs shining through translucent glass */}
       <div

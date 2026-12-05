@@ -274,28 +274,32 @@ export async function readPublicCmsSnapshot(): Promise<{
     }
 
     const fallback = buildSeedSnapshot();
+    const remoteProducts = Array.isArray(productsRes.data)
+      ? productsRes.data
+          .map((p) => sanitizeProduct(p))
+          .filter((p): p is Product => p !== null)
+      : [];
+    const remoteReviews = Array.isArray(reviewsRes.data)
+      ? reviewsRes.data
+          .map((r) => sanitizeReview(r))
+          .filter((r): r is Review => r !== null)
+      : [];
+    const remoteFaqs = Array.isArray(faqsRes.data)
+      ? faqsRes.data
+          .map((f) => sanitizeFaq(f))
+          .filter((f): f is FaqItem => f !== null)
+      : [];
+
     return {
       source: 'supabase',
       data: {
         site_settings: settingsRes.data?.[0]
           ? sanitizeSiteSettings(settingsRes.data[0], DEFAULT_SITE_SETTINGS)
           : fallback.site_settings,
-        products: Array.isArray(productsRes.data)
-          ? productsRes.data
-              .map((p) => sanitizeProduct(p))
-              .filter((p): p is Product => p !== null)
-          : [],
+        products: remoteProducts.length > 0 ? remoteProducts : fallback.products,
         orders: [],
-        reviews: Array.isArray(reviewsRes.data)
-          ? reviewsRes.data
-              .map((r) => sanitizeReview(r))
-              .filter((r): r is Review => r !== null)
-          : [],
-        faqs: Array.isArray(faqsRes.data)
-          ? faqsRes.data
-              .map((f) => sanitizeFaq(f))
-              .filter((f): f is FaqItem => f !== null)
-          : [],
+        reviews: remoteReviews.length > 0 ? remoteReviews : fallback.reviews,
+        faqs: remoteFaqs.length > 0 ? remoteFaqs : fallback.faqs,
         coupons: [],
       },
     };

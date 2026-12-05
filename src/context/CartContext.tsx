@@ -27,7 +27,11 @@ interface CartContextValue {
   setSearchQuery: (query: string) => void;
   isCartOpen: boolean;
   setIsCartOpen: (open: boolean) => void;
-  addItem: (product: Product, variant?: PlanVariant) => void;
+  addItem: (
+    product: Product,
+    variant?: PlanVariant,
+    options?: { silent?: boolean }
+  ) => void;
   removeItem: (itemId: string) => void;
   updateQuantity: (itemId: string, quantity: number) => void;
   clearCart: () => void;
@@ -132,46 +136,55 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     [items]
   );
 
-  const addItem = useCallback((product: Product, chosenVariant?: PlanVariant) => {
-    storageEnabled = true;
-    const variant = chosenVariant ?? getDefaultVariant(product);
-    const itemId = `${product.id}:${variant.id}`;
-    const current = readPersistedCart();
-    const existing = current.find((i) => i.id === itemId);
+  const addItem = useCallback(
+    (
+      product: Product,
+      chosenVariant?: PlanVariant,
+      options?: { silent?: boolean }
+    ) => {
+      storageEnabled = true;
+      const variant = chosenVariant ?? getDefaultVariant(product);
+      const itemId = `${product.id}:${variant.id}`;
+      const current = readPersistedCart();
+      const existing = current.find((i) => i.id === itemId);
 
-    const nextItems = existing
-      ? current.map((i) =>
-          i.id === itemId ? { ...i, quantity: i.quantity + 1 } : i
-        )
-      : [
-          ...current,
-          {
-            id: itemId,
-            product_id: product.id,
-            slug: product.slug,
-            product_name: product.name,
-            variant_id: variant.id,
-            variant_label: variant.label,
-            price_bdt: variant.price_bdt,
-            quantity: 1,
-            brand_gradient: product.brand_gradient,
-            icon_key: product.icon_key,
-            ...(product.icon_url ? { icon_url: product.icon_url } : {}),
-          },
-        ];
+      const nextItems = existing
+        ? current.map((i) =>
+            i.id === itemId ? { ...i, quantity: i.quantity + 1 } : i
+          )
+        : [
+            ...current,
+            {
+              id: itemId,
+              product_id: product.id,
+              slug: product.slug,
+              product_name: product.name,
+              variant_id: variant.id,
+              variant_label: variant.label,
+              price_bdt: variant.price_bdt,
+              quantity: 1,
+              brand_gradient: product.brand_gradient,
+              icon_key: product.icon_key,
+              ...(product.icon_url ? { icon_url: product.icon_url } : {}),
+            },
+          ];
 
-    writeCartToStorage(nextItems);
-    const nextCount = nextItems.reduce((acc, item) => acc + item.quantity, 0);
+      writeCartToStorage(nextItems);
+      const nextCount = nextItems.reduce((acc, item) => acc + item.quantity, 0);
 
-    setCelebration({
-      id: Date.now(),
-      productName: product.name,
-      variantLabel: variant.label,
-      priceBDT: variant.price_bdt,
-      totalItems: nextCount,
-    });
-    setBadgePulseKey((k) => k + 1);
-  }, []);
+      if (!options?.silent) {
+        setCelebration({
+          id: Date.now(),
+          productName: product.name,
+          variantLabel: variant.label,
+          priceBDT: variant.price_bdt,
+          totalItems: nextCount,
+        });
+      }
+      setBadgePulseKey((k) => k + 1);
+    },
+    []
+  );
 
   const removeItem = useCallback((itemId: string) => {
     const current = readPersistedCart();

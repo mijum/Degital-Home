@@ -112,8 +112,9 @@ describe('Tier 4 — Real-World End-to-End Scenarios (Headless Chrome/Edge CDP)'
     });
     await browser.reload();
 
-    // Add item from PopularStrip ("Buy" CTA triggers CartContext addItem + confetti toast)
-    await browser.clickByText('#popular-plans article button', 'Buy');
+    // Add item from product detail ("Add to Cart" triggers CartContext addItem + confetti toast)
+    await browser.goto(`${BASE_URL}/products/netflix-premium`);
+    await browser.clickByText('button', 'Add to Cart');
     await browser.waitForFunction(() => {
       const toast = document.querySelector('#cart-celebration-toast');
       return Boolean(toast && (toast.textContent || '').includes('Added to Cart!'));
@@ -143,6 +144,71 @@ describe('Tier 4 — Real-World End-to-End Scenarios (Headless Chrome/Edge CDP)'
     );
 
     assertZeroBrowserErrors(browser, 'T4-S2 Cart & Confetti');
+  });
+
+  it('T4-S2b: Dedicated /checkout Page, Order Submission & Printable Invoice + WhatsApp Flow', async () => {
+    const snap = captureStoreSnapshot();
+    try {
+      browser.clearErrors();
+      await browser.goto(`${BASE_URL}/`);
+      await browser.evaluate(() => {
+        localStorage.removeItem('digital_home_cart_v1');
+      });
+
+      // 1. Direct visit to /checkout with empty cart renders clean empty-cart card
+      await browser.goto(`${BASE_URL}/checkout`);
+      await browser.waitForSelector('[data-testid="empty-checkout-card"]');
+
+      // 2. Clicking "Buy" on homepage PopularStrip routes directly to /checkout
+      await browser.goto(`${BASE_URL}/`);
+      await browser.clickByText('#popular-plans article button', 'Buy');
+      await browser.waitForFunction(() => window.location.pathname === '/checkout', 8000);
+
+      // Cart slide-over drawer must NOT be open on /checkout
+      const drawerOpen = await browser.evaluate(() =>
+        Boolean(document.querySelector('dialog[open]'))
+      );
+      assert.equal(drawerOpen, false, 'Expected cart drawer to stay closed on /checkout');
+
+      // 3. Fill checkout form (leaving optional coupon_code empty) and submit -> saves order & renders Invoice card
+      await browser.waitForSelector('input[name="customer_name"]');
+      await browser.fill('input[name="customer_name"]', 'Checkout E2E Buyer');
+      await browser.fill('input[name="whatsapp_number"]', '01712345678');
+      await browser.fill('input[name="transaction_id"]', 'E2ETRX998877');
+      await browser.fill('input[name="sender_number"]', '01712345678');
+      await browser.fill('input[name="customer_email"]', 'buyer@example.com');
+      await browser.click('button[type="submit"]');
+
+      await browser.waitForSelector('[data-testid="order-invoice-card"]', 10000);
+      const invoiceCheck = await browser.evaluate(() => {
+        const card = document.querySelector('[data-testid="order-invoice-card"]');
+        const text = card?.textContent || '';
+        const waLink = card?.querySelector('a[href^="https://wa.me/"]')?.getAttribute('href') || '';
+        const hasDownloadBtn = Array.from(card?.querySelectorAll('button') || []).some((b) =>
+          (b.textContent || '').includes('Download Invoice')
+        );
+        return { text, waLink, hasDownloadBtn };
+      });
+
+      assert.match(invoiceCheck.text, /Invoice #DH-\d{6}-[A-F0-9]{8}/);
+      assert.match(invoiceCheck.text, /Order ID:\s*ord_[a-f0-9]{16}/);
+      assert.match(invoiceCheck.text, /Seal:\s*VRF-[A-F0-9]{4}-[A-F0-9]{4}/);
+      assert.match(invoiceCheck.text, /Checkout E2E Buyer/);
+      assert.match(invoiceCheck.text, /E2ETRX998877/);
+      assert.match(invoiceCheck.text, /Pending Verification/i);
+      assert.equal(invoiceCheck.hasDownloadBtn, true, 'Expected Download Invoice button');
+      assert.ok(
+        invoiceCheck.waLink.startsWith('https://wa.me/') &&
+          invoiceCheck.waLink.includes('ORDER%20INVOICE') &&
+          invoiceCheck.waLink.includes('Verification%20Seal') &&
+          invoiceCheck.waLink.includes('Order%20ID'),
+        `Expected WhatsApp invoice link with Order ID & Verification Seal, got: ${invoiceCheck.waLink}`
+      );
+
+      assertZeroBrowserErrors(browser, 'T4-S2b Dedicated Checkout & Invoice');
+    } finally {
+      restoreStoreSnapshot(snap);
+    }
   });
 
   it('T4-S3: Admin Auth Lifecycle in Headless Browser (redirect -> login -> KPI -> logout -> 401)', async () => {
@@ -369,6 +435,7 @@ describe('Tier 4 — Real-World End-to-End Scenarios (Headless Chrome/Edge CDP)'
       '/',
       '/products',
       '/products/netflix-premium',
+      '/checkout',
       '/admin/login',
       '/admin',
       '/admin/products',

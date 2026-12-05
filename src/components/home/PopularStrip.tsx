@@ -1,7 +1,8 @@
 'use client';
 
-import React, { memo, useEffect, useMemo, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   ArrowRight,
   Check,
@@ -249,7 +250,17 @@ interface PopularStripProps {
 }
 
 export function PopularStrip({ products = PRODUCTS }: PopularStripProps) {
-  const { addItem, searchQuery, setSearchQuery } = useCart();
+  const router = useRouter();
+  const { addItem, setIsCartOpen, searchQuery, setSearchQuery } = useCart();
+
+  const handleBuyNow = useCallback(
+    (product: Product) => {
+      addItem(product, undefined, { silent: true });
+      setIsCartOpen(false);
+      router.push('/checkout');
+    },
+    [addItem, router, setIsCartOpen]
+  );
 
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -331,7 +342,7 @@ export function PopularStrip({ products = PRODUCTS }: PopularStripProps) {
               idx={idx}
               isHeroBento={filteredProducts.length <= 3 || idx < 2}
               spanClass={getBentoSpanClass(idx, filteredProducts.length)}
-              onAdd={addItem}
+              onAdd={handleBuyNow}
             />
           ))}
         </div>

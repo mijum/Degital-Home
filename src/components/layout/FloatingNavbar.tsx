@@ -624,18 +624,20 @@ export function FloatingNavbar({ siteSettings }: { siteSettings?: SiteSettings }
                 >
                   Clear
                 </button>
-                <Link
-                  href="/products"
-                  prefetch={true}
-                  onClick={() => setIsCartOpen(false)}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsCartOpen(false);
+                    router.push('/checkout');
+                  }}
                   className="group flex flex-1 items-center justify-center gap-2 rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 px-5 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/25 transition-transform duration-200 ease-out hover:-translate-y-0.5 hover:from-indigo-500 hover:to-violet-500 active:scale-[0.97]"
                 >
-                  <span>Continue to Plans</span>
+                  <span>Proceed to Checkout</span>
                   <ArrowRight
                     className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1"
                     aria-hidden="true"
                   />
-                </Link>
+                </button>
               </div>
             </div>
           )}

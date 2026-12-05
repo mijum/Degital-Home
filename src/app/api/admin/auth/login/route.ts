@@ -4,6 +4,7 @@ import {
   DEFAULT_TTL_SECONDS,
   authenticateAdminCredentials,
   getSessionCookieOptions,
+  getSessionTtlSeconds,
   signAdminSession,
 } from '../../../../../../backend/lib/auth';
 import { verifySameOrigin } from '../../../../../../backend/lib/csrf';
@@ -150,9 +151,20 @@ export async function POST(request: Request) {
     }
   }
 
+  const sessionTtl = getSessionTtlSeconds(
+    result.session,
+    DEFAULT_TTL_SECONDS
+  );
+  if (sessionTtl <= 0) {
+    return NextResponse.json(
+      { error: 'Upstream authentication token expired.' },
+      { status: 401 }
+    );
+  }
+
   let token: string;
   try {
-    token = await signAdminSession(result.session, DEFAULT_TTL_SECONDS);
+    token = await signAdminSession(result.session, sessionTtl);
   } catch {
     return NextResponse.json(
       { error: 'Server authentication configuration error.' },
@@ -171,7 +183,7 @@ export async function POST(request: Request) {
   response.cookies.set(
     ADMIN_COOKIE_NAME,
     token,
-    getSessionCookieOptions(DEFAULT_TTL_SECONDS)
+    getSessionCookieOptions(sessionTtl)
   );
 
   return response;

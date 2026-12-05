@@ -87,13 +87,13 @@
     - `backend/supabase/STAGING_CHECKLIST.md` — isolated staging setup checklist (uses gitignored `.env.staging.local` or runtime env vars; never alters `.env.local`).
     - `backend/supabase/verify_staging.sql` — read-only SQL verification queries for all 7 tables, `site_settings` 34-column check, constraints, indexes, 3 `updated_at` triggers, helper `search_path`, and RLS policies.
     - `tests/staging/supabase-staging.mjs` — non-mocked Supabase staging integration suite (`DB-STG-01`–`DB-STG-06`) gated behind `STAGING_SUPABASE_APPROVED=true` and dedicated staging configuration.
-- **Missing tasks (Live Staging Integration Pending User Approval & Config):**
-  - No dedicated staging Supabase project URL, anon/service-role keys, or explicit staging connection approval have been supplied yet; live staging execution (`DB-STG-01`–`DB-STG-06`) has **not** run.
+- **Missing tasks (Live Staging Integration Blocked — Missing `.env.staging.local`):**
+  - `node --test tests/staging/supabase-staging.mjs` was executed and exited with code `2` (`BLOCKED`) because `.env.staging.local` does not exist in the workspace root and staging environment variables (`STAGING_SUPABASE_APPROVED`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `STAGING_ADMIN_EMAIL`, `STAGING_ADMIN_PASSWORD`) are not set in `process.env`. Live staging tests (`DB-STG-01`–`DB-STG-06`) have **not** run.
   - Application upload endpoints (`/api/admin/upload`, `/api/admin/media`) still read/write local `backend/data/uploads/` rather than persisting metadata into `public.media` + Supabase Storage (`public.media` table + RLS are verified directly via PostgREST in `DB-STG-05`).
 - **Issues and risks:**
-  - **Mocked vs. Live Separation:** Milestone 3 DAL tests (`backend/lib/security.test.ts`) used stubbed `fetch` and cannot serve as proof of live PostgreSQL/PostgREST/Supabase Auth behavior until `tests/staging/supabase-staging.mjs` runs against a dedicated staging project.
-  - **JWT Expiry Mismatch (`backend/lib/auth.ts:528-535`):** `dh_admin_session` cookie uses an 8-hour TTL (`DEFAULT_TTL_SECONDS = 28800`), whereas Supabase Auth `access_token` defaults to 1 hour (`3600s`) without refresh-token renewal; long admin sessions will encounter `401` PostgREST responses once the Supabase JWT expires.
-  - **Allowlist vs. RLS Alignment (`backend/lib/auth.ts:516-519`):** `ADMIN_EMAILS` permits app login even without `app_metadata.role = 'admin'`, while RLS strictly requires `app_metadata.role = 'admin'`. Staging/prod admin accounts must always carry `app_metadata.role = 'admin'`.
+  - **Mocked vs. Live Separation:** Milestone 3/4 DAL & Auth tests (`backend/lib/security.test.ts`) used stubbed `fetch` and cannot serve as proof of live PostgreSQL/PostgREST/Supabase Auth behavior until `tests/staging/supabase-staging.mjs` runs against the dedicated staging project.
+  - **Resolved — JWT TTL Alignment (`backend/lib/auth.ts`, `src/app/api/admin/auth/login/route.ts`):** Added `extractJwtExpirationSeconds()` and `getSessionTtlSeconds()` so `dh_admin_session` cookie `Max-Age` and `exp` are clamped to the embedded Supabase JWT `exp` (e.g. `<= 3600s` instead of `28800s`), `verifyAdminSession()` rejects sessions whose embedded Supabase `access_token` JWT has expired, and `shouldRefreshRollingSession()` returns `false` for `supabase` sessions.
+  - **Resolved — Allowlist vs. RLS Consistency (`backend/lib/auth.ts`):** Updated `authenticateAdminCredentials()` to require `app_metadata.role === 'admin'` AND (when `ADMIN_EMAILS` is set) membership in `ADMIN_EMAILS`, matching PostgreSQL RLS policies.
 
 ### 8. Authentication & Authorization — **Complete**
 - **Evidence found:**
@@ -123,10 +123,10 @@
     - Tier 3 (`tests/e2e/tier3-combinations.mjs`): **21/21 passed** (production matrix checks `T3-12`–`T3-16D`, conflict & malformed TOTP fail-closed startup, concurrency, CSP).
     - Tier 4 (`tests/e2e/tier4-scenarios.mjs`): **7/7 passed** (`T4-S1`–`T4-S7` covering storefront navigation, `"Buy"` cart/confetti drawer flow, admin login/dashboard KPI/logout, product CRUD + toggle + delete, settings/review/FAQ lifecycle + immediate storefront reflection via `revalidateTag(..., { expire: 0 })`, order status persistence, all-9-page header/redirect regression, and byte-exact store restoration).
   - `backend/lib/security.test.ts`: **27/27 passed across 9/9 suites** (`0` failed, `0` skipped against live `next start`), using mocked `fetch` for Supabase DAL tests (not proof of live database execution).
-  - `tests/staging/supabase-staging.mjs`: Prepared for real live Supabase staging (`DB-STG-01`–`DB-STG-06`); **not yet executed** (safely blocked until `STAGING_SUPABASE_APPROVED=true` and dedicated staging configuration are provided).
-  - `npx tsc --noEmit`, `npm run lint`, and `npm run build` (`43/43` routes) all exited `0` with `0` warnings.
+  - `tests/staging/supabase-staging.mjs`: Executed with `node --test tests/staging/supabase-staging.mjs` and exited `2` (`BLOCKED`: `.env.staging.local` not present on disk in workspace root and staging env vars unset in `process.env`). Real Supabase staging tests (`DB-STG-01`–`DB-STG-06`) remain pending until `.env.staging.local` is saved in the project root.
+  - `npx tsc --noEmit`, `npm run lint`, and `npm run build` (`43/43` routes) all exited `0` with `0` warnings after Milestone 4 auth alignment changes.
 - **Missing tasks:**
-  - Live Supabase staging integration execution (`node --test tests/staging/supabase-staging.mjs`) once the user provides a dedicated staging project and explicit approval.
+  - Create `.env.staging.local` in `c:\Users\mreal\Documents\My servise\Demo-1\.env.staging.local` (with `STAGING_SUPABASE_APPROVED=true` and staging Supabase keys) and execute `node --test tests/staging/supabase-staging.mjs`.
   - Optional `"test"` npm script in `package.json` to wrap `tests/e2e/run-all.mjs` + `security.test.ts`.
 - **Issues and risks:** `backend/lib/security.test.ts` requires a TypeScript -> CommonJS compile + `@/*` module resolver shim to run under Node 22.
 
