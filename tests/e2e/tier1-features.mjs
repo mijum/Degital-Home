@@ -411,41 +411,36 @@ describe('Tier 1 — F5: Login IP Rate Limiting', () => {
 });
 
 describe('Tier 1 — F6: Supabase RLS Hardening', () => {
-  const TABLES = ['site_settings', 'products', 'orders', 'reviews', 'faqs'];
-  const schema1 = fs.readFileSync(path.join(PROJECT_ROOT, 'supabase', 'schema.sql'), 'utf8');
-  const schema2 = fs.readFileSync(path.join(PROJECT_ROOT, 'backend', 'supabase', 'schema.sql'), 'utf8');
+  const TABLES = ['site_settings', 'products', 'orders', 'reviews', 'faqs', 'coupons', 'media'];
+  const canonicalSchema = fs.readFileSync(path.join(PROJECT_ROOT, 'backend', 'supabase', 'schema.sql'), 'utf8');
 
-  it('T1-F6-01: supabase/schema.sql enables RLS on all 5 tables', () => {
+  it('T1-F6-01: Consolidates duplicate root supabase/schema.sql into canonical backend/supabase/schema.sql', () => {
+    assert.equal(fs.existsSync(path.join(PROJECT_ROOT, 'supabase', 'schema.sql')), false);
+    assert.ok(canonicalSchema.length > 100);
+  });
+
+  it('T1-F6-02: backend/supabase/schema.sql enables RLS on all 7 tables', () => {
     for (const tbl of TABLES) {
-      assert.match(schema1, new RegExp(`alter\\s+table\\s+(?:public\\.)?${tbl}\\s+enable\\s+row\\s+level\\s+security`, 'i'));
+      assert.match(canonicalSchema, new RegExp(`alter\\s+table\\s+(?:public\\.)?${tbl}\\s+enable\\s+row\\s+level\\s+security`, 'i'));
     }
   });
 
-  it('T1-F6-02: backend/supabase/schema.sql enables RLS on all 5 tables', () => {
-    for (const tbl of TABLES) {
-      assert.match(schema2, new RegExp(`alter\\s+table\\s+(?:public\\.)?${tbl}\\s+enable\\s+row\\s+level\\s+security`, 'i'));
-    }
+  it('T1-F6-03: backend/supabase/schema.sql has zero permissive "for all to authenticated using (true)" policies', () => {
+    assert.doesNotMatch(canonicalSchema, /for\s+all\s+to\s+authenticated\s+using\s*\(\s*true\s*\)/i);
   });
 
-  it('T1-F6-03: supabase/schema.sql has zero permissive "for all to authenticated using (true)" policies', () => {
-    assert.doesNotMatch(schema1, /for\s+all\s+to\s+authenticated\s+using\s*\(\s*true\s*\)/i);
+  it('T1-F6-04: Canonical schema defines service-role-only atomic order+coupon RPC', () => {
+    assert.match(canonicalSchema, /create\s+or\s+replace\s+function\s+public\.create_order_with_coupon_atomic\(/i);
+    assert.match(canonicalSchema, /revoke\s+all\s+on\s+function\s+public\.create_order_with_coupon_atomic[\s\S]*?from\s+public,\s*anon,\s*authenticated/i);
   });
 
-  it('T1-F6-04: backend/supabase/schema.sql has zero permissive "for all to authenticated using (true)" policies', () => {
-    assert.doesNotMatch(schema2, /for\s+all\s+to\s+authenticated\s+using\s*\(\s*true\s*\)/i);
+  it('T1-F6-05: Canonical schema allows public INSERT only on orders and no public SELECT/UPDATE/DELETE', () => {
+    assert.match(canonicalSchema, /on\s+(?:public\.)?orders[\s\S]*?for\s+insert\s+to\s+(?:anon,\s*authenticated|public|anon)/i, 'backend/supabase/schema.sql missing public insert on orders');
+    assert.doesNotMatch(canonicalSchema, /on\s+(?:public\.)?orders\s+for\s+(?:select|update|delete)\s+to\s+(?:anon|public)\b/i, 'backend/supabase/schema.sql exposes public read/write on orders');
   });
 
-  it('T1-F6-05: Both schemas allow public INSERT only on orders and no public SELECT/UPDATE/DELETE', () => {
-    for (const [name, sql] of [['supabase/schema.sql', schema1], ['backend/supabase/schema.sql', schema2]]) {
-      assert.match(sql, /on\s+(?:public\.)?orders[\s\S]*?for\s+insert\s+to\s+(?:anon,\s*authenticated|public|anon)/i, `${name} missing public insert on orders`);
-      assert.doesNotMatch(sql, /on\s+(?:public\.)?orders\s+for\s+(?:select|update|delete)\s+to\s+(?:anon|public)\b/i, `${name} exposes public read/write on orders`);
-    }
-  });
-
-  it('T1-F6-06: Both schemas enforce explicit auth.jwt() admin identity check on admin policies', () => {
-    for (const [name, sql] of [['supabase/schema.sql', schema1], ['backend/supabase/schema.sql', schema2]]) {
-      assert.match(sql, /auth\.jwt\(\)/i, `${name} must use auth.jwt() for admin identity`);
-    }
+  it('T1-F6-06: Canonical schema enforces explicit auth.jwt() admin identity check on admin policies', () => {
+    assert.match(canonicalSchema, /auth\.jwt\(\)/i, 'backend/supabase/schema.sql must use auth.jwt() for admin identity');
   });
 });
 

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { motion, useReducedMotion } from 'framer-motion';
+import { m, useReducedMotion } from 'framer-motion';
 import { splitBdtPriceTokens } from '@/lib/liquid-glass';
 
 interface AnimatedPriceBDTProps {
@@ -52,7 +52,7 @@ export function AnimatedPriceBDT({
               key={token.id}
               className="relative inline-flex overflow-hidden leading-none"
             >
-              <motion.span
+              <m.span
                 key={`${token.id}-${token.char}`}
                 initial={
                   hasChangedAmount
@@ -64,7 +64,7 @@ export function AnimatedPriceBDT({
                 className="inline-block"
               >
                 {token.char}
-              </motion.span>
+              </m.span>
             </span>
           );
         })}

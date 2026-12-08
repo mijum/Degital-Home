@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { motion, useReducedMotion } from 'framer-motion';
+import { m, useReducedMotion } from 'framer-motion';
 import {
   ArrowLeft,
   Check,
@@ -487,7 +487,7 @@ export function ProductDetailClient({
                       }`}
                     >
                       {isActive && (
-                        <motion.span
+                        <m.span
                           layoutId="pdp-access-type-pill"
                           transition={{
                             type: 'spring',
@@ -757,7 +757,7 @@ export function ProductDetailClient({
                 </div>
 
                 {showFullComparison && (
-                  <motion.div
+                  <m.div
                     initial={
                       shouldReduceMotion ? false : { opacity: 0, y: -4 }
                     }
@@ -798,7 +798,7 @@ export function ProductDetailClient({
                         );
                       })}
                     </div>
-                  </motion.div>
+                  </m.div>
                 )}
               </div>
             </div>
@@ -845,7 +845,7 @@ export function ProductDetailClient({
                         }`}
                       >
                         {isSelected && (
-                          <motion.span
+                          <m.span
                             layoutId="pdp-duration-quick-pill"
                             transition={{
                               type: 'spring',
@@ -887,7 +887,7 @@ export function ProductDetailClient({
                     }`}
                   >
                     {isSelected && (
-                      <motion.span
+                      <m.span
                         layoutId="pdp-duration-card-highlight"
                         transition={{
                           type: 'spring',
@@ -968,7 +968,7 @@ export function ProductDetailClient({
                     {formatBDT(monthlyRate)}/mo
                   </span>
                   {activeSavings.percentSaved > 0 && (
-                    <motion.span
+                    <m.span
                       key={`save-${activeVariant.id}`}
                       initial={
                         shouldReduceMotion
@@ -985,7 +985,7 @@ export function ProductDetailClient({
                           (৳{activeSavings.amountSavedBdt.toLocaleString('en-BD')})
                         </span>
                       )}
-                    </motion.span>
+                    </m.span>
                   )}
                 </div>
               </div>

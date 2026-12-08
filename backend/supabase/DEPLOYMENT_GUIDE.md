@@ -6,11 +6,11 @@ This document covers Milestone 3 database provisioning, migration management, ro
 
 ## 1. Schema & Migration Artifacts
 
-- Primary schema (kept byte-identical):
-  - `supabase/schema.sql`
+- Canonical schema:
   - `backend/supabase/schema.sql`
-- Initial idempotent migration:
+- Additive migrations:
   - `supabase/migrations/20261204000001_initial_schema.sql`
+  - `supabase/migrations/20261208000001_customer_id_and_coupon_caps.sql`
 
 ### Covered Tables (7)
 
@@ -44,7 +44,7 @@ Choose **one** of the following methods:
   supabase db push
   ```
 - **Option B — Supabase Dashboard SQL Editor:**
-  Paste the contents of `supabase/migrations/20261204000001_initial_schema.sql` (or `supabase/schema.sql`) and execute cleanly in one transaction. Both are idempotent (`create table if not exists`, `alter table ... add column if not exists`, `drop policy if exists`, `drop trigger if exists`).
+  Paste the contents of `backend/supabase/schema.sql` and execute cleanly in one transaction. It is fully idempotent (`create table if not exists`, `alter table ... add column if not exists`, `drop policy if exists`, `drop trigger if exists`).
 
 ### Step 3: Provision Admin User (`app_metadata.role = 'admin'`)
 Row-Level Security strictly checks `(auth.jwt() -> 'app_metadata' ->> 'role') = 'admin'` — **not** user-editable `user_metadata`.

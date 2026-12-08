@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { motion, useReducedMotion } from 'framer-motion';
+import { m, useReducedMotion } from 'framer-motion';
 import { BadgeCheck, Pause, Play, Shuffle, Star } from 'lucide-react';
 import { GlassCard } from '@/components/ui/GlassCard';
 import { REVIEWS } from '@/data/products';
@@ -26,14 +26,21 @@ interface CustomerReviewsProps {
 
 export function CustomerReviews({ reviews = REVIEWS }: CustomerReviewsProps) {
   const reviewPool = reviews.length > 0 ? reviews : REVIEWS;
+  const poolSignature = reviewPool.map((r) => r.id).join('|');
   const shouldReduceMotion = useReducedMotion();
-  const [visibleReviews, setVisibleReviews] = useState(() =>
-    pickNextWindow(0, 3, reviewPool)
-  );
+  const [shuffledState, setShuffledState] = useState<{
+    sig: string;
+    items: Review[];
+  } | null>(null);
   const [offset, setOffset] = useState(0);
   const [shuffleBatch, setShuffleBatch] = useState(0);
   const [isHovered, setIsHovered] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
+
+  const visibleReviews =
+    shuffledState && shuffledState.sig === poolSignature
+      ? shuffledState.items
+      : pickNextWindow(offset, 3, reviewPool);
 
   const shuffleReviews = useCallback(() => {
     const pool = [...reviewPool];
@@ -41,26 +48,24 @@ export function CustomerReviews({ reviews = REVIEWS }: CustomerReviewsProps) {
       const j = Math.floor(Math.random() * (i + 1));
       [pool[i], pool[j]] = [pool[j], pool[i]];
     }
-    setVisibleReviews(pool.slice(0, Math.min(3, pool.length)));
+    setShuffledState({
+      sig: poolSignature,
+      items: pool.slice(0, Math.min(3, pool.length)),
+    });
     setShuffleBatch((b) => b + 1);
-  }, [reviewPool]);
+  }, [reviewPool, poolSignature]);
 
   useEffect(() => {
     if (shouldReduceMotion || isHovered || isPaused || reviewPool.length <= 3)
       return;
     const timer = window.setInterval(() => {
-      setOffset((prev) => {
-        const next = (prev + 3) % reviewPool.length;
-        setVisibleReviews(pickNextWindow(next, 3, reviewPool));
-        setShuffleBatch((b) => b + 1);
-        return next;
-      });
+      setShuffledState(null);
+      setOffset((prev) => (prev + 3) % reviewPool.length);
+      setShuffleBatch((b) => b + 1);
     }, ROTATE_INTERVAL_MS);
 
     return () => window.clearInterval(timer);
-  }, [shouldReduceMotion, isHovered, isPaused, reviewPool]);
-
-  void offset;
+  }, [shouldReduceMotion, isHovered, isPaused, reviewPool.length]);
 
   return (
     <section
@@ -118,7 +123,7 @@ export function CustomerReviews({ reviews = REVIEWS }: CustomerReviewsProps) {
         </div>
       </div>
 
-      <motion.div
+      <m.div
         key={shuffleBatch}
         initial={
           shouldReduceMotion || shuffleBatch === 0
@@ -189,7 +194,7 @@ export function CustomerReviews({ reviews = REVIEWS }: CustomerReviewsProps) {
             </div>
           </GlassCard>
         ))}
-      </motion.div>
+      </m.div>
     </section>
   );
 }

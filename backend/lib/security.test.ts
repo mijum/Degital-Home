@@ -1155,23 +1155,38 @@ describe('Unit Tests — Production Environment Configuration & Validation', () 
 describe('Unit Tests — Supabase Schema Parity, RLS & Data Layer Compatibility', () => {
   const testSecret = '9f2c8b4e1a6d3f7c0b5e9a2d4f8c1e3b7a9d5f2c8e4b6a1d';
 
-  it('keeps supabase/schema.sql, backend/supabase/schema.sql, and initial migration synchronized with 7 RLS-protected tables', async () => {
-    const schemaPath = path.join(process.cwd(), 'supabase', 'schema.sql');
+  it('keeps canonical backend/supabase/schema.sql and migrations synchronized with 7 RLS-protected tables and atomic coupon RPC', async () => {
+    const legacyRootSchemaPath = path.join(process.cwd(), 'supabase', 'schema.sql');
     const backendSchemaPath = path.join(process.cwd(), 'backend', 'supabase', 'schema.sql');
-    const migrationPath = path.join(
+    const initialMigrationPath = path.join(
       process.cwd(),
       'supabase',
       'migrations',
       '20261204000001_initial_schema.sql'
     );
+    const additiveMigrationPath = path.join(
+      process.cwd(),
+      'supabase',
+      'migrations',
+      '20261208000001_customer_id_and_coupon_caps.sql'
+    );
 
-    const [s1, s2, mig] = await Promise.all([
-      fs.readFile(schemaPath, 'utf8'),
+    const legacyExists = await fs
+      .access(legacyRootSchemaPath)
+      .then(() => true)
+      .catch(() => false);
+    assert.equal(
+      legacyExists,
+      false,
+      'Duplicate root supabase/schema.sql must be consolidated into backend/supabase/schema.sql'
+    );
+
+    const [canonicalSql, initialMig, additiveMig] = await Promise.all([
       fs.readFile(backendSchemaPath, 'utf8'),
-      fs.readFile(migrationPath, 'utf8'),
+      fs.readFile(initialMigrationPath, 'utf8'),
+      fs.readFile(additiveMigrationPath, 'utf8'),
     ]);
-
-    assert.equal(s1, s2, 'supabase/schema.sql and backend/supabase/schema.sql must be identical');
+    const combinedMigrations = `${initialMig}\n${additiveMig}`;
 
     const tables = [
       'site_settings',
@@ -1182,7 +1197,7 @@ describe('Unit Tests — Supabase Schema Parity, RLS & Data Layer Compatibility'
       'coupons',
       'media',
     ];
-    for (const sql of [s1, mig]) {
+    for (const sql of [canonicalSql, combinedMigrations]) {
       for (const tbl of tables) {
         assert.match(
           sql,
@@ -1194,6 +1209,7 @@ describe('Unit Tests — Supabase Schema Parity, RLS & Data Layer Compatibility'
         );
       }
       assert.match(sql, /create\s+or\s+replace\s+function\s+public\.set_updated_at\(\)/i);
+      assert.match(sql, /create\s+or\s+replace\s+function\s+public\.create_order_with_coupon_atomic\(/i);
       assert.match(sql, /app_metadata.*role.*'admin'/i);
       assert.doesNotMatch(sql, /on\s+public\.coupons[\s\S]{0,120}?to\s+anon\b/i);
     }
@@ -1211,8 +1227,15 @@ describe('Unit Tests — Supabase Schema Parity, RLS & Data Layer Compatibility'
       answer: 'Under 5 minutes.',
     });
     const sampleProd = sanitizeProduct(PRODUCTS[0]);
-    const sampleOrd = sanitizeOrder(DEFAULT_ORDERS[0]);
-    const sampleCpn = sanitizeCoupon(DEFAULT_COUPONS[0]);
+    const sampleOrd = sanitizeOrder({
+      ...DEFAULT_ORDERS[0],
+      customer_id: 'cus_schema_check',
+    });
+    const sampleCpn = sanitizeCoupon({
+      ...DEFAULT_COUPONS[0],
+      max_uses: 10,
+      used_count: 1,
+    });
     const normalizedSettings = sanitizeSiteSettings(
       {
         ...DEFAULT_SITE_SETTINGS,
@@ -1232,7 +1255,7 @@ describe('Unit Tests — Supabase Schema Parity, RLS & Data Layer Compatibility'
       ['coupons', sampleCpn as unknown as Record<string, unknown>],
     ];
     for (const [tbl, record] of entityChecks) {
-      const match = s1.match(
+      const match = canonicalSql.match(
         new RegExp(`create\\s+table\\s+if\\s+not\\s+exists\\s+public\\.${tbl}\\s*\\(([\\s\\S]*?)\\);`, 'i')
       );
       assert.ok(match, `Missing public.${tbl} DDL block`);

@@ -20,7 +20,7 @@ Bangladesh digital subscription storefront with BDT (`৳`) pricing, **Bright Ap
 - `src/components/` — Storefront sections, Liquid Glass components, and Admin CMS builders (Products, Media Library, Pages, Appearance & Theme Studio, Content, Orders, Coupons, Users & Security, Tools & Backup).
 - `src/lib/` — Caching/session bridge (`cms.ts`), theme registry & CSS variable generator (`themes.ts`), and Liquid Glass helpers.
 - `backend/lib/` — Auth & session verification, CSRF origin checks, SSRF & upload magic-byte validators, canonical URL/host guard (`url-canonical.ts`), parameterized Supabase query builder, rate limiter, redacted logger, and webhook signature verification.
-- `supabase/schema.sql` & `backend/supabase/schema.sql` — Synchronized PostgreSQL schema and Row-Level Security policies for all 7 tables (`site_settings`, `products`, `orders`, `reviews`, `faqs`, `coupons`, `media`).
+- `backend/supabase/schema.sql` — Canonical PostgreSQL schema, atomic RPCs, and Row-Level Security policies for all 7 tables (`site_settings`, `products`, `orders`, `reviews`, `faqs`, `coupons`, `media`), paired with additive migrations in `supabase/migrations/`.
 - `public/brands/` & `public/products/` — Official brand SVGs and 16:10 showcase PNG banners.
 
 ---

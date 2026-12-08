@@ -450,12 +450,10 @@ describe('Tier 3 — Pairwise Combinations: Multi-Vector Injection & Cross-Layer
   });
 
   it('T3-18: RLS SQL x supabase-rest authMode x client bundle secret scan cross-check', async () => {
-    const s1 = fs.readFileSync(path.join(PROJECT_ROOT, 'supabase', 'schema.sql'), 'utf8');
-    const s2 = fs.readFileSync(path.join(PROJECT_ROOT, 'backend', 'supabase', 'schema.sql'), 'utf8');
+    const canonicalSql = fs.readFileSync(path.join(PROJECT_ROOT, 'backend', 'supabase', 'schema.sql'), 'utf8');
     const rest = fs.readFileSync(path.join(PROJECT_ROOT, 'backend', 'lib', 'supabase-rest.ts'), 'utf8');
 
-    assert.match(s1, /auth\.jwt\(\)/i);
-    assert.match(s2, /auth\.jwt\(\)/i);
+    assert.match(canonicalSql, /auth\.jwt\(\)/i);
     assert.match(rest, /authMode/);
 
     const secrets = getSecretValuesForLeakCheck();

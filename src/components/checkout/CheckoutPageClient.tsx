@@ -1,8 +1,12 @@
 'use client';
 
-import React, { useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
-import { ArrowRight, Home, ShoppingBag } from 'lucide-react';
+import { ArrowRight, Home, LogOut, ShoppingBag, UserCheck } from 'lucide-react';
+import {
+  CheckoutAuthGate,
+  type AuthenticatedCustomer,
+} from '@/components/checkout/CheckoutAuthGate';
 import { OrderInvoiceCard } from '@/components/checkout/OrderInvoiceCard';
 import {
   CartCheckoutForm,
@@ -20,12 +24,40 @@ export function CheckoutPageClient({ siteSettings }: CheckoutPageClientProps) {
   const { items, totalBDT, clearCart } = useCart();
   const [completedInvoice, setCompletedInvoice] =
     useState<CompletedOrderInvoice | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
+  const [customerUser, setCustomerUser] =
+    useState<AuthenticatedCustomer | null>(null);
 
   const hasHydrated = useSyncExternalStore(
     () => () => {},
     () => true,
     () => false
   );
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/auth/me', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { authenticated?: boolean; user?: AuthenticatedCustomer | null } | null) => {
+        if (!active) return;
+        setCustomerUser(data?.authenticated && data.user ? data.user : null);
+        setAuthChecked(true);
+      })
+      .catch(() => {
+        if (!active) return;
+        setCustomerUser(null);
+        setAuthChecked(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleSignOut = async () => {
+    await fetch('/api/auth/logout', { method: 'POST' }).catch(() => undefined);
+    setCustomerUser(null);
+    window.dispatchEvent(new Event('digital-home-auth-updated'));
+  };
 
   const visibleItems = hasHydrated ? items : [];
   const visibleTotalBDT = hasHydrated ? totalBDT : 0;
@@ -61,7 +93,7 @@ export function CheckoutPageClient({ siteSettings }: CheckoutPageClientProps) {
               invoice={completedInvoice}
               siteSettings={siteSettings}
             />
-          ) : !hasHydrated ? (
+          ) : !hasHydrated || !authChecked ? (
             <div className="flex flex-col items-center justify-center py-14 text-center">
               <div className="theme-chip mb-3 flex h-12 w-12 items-center justify-center rounded-2xl">
                 <ShoppingBag className="h-6 w-6" aria-hidden="true" />
@@ -104,17 +136,51 @@ export function CheckoutPageClient({ siteSettings }: CheckoutPageClientProps) {
                 </Link>
               </div>
             </div>
-          ) : (
-            <CartCheckoutForm
-              items={visibleItems}
-              totalBDT={visibleTotalBDT}
-              siteSettings={siteSettings}
-              onOrderSuccess={(invoice) => {
-                setCompletedInvoice(invoice);
-                clearCart();
-                window.scrollTo({ top: 0, behavior: 'smooth' });
+          ) : !customerUser ? (
+            <CheckoutAuthGate
+              onAuthenticated={(user) => {
+                setCustomerUser(user);
+                window.dispatchEvent(new Event('digital-home-auth-updated'));
               }}
             />
+          ) : (
+            <div className="space-y-5">
+              <div className="glass-inset flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-2.5 text-xs">
+                <div className="flex items-center gap-2">
+                  <UserCheck
+                    className="h-4 w-4 text-emerald-500"
+                    aria-hidden="true"
+                  />
+                  <span className="theme-text-secondary font-medium">
+                    Signed in as{' '}
+                    <strong className="theme-text-primary">
+                      {customerUser.fullName}
+                    </strong>{' '}
+                    ({customerUser.email})
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  className="theme-text-muted inline-flex items-center gap-1 font-bold hover:text-rose-500"
+                >
+                  <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Sign Out</span>
+                </button>
+              </div>
+
+              <CartCheckoutForm
+                items={visibleItems}
+                totalBDT={visibleTotalBDT}
+                siteSettings={siteSettings}
+                defaultCustomer={customerUser}
+                onOrderSuccess={(invoice) => {
+                  setCompletedInvoice(invoice);
+                  clearCart();
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+              />
+            </div>
           )}
         </div>
       </GlassCard>

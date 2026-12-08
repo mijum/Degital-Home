@@ -9,6 +9,7 @@ import { TopProgressBar } from '@/components/layout/TopProgressBar';
 import { AmbientDust } from '@/components/ui/AmbientDust';
 import { CelebrationToast } from '@/components/ui/CelebrationToast';
 import { FloatingSupport } from '@/components/ui/FloatingSupport';
+import { MotionProvider } from '@/components/ui/MotionProvider';
 import { CartProvider } from '@/context/CartContext';
 import { getStorefrontData } from '@/lib/cms';
 import { buildValidatedThemeCss, resolveActiveTheme } from '@/lib/themes';
@@ -46,7 +47,7 @@ export const metadata: Metadata = {
   },
 };
 
-const FOUC_THEME_SCRIPT = `try{var s=localStorage.getItem('color-scheme');var d=window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';var t=(s==='light'||s==='dark')?s:d;var r=document.documentElement;r.setAttribute('data-theme',t);r.classList.remove('light','dark');r.classList.add(t);r.style.colorScheme=t;var m=document.querySelector('meta[name="color-scheme"]');if(m){m.content=(s==='light'||s==='dark')?s:'light dark';}}catch(e){}`;
+const FOUC_THEME_SCRIPT = `try{var s=localStorage.getItem('color-scheme');var d=window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';var t=(s==='light'||s==='dark')?s:d;var r=document.documentElement;r.setAttribute('data-theme',t);r.classList.remove('light','dark');r.classList.add(t);r.style.colorScheme=t;var m=document.querySelector('meta[name="color-scheme"]');if(m){m.content=(s==='light'||s==='dark')?s:'light dark';}var ua=navigator.userAgent||'';var conn=navigator.connection;var isWv=/FBAN|FBAV|Instagram|Messenger|WhatsApp|Line\\//i.test(ua);var isCoarse=Boolean(window.matchMedia&&window.matchMedia('(pointer: coarse)').matches);var lowHw=isCoarse&&((typeof navigator.hardwareConcurrency==='number'&&navigator.hardwareConcurrency<=4)||(typeof navigator.deviceMemory==='number'&&navigator.deviceMemory<=4));var saveD=Boolean(conn&&conn.saveData);if(isWv||lowHw||saveD){r.dataset.perf='lite';}}catch(e){}`;
 
 async function StorefrontTopChrome() {
   const { siteSettings } = await getStorefrontData();
@@ -102,34 +103,36 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
         <script dangerouslySetInnerHTML={{ __html: FOUC_THEME_SCRIPT }} />
       </head>
       <body className="aurora-canvas min-h-full flex flex-col selection:bg-indigo-500/20 selection:text-indigo-400">
-        <CartProvider>
-          <Suspense fallback={null}>
-            <TopProgressBar />
-          </Suspense>
-          <Suspense fallback={<AmbientDust />}>
-            <HideOnAdmin>
-              <AmbientDust />
-            </HideOnAdmin>
-          </Suspense>
-          <a
-            href="#main-content"
-            className="visually-hidden fixed left-4 top-4 z-50 rounded-full bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-lg"
-          >
-            Skip to main content
-          </a>
-          <Suspense
-            fallback={<div className="h-[72px] w-full" aria-hidden="true" />}
-          >
-            <StorefrontTopChrome />
-          </Suspense>
-          <main id="main-content" className="flex-1">
-            {children}
-          </main>
-          <Suspense fallback={null}>
-            <StorefrontBottomChrome />
-          </Suspense>
-          <CelebrationToast />
-        </CartProvider>
+        <MotionProvider>
+          <CartProvider>
+            <Suspense fallback={null}>
+              <TopProgressBar />
+            </Suspense>
+            <Suspense fallback={<AmbientDust />}>
+              <HideOnAdmin>
+                <AmbientDust />
+              </HideOnAdmin>
+            </Suspense>
+            <a
+              href="#main-content"
+              className="visually-hidden fixed left-4 top-4 z-50 rounded-full bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-lg"
+            >
+              Skip to main content
+            </a>
+            <Suspense
+              fallback={<div className="h-[72px] w-full" aria-hidden="true" />}
+            >
+              <StorefrontTopChrome />
+            </Suspense>
+            <main id="main-content" className="flex-1">
+              {children}
+            </main>
+            <Suspense fallback={null}>
+              <StorefrontBottomChrome />
+            </Suspense>
+            <CelebrationToast />
+          </CartProvider>
+        </MotionProvider>
       </body>
     </html>
   );

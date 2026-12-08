@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   CheckCircle2,
@@ -43,8 +43,35 @@ export function OrderInvoiceCard({
   const [shareStatusMessage, setShareStatusMessage] = useState<string | null>(
     null
   );
+  const cachedPngBlobRef = useRef<Blob | null>(null);
 
   const invoiceFilename = `DigitalHome-Invoice-${invoice.referenceCode}.png`;
+
+  // Pre-generate high-DPI invoice PNG on mount so sharing/downloading is instant
+  useEffect(() => {
+    let active = true;
+    generateInvoicePngBlob({ invoice, storeName, storeTagline })
+      .then((blob) => {
+        if (active) cachedPngBlobRef.current = blob;
+      })
+      .catch(() => {
+        // Fallback to on-demand generation on click
+      });
+    return () => {
+      active = false;
+    };
+  }, [invoice, storeName, storeTagline]);
+
+  const getOrCreatePngBlob = async (): Promise<Blob> => {
+    if (cachedPngBlobRef.current) return cachedPngBlobRef.current;
+    const blob = await generateInvoicePngBlob({
+      invoice,
+      storeName,
+      storeTagline,
+    });
+    cachedPngBlobRef.current = blob;
+    return blob;
+  };
 
   const handlePrintInvoice = () => {
     window.print();
@@ -55,11 +82,7 @@ export function OrderInvoiceCard({
     setIsDownloadingPng(true);
     setShareStatusMessage(null);
     try {
-      const blob = await generateInvoicePngBlob({
-        invoice,
-        storeName,
-        storeTagline,
-      });
+      const blob = await getOrCreatePngBlob();
       triggerBlobDownload(blob, invoiceFilename);
       setShareStatusMessage(
         `Saved ${invoiceFilename} to your device. You can also attach it in WhatsApp.`
@@ -78,11 +101,7 @@ export function OrderInvoiceCard({
     setIsSharingImage(true);
     setShareStatusMessage(null);
     try {
-      const blob = await generateInvoicePngBlob({
-        invoice,
-        storeName,
-        storeTagline,
-      });
+      const blob = await getOrCreatePngBlob();
       const pngFile = new File([blob], invoiceFilename, { type: 'image/png' });
 
       // Mobile / supported browsers: native share sheet with the actual PNG image attached
@@ -106,12 +125,11 @@ export function OrderInvoiceCard({
           if (err instanceof DOMException && err.name === 'AbortError') {
             return;
           }
-          // Fall through to download + WhatsApp open
+          // Fall through to download + clipboard + WhatsApp open
         }
       }
 
-      // Desktop fallback: download PNG, copy PNG to clipboard if supported, and open WhatsApp chat
-      triggerBlobDownload(blob, invoiceFilename);
+      // Desktop: copy PNG image to clipboard, download PNG, and open WhatsApp chat
       let copiedToClipboard = false;
       if (
         typeof navigator !== 'undefined' &&
@@ -129,10 +147,11 @@ export function OrderInvoiceCard({
         }
       }
 
+      triggerBlobDownload(blob, invoiceFilename);
       window.open(invoice.whatsappUrl, '_blank', 'noopener,noreferrer');
       setShareStatusMessage(
         copiedToClipboard
-          ? `Invoice PNG downloaded & copied to clipboard! Press Ctrl+V (or attach ${invoiceFilename}) in WhatsApp.`
+          ? `Invoice PNG copied to clipboard & downloaded! Press Ctrl+V in WhatsApp to paste and send your invoice image.`
           : `Invoice PNG downloaded (${invoiceFilename}) & WhatsApp opened — attach the image in chat to send it.`
       );
     } catch {
@@ -160,9 +179,9 @@ export function OrderInvoiceCard({
               Order Saved &amp; Invoice Generated
             </p>
             <p className="theme-text-secondary mt-0.5 text-xs font-medium">
-              {invoice.popupBlocked
-                ? 'Your browser blocked automatic WhatsApp opening. Tap "Send Invoice on WhatsApp" below to complete verification.'
-                : 'Your order is saved in our database. Send your invoice on WhatsApp if the chat tab did not open automatically.'}
+              To confirm your order, please WhatsApp this invoice for fast
+              delivery. Tap <strong>Send Invoice Image to WhatsApp</strong>{' '}
+              below, or download it as PNG / PDF.
             </p>
           </div>
         </div>

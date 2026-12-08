@@ -1,10 +1,12 @@
 import { NextResponse } from 'next/server';
 import {
+  CmsRepositoryError,
   computeVerifiedCouponDiscountBdt,
   createOrderRecord,
   readPublicCmsSnapshot,
 } from '../../../../backend/lib/cms-store';
 import { verifySameOrigin } from '../../../../backend/lib/csrf';
+import { getCustomerSession } from '../../../../backend/lib/customer-auth';
 import {
   computeOrderVerificationSeal,
   generateUniqueInvoiceId,
@@ -52,6 +54,14 @@ export async function POST(request: Request) {
   const csrfError = verifySameOrigin(request);
   if (csrfError) {
     return csrfError;
+  }
+
+  const customerSession = await getCustomerSession();
+  if (!customerSession) {
+    return NextResponse.json(
+      { error: 'Please sign in or create an account before placing an order.' },
+      { status: 401 }
+    );
   }
 
   const ip = extractClientIp(request);
@@ -213,9 +223,9 @@ export async function POST(request: Request) {
   const referenceCode = generateUniqueInvoiceId(createdAt);
 
   const customerEmail =
-    typeof rawBody.customer_email === 'string'
+    typeof rawBody.customer_email === 'string' && rawBody.customer_email.trim()
       ? sanitizePlainText(rawBody.customer_email, 254)
-      : '';
+      : customerSession.email;
   const senderNumber =
     typeof rawBody.sender_number === 'string' &&
     PHONE_REGEX.test(rawBody.sender_number.trim())
@@ -225,6 +235,7 @@ export async function POST(request: Request) {
   const cleanOrder = sanitizeOrder({
     id: orderId,
     order_number: referenceCode,
+    customer_id: customerSession.sub,
     customer_name: customerName,
     customer_email: customerEmail,
     whatsapp_number: whatsappNumber,
@@ -247,7 +258,14 @@ export async function POST(request: Request) {
   }
 
   try {
-    const saved = await createOrderRecord(cleanOrder);
+    const saved = await createOrderRecord(cleanOrder, {
+      customerId: customerSession.sub,
+      customerAccessToken: customerSession.supabaseAccessToken,
+      ...(typeof rawCouponCode === 'string' && rawCouponCode.trim()
+        ? { couponCode: rawCouponCode.trim() }
+        : {}),
+      subtotalBdt: serverSubtotalBdt,
+    });
     const verificationCode = computeOrderVerificationSeal({
       orderId: saved.id,
       referenceCode: saved.order_number,
@@ -269,7 +287,13 @@ export async function POST(request: Request) {
       },
       { status: 201 }
     );
-  } catch {
+  } catch (err) {
+    if (err instanceof CmsRepositoryError && err.code === 'COUPON_EXHAUSTED') {
+      return NextResponse.json(
+        { error: err.message },
+        { status: 409 }
+      );
+    }
     return NextResponse.json(
       { error: 'Unable to save order right now.' },
       { status: 500 }

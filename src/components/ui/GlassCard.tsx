@@ -1,6 +1,7 @@
 'use client';
 
 import React, { memo, useCallback, useRef } from 'react';
+import { useIsFinePointer } from '@/components/ui/useSupportsPopover';
 import {
   computeRelativeMouseCoords,
   type GlassTier,
@@ -36,13 +37,20 @@ export const GlassCard = memo(function GlassCard({
 }: GlassCardProps) {
   const ref = useRef<HTMLElement | null>(null);
   const sheenRef = useRef<HTMLSpanElement | null>(null);
-  const rectRef = useRef<{ left: number; top: number; width: number; height: number } | null>(null);
+  const rectRef = useRef<{
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+  } | null>(null);
   const rafRef = useRef<number | null>(null);
+  const isFinePointer = useIsFinePointer();
+  const enableSpecular = interactive && isFinePointer;
 
   const handleMouseEnter = useCallback(
     (event: React.MouseEvent<HTMLElement>) => {
       onMouseEnter?.(event);
-      if (!interactive || !ref.current) return;
+      if (!enableSpecular || !ref.current) return;
       const r = ref.current.getBoundingClientRect();
       rectRef.current = {
         left: r.left,
@@ -51,13 +59,13 @@ export const GlassCard = memo(function GlassCard({
         height: r.height,
       };
     },
-    [interactive, onMouseEnter]
+    [enableSpecular, onMouseEnter]
   );
 
   const handleMouseMove = useCallback(
     (event: React.MouseEvent<HTMLElement>) => {
       onMouseMove?.(event);
-      if (!interactive) return;
+      if (!enableSpecular) return;
 
       const sheen = sheenRef.current;
       const el = ref.current;
@@ -74,7 +82,7 @@ export const GlassCard = memo(function GlassCard({
         sheen.style.setProperty('--mouse-y', `${coords.y}px`);
       });
     },
-    [interactive, onMouseMove]
+    [enableSpecular, onMouseMove]
   );
 
   const combinedStyle: React.CSSProperties = {
@@ -87,15 +95,15 @@ export const GlassCard = memo(function GlassCard({
   return (
     <Component
       ref={ref as React.RefObject<HTMLDivElement>}
-      onMouseEnter={handleMouseEnter}
-      onMouseMove={handleMouseMove}
+      onMouseEnter={enableSpecular || onMouseEnter ? handleMouseEnter : undefined}
+      onMouseMove={enableSpecular || onMouseMove ? handleMouseMove : undefined}
       style={combinedStyle}
       className={`${TIER_CLASS_MAP[tier]} ${
-        interactive ? 'glass-specular-track' : ''
+        enableSpecular ? 'glass-specular-track' : ''
       } glass-grain relative ${floatClassName} ${className}`.trim()}
       {...rest}
     >
-      {interactive && (
+      {enableSpecular && (
         <span
           ref={sheenRef}
           aria-hidden="true"

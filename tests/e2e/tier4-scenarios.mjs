@@ -159,6 +159,20 @@ describe('Tier 4 — Real-World End-to-End Scenarios (Headless Chrome/Edge CDP)'
       await browser.goto(`${BASE_URL}/checkout`);
       await browser.waitForSelector('[data-testid="empty-checkout-card"]');
 
+      // 1b. Unauthenticated POST /api/orders must be rejected with 401
+      const unauthOrderRes = await request(BASE_URL, '/api/orders', {
+        method: 'POST',
+        sameOrigin: true,
+        body: {
+          customer_name: 'Unauth Attempt',
+          whatsapp_number: '01712345678',
+          payment_method: 'bkash',
+          transaction_id: 'UNAUTH1234',
+          items: [{ product_id: 'prod_netflix', variant_id: 'var_nf_1m_shared', quantity: 1 }],
+        },
+      });
+      assert.equal(unauthOrderRes.status, 401, 'Expected 401 when placing order without customer login');
+
       // 2. Clicking "Buy" on homepage PopularStrip routes directly to /checkout
       await browser.goto(`${BASE_URL}/`);
       await browser.clickByText('#popular-plans article button', 'Buy');
@@ -170,13 +184,19 @@ describe('Tier 4 — Real-World End-to-End Scenarios (Headless Chrome/Edge CDP)'
       );
       assert.equal(drawerOpen, false, 'Expected cart drawer to stay closed on /checkout');
 
-      // 3. Fill checkout form (leaving optional coupon_code empty) and submit -> saves order & renders Invoice card
-      await browser.waitForSelector('input[name="customer_name"]');
-      await browser.fill('input[name="customer_name"]', 'Checkout E2E Buyer');
-      await browser.fill('input[name="whatsapp_number"]', '01712345678');
+      // 2b. Logged-out customer sees the Account Gate before they can place an order
+      await browser.waitForSelector('[data-testid="checkout-auth-gate"]', 8000);
+      const uniqueEmail = `e2e-buyer-${Date.now()}@example.com`;
+      await browser.fill('[data-testid="checkout-auth-gate"] input[name="full_name"]', 'Checkout E2E Buyer');
+      await browser.fill('[data-testid="checkout-auth-gate"] input[name="whatsapp_number"]', '01712345678');
+      await browser.fill('[data-testid="checkout-auth-gate"] input[name="email"]', uniqueEmail);
+      await browser.fill('[data-testid="checkout-auth-gate"] input[name="password"]', 'BuyerPass2026!');
+      await browser.click('[data-testid="checkout-auth-gate"] button[type="submit"]');
+
+      // 3. Fill remaining checkout form fields and submit -> saves order & renders Invoice card
+      await browser.waitForSelector('input[name="transaction_id"]', 8000);
       await browser.fill('input[name="transaction_id"]', 'E2ETRX998877');
       await browser.fill('input[name="sender_number"]', '01712345678');
-      await browser.fill('input[name="customer_email"]', 'buyer@example.com');
       await browser.click('button[type="submit"]');
 
       await browser.waitForSelector('[data-testid="order-invoice-card"]', 10000);

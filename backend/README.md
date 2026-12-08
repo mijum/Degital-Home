@@ -6,7 +6,7 @@ This folder contains the backend persistence, Supabase integration, authenticati
 - `lib/auth.ts` — HMAC-SHA256 signed session cookie helpers, Supabase Auth login, and `.env.local` `ADMIN_PASSWORD` local fallback.
 - `lib/cms-store.ts` — Dual-mode CMS data engine (uses Supabase when `NEXT_PUBLIC_SUPABASE_URL` & `NEXT_PUBLIC_SUPABASE_ANON_KEY` are set, otherwise reads/writes `backend/data/cms-store.json`).
 - `lib/supabase-rest.ts` — Lightweight typed `fetch` wrapper for Supabase PostgREST with explicit `authMode` (`'anon' | 'user' | 'service'`) isolation.
-- `supabase/schema.sql` — Synchronized mirror of root `supabase/schema.sql` with all tables, indexes, and RLS policies.
+- `supabase/schema.sql` — Canonical PostgreSQL schema with all tables, indexes, atomic RPCs, and RLS policies.
 - `data/cms-store.json` — Auto-seeded local development store (created on first read/write).
 
 ## Local Development & Production Auth Environment Variables
@@ -18,8 +18,7 @@ This folder contains the backend persistence, Supabase integration, authenticati
    - **Production requirement (`NODE_ENV=production`)**: Local `ADMIN_PASSWORD` fallback is **disabled by default** unless `ALLOW_LOCAL_ADMIN_FALLBACK=true` is explicitly set. Weak/default passwords (such as `admin123` or passwords under 12 characters) are rejected in production.
 
 ## Connecting Supabase & Admin JWT Claim Setup
-1. Run `supabase/schema.sql` in your Supabase SQL Editor.
-   - Keep root `supabase/schema.sql` and `backend/supabase/schema.sql` synchronized whenever schema or RLS changes are made.
+1. Run `backend/supabase/schema.sql` in your Supabase SQL Editor (or apply `supabase/migrations/*.sql` via `supabase db push`).
 2. Add `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` to `.env.local` (and `SUPABASE_SERVICE_ROLE_KEY` only if trusted server-side routes explicitly require service-role access).
 3. Create an admin user in Supabase Authentication and assign `app_metadata.role = 'admin'`:
    - RLS `"Admin all ..."` policies invoke `public.is_admin_user()`, which checks `((auth.jwt() -> 'app_metadata') ->> 'role') = 'admin'`. Generic `authenticated` users do **not** have admin read/write access.

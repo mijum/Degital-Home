@@ -47,6 +47,7 @@ yarn-error.log*
 # local CMS runtime data, credentials & uploaded media
 backend/data/cms-store.json
 backend/data/admin-credentials.json
+backend/data/customers.json
 backend/data/uploads/
 backend/data/*.tmp
 

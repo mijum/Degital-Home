@@ -3,7 +3,7 @@
 import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import {
   ArrowRight,
   ArrowUpDown,
@@ -423,7 +423,7 @@ export function ProductsCatalogClient({
                   }`}
                 >
                   {active && (
-                    <motion.span
+                    <m.span
                       layoutId="catalog-category-pill"
                       transition={{
                         type: 'spring',

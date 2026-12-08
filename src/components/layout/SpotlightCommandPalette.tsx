@@ -2,7 +2,7 @@
 
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { motion, useReducedMotion } from 'framer-motion';
+import { m, useReducedMotion } from 'framer-motion';
 import {
   ArrowRight,
   CornerDownLeft,
@@ -126,7 +126,7 @@ export function SpotlightCommandPalette({
       />
 
       {/* Centered Frosted-Glass Command Palette (glass-lg) */}
-      <motion.div
+      <m.div
         initial={
           shouldReduceMotion
             ? false
@@ -369,7 +369,7 @@ export function SpotlightCommandPalette({
             </button>
           </div>
         </GlassCard>
-      </motion.div>
+      </m.div>
     </div>
   );
 }

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { motion, useReducedMotion } from 'framer-motion';
+import { m, useReducedMotion } from 'framer-motion';
 import { Headphones, MessageCircle, Send, X } from 'lucide-react';
 import { DEFAULT_SITE_SETTINGS } from '@/data/products';
 import { safeExternalHref } from '@/lib/url';
@@ -52,7 +52,7 @@ export function FloatingSupport({ siteSettings }: FloatingSupportProps) {
       className="print:hidden fixed bottom-5 left-4 z-40 flex flex-col items-start sm:left-6"
     >
       {isOpen && (
-        <motion.div
+        <m.div
           id={panelId}
           role="dialog"
           aria-label="24/7 Support channels"
@@ -155,7 +155,7 @@ export function FloatingSupport({ siteSettings }: FloatingSupportProps) {
               </span>
             </a>
           </div>
-        </motion.div>
+        </m.div>
       )}
 
       <button

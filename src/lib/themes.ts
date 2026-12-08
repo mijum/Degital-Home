@@ -1,4 +1,8 @@
 import type { CSSProperties } from 'react';
+import {
+  isValidHex6,
+  STRICT_HEX_6_REGEX,
+} from '../../backend/lib/schemas/primitives';
 import type {
   SiteSettings,
   StorefrontThemeBaseMode,
@@ -6,7 +10,7 @@ import type {
   StorefrontThemePreset,
 } from '@/types/store';
 
-export const STRICT_HEX_6_REGEX = /^#[0-9a-fA-F]{6}$/;
+export { isValidHex6, STRICT_HEX_6_REGEX };
 
 export const DEFAULT_THEME_ID = 'apple-pearlescent-light';
 
@@ -62,10 +66,6 @@ export const BUILTIN_THEMES: StorefrontThemePreset[] = [
     isBuiltin: true,
   },
 ];
-
-export function isValidHex6(value: unknown): value is string {
-  return typeof value === 'string' && STRICT_HEX_6_REGEX.test(value.trim());
-}
 
 export function hexToRgba(hex: string, alpha: number): string {
   const safeHex = isValidHex6(hex) ? hex.trim() : '#4F46E5';
@@ -177,9 +177,11 @@ export function buildAuroraBackgroundImage(theme: StorefrontThemePreset): string
   ].join(', ');
 }
 
+export type ThemeCssVariableMap = Record<`--${string}`, string>;
+
 export function computeThemeCssVariables(
   theme: StorefrontThemePreset
-): Record<string, string> {
+): ThemeCssVariableMap {
   const safePrimary = isValidHex6(theme.primaryColor)
     ? theme.primaryColor.toUpperCase()
     : '#4F46E5';
@@ -267,8 +269,8 @@ export function buildValidatedThemeCss(theme: StorefrontThemePreset): string {
 
 export function buildThemePreviewStyle(
   theme: StorefrontThemePreset
-): CSSProperties {
-  return computeThemeCssVariables(theme) as unknown as CSSProperties;
+): CSSProperties & ThemeCssVariableMap {
+  return computeThemeCssVariables(theme);
 }
 
 export function slugifyThemeId(name: string, suffix?: string): string {

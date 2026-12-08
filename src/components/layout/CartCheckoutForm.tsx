@@ -42,6 +42,11 @@ interface CartCheckoutFormProps {
   items: CartItem[];
   totalBDT: number;
   siteSettings?: SiteSettings;
+  defaultCustomer?: {
+    fullName: string;
+    email: string;
+    whatsappNumber?: string;
+  };
   onOrderSuccess: (invoice: CompletedOrderInvoice) => void;
 }
 
@@ -57,6 +62,7 @@ export function CartCheckoutForm({
   items,
   totalBDT,
   siteSettings,
+  defaultCustomer,
   onOrderSuccess,
 }: CartCheckoutFormProps) {
   const formId = useId();
@@ -66,9 +72,15 @@ export function CartCheckoutForm({
   const trxRef = useRef<HTMLInputElement>(null);
   const emailRef = useRef<HTMLInputElement>(null);
 
-  const [customerName, setCustomerName] = useState('');
-  const [whatsappNumber, setWhatsappNumber] = useState('');
-  const [customerEmail, setCustomerEmail] = useState('');
+  const [customerName, setCustomerName] = useState(
+    defaultCustomer?.fullName || ''
+  );
+  const [whatsappNumber, setWhatsappNumber] = useState(
+    defaultCustomer?.whatsappNumber || ''
+  );
+  const [customerEmail, setCustomerEmail] = useState(
+    defaultCustomer?.email || ''
+  );
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('bkash');
   const [senderNumber, setSenderNumber] = useState('');
   const [transactionId, setTransactionId] = useState('');
@@ -220,14 +232,6 @@ export function CartCheckoutForm({
         siteWhatsappUrl: siteSettings?.whatsapp_url,
       });
 
-      let popupBlocked = false;
-      try {
-        const opened = window.open(whatsappUrl, '_blank', 'noopener,noreferrer');
-        if (!opened) popupBlocked = true;
-      } catch {
-        popupBlocked = true;
-      }
-
       onOrderSuccess({
         orderId: payload.orderId,
         referenceCode: payload.referenceCode,
@@ -245,7 +249,6 @@ export function CartCheckoutForm({
         senderNumber: effectiveSender,
         transactionId: trimmedTrx,
         whatsappUrl,
-        popupBlocked,
       });
     } catch {
       setServerError('Network error while saving your order. Please try again.');

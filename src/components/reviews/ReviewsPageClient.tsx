@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import {
   ArrowRight,
   BadgeCheck,
@@ -175,7 +175,7 @@ export function ReviewsPageClient({
                   }`}
                 >
                   {active && (
-                    <motion.span
+                    <m.span
                       layoutId="reviews-filter-pill"
                       transition={{
                         type: 'spring',

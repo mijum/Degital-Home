@@ -387,44 +387,34 @@ describe('Tier 2 — F5 Boundaries: Rate Limit Exact 5-Attempt Threshold', () =>
 });
 
 describe('Tier 2 — F6 Boundaries: SQL RLS Policy Boundaries', () => {
-  const s1 = fs.readFileSync(path.join(PROJECT_ROOT, 'supabase', 'schema.sql'), 'utf8');
-  const s2 = fs.readFileSync(path.join(PROJECT_ROOT, 'backend', 'supabase', 'schema.sql'), 'utf8');
+  const canonicalSql = fs.readFileSync(path.join(PROJECT_ROOT, 'backend', 'supabase', 'schema.sql'), 'utf8');
 
-  it('T2-F6-01: Neither schema grants anon SELECT on orders', () => {
-    for (const sql of [s1, s2]) {
-      assert.doesNotMatch(sql, /on\s+(?:public\.)?orders[\s\S]{0,120}?for\s+select\s+to\s+anon/i);
-    }
+  it('T2-F6-01: Canonical schema does not grant anon SELECT on orders', () => {
+    assert.doesNotMatch(canonicalSql, /on\s+(?:public\.)?orders[\s\S]{0,120}?for\s+select\s+to\s+anon/i);
   });
 
-  it('T2-F6-02: Neither schema grants anon UPDATE or DELETE on orders', () => {
-    for (const sql of [s1, s2]) {
-      assert.doesNotMatch(sql, /on\s+(?:public\.)?orders[\s\S]{0,120}?for\s+(?:update|delete)\s+to\s+anon/i);
-    }
+  it('T2-F6-02: Canonical schema does not grant anon UPDATE or DELETE on orders', () => {
+    assert.doesNotMatch(canonicalSql, /on\s+(?:public\.)?orders[\s\S]{0,120}?for\s+(?:update|delete)\s+to\s+anon/i);
   });
 
-  it('T2-F6-03: Neither schema grants generic authenticated ALL on orders without auth.jwt()', () => {
-    for (const sql of [s1, s2]) {
-      const ordersAllMatches = sql.match(/create\s+policy[\s\S]*?on\s+(?:public\.)?orders[\s\S]*?for\s+all[\s\S]*?;/gi) || [];
-      assert.ok(ordersAllMatches.length > 0, 'Expected admin ALL policy on orders');
-      for (const policy of ordersAllMatches) {
-        assert.match(policy, /auth\.jwt\(\)/i);
-      }
+  it('T2-F6-03: Canonical schema does not grant generic authenticated ALL on orders without auth.jwt()', () => {
+    const ordersAllMatches = canonicalSql.match(/create\s+policy[\s\S]*?on\s+(?:public\.)?orders[\s\S]*?for\s+all[\s\S]*?;/gi) || [];
+    assert.ok(ordersAllMatches.length > 0, 'Expected admin ALL policy on orders');
+    for (const policy of ordersAllMatches) {
+      assert.match(policy, /auth\.jwt\(\)/i);
     }
   });
 
   it('T2-F6-04: Public orders INSERT policy restricts status to pending (no arbitrary status insert)', () => {
-    for (const sql of [s1, s2]) {
-      const insertPolicies = sql.match(/create\s+policy[\s\S]*?on\s+(?:public\.)?orders[\s\S]*?for\s+insert[\s\S]*?;/gi) || [];
-      assert.ok(insertPolicies.length > 0, 'Expected orders INSERT policy');
-      const hasPendingCheck = insertPolicies.some((p) => /status\s*=\s*'pending'/i.test(p));
-      assert.equal(hasPendingCheck, true, 'Public orders INSERT policy must enforce status = pending');
-    }
+    const insertPolicies = canonicalSql.match(/create\s+policy[\s\S]*?on\s+(?:public\.)?orders[\s\S]*?for\s+insert[\s\S]*?;/gi) || [];
+    assert.ok(insertPolicies.length > 0, 'Expected orders INSERT policy');
+    const hasPendingCheck = insertPolicies.some((p) => /status\s*=\s*'pending'/i.test(p));
+    assert.equal(hasPendingCheck, true, 'Public orders INSERT policy must enforce status = pending');
   });
 
-  it('T2-F6-05: Both schema files define RLS policies for identical 5 tables', () => {
-    for (const tbl of ['site_settings', 'products', 'orders', 'reviews', 'faqs']) {
-      assert.match(s1, new RegExp(`on\\s+(?:public\\.)?${tbl}\\b`, 'i'));
-      assert.match(s2, new RegExp(`on\\s+(?:public\\.)?${tbl}\\b`, 'i'));
+  it('T2-F6-05: Canonical schema defines RLS policies across all 7 tables', () => {
+    for (const tbl of ['site_settings', 'products', 'orders', 'reviews', 'faqs', 'coupons', 'media']) {
+      assert.match(canonicalSql, new RegExp(`on\\s+(?:public\\.)?${tbl}\\b`, 'i'));
     }
   });
 });
@@ -734,7 +724,7 @@ describe('Tier 2 — F9 Boundaries: Input Validation BVA & Malformed Payloads', 
         method: 'POST',
         cookie,
         sameOrigin: true,
-        ip: '198.51.100.25',
+        ip: '203.0.113.25',
         body: '{bad',
       });
       assert.equal(res.status, 400, `Expected 400 for malformed JSON on ${ep}`);

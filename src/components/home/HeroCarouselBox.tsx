@@ -3,13 +3,14 @@
 import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { motion, useReducedMotion } from 'framer-motion';
+import { m, useReducedMotion } from 'framer-motion';
 import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import { AnimatedPriceBDT } from '@/components/ui/AnimatedPriceBDT';
 import {
   ProductBannerImage,
   ProductIconImage,
 } from '@/components/ui/BrandIcon';
+import { useIsFinePointer } from '@/components/ui/useSupportsPopover';
 import { PRODUCTS, formatBDT } from '@/data/products';
 import { computeRelativeMouseCoords } from '@/lib/liquid-glass';
 import type { Product } from '@/types/store';
@@ -123,6 +124,7 @@ export function HeroCarouselBox({ products = PRODUCTS }: HeroCarouselBoxProps) {
   const items = products.length > 0 ? products : PRODUCTS;
   const router = useRouter();
   const shouldReduceMotion = Boolean(useReducedMotion());
+  const isFinePointer = useIsFinePointer();
   const [activeIndex, setActiveIndex] = useState(0);
   const [isHovered, setIsHovered] = useState(false);
   const [isInView, setIsInView] = useState(true);
@@ -220,6 +222,7 @@ export function HeroCarouselBox({ products = PRODUCTS }: HeroCarouselBoxProps) {
 
   const handleMouseEnter = useCallback(() => {
     setIsHovered(true);
+    if (!isFinePointer) return;
     const el = containerRef.current;
     if (!el) return;
     const r = el.getBoundingClientRect();
@@ -229,10 +232,11 @@ export function HeroCarouselBox({ products = PRODUCTS }: HeroCarouselBoxProps) {
       width: r.width,
       height: r.height,
     };
-  }, []);
+  }, [isFinePointer]);
 
   const handleMouseMove = useCallback(
     (event: React.MouseEvent<HTMLDivElement>) => {
+      if (!isFinePointer) return;
       const sheen = sheenRef.current;
       if (!sheen) return;
       let rect = rectRef.current;
@@ -251,14 +255,14 @@ export function HeroCarouselBox({ products = PRODUCTS }: HeroCarouselBoxProps) {
       sheen.style.setProperty('--mouse-x', `${coords.x}px`);
       sheen.style.setProperty('--mouse-y', `${coords.y}px`);
     },
-    []
+    [isFinePointer]
   );
 
   return (
     <div
       ref={containerRef}
-      onMouseMove={handleMouseMove}
-      className="glass-md glass-card glass-specular-track glass-grain glass-float glass-float-delay-1 relative flex h-full flex-col justify-between gap-5 overflow-hidden rounded-[28px] p-5 sm:p-6"
+      onMouseMove={isFinePointer ? handleMouseMove : undefined}
+      className={`glass-md glass-card ${isFinePointer ? 'glass-specular-track' : ''} glass-grain glass-float glass-float-delay-1 relative flex h-full flex-col justify-between gap-5 overflow-hidden rounded-[28px] p-5 sm:p-6`}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={() => {
         setIsHovered(false);
@@ -268,11 +272,13 @@ export function HeroCarouselBox({ products = PRODUCTS }: HeroCarouselBoxProps) {
       onFocusCapture={() => setIsHovered(true)}
       onBlurCapture={() => setIsHovered(false)}
     >
-      <span
-        ref={sheenRef}
-        aria-hidden="true"
-        className="glass-specular-layer pointer-events-none"
-      />
+      {isFinePointer && (
+        <span
+          ref={sheenRef}
+          aria-hidden="true"
+          className="glass-specular-layer pointer-events-none"
+        />
+      )}
 
       {/* Subtle decorative ambient glow inside right container */}
       <div
@@ -315,7 +321,7 @@ export function HeroCarouselBox({ products = PRODUCTS }: HeroCarouselBoxProps) {
           }}
         />
 
-        <motion.div
+        <m.div
           key={activeProduct.id}
           initial={
             shouldReduceMotion
@@ -377,7 +383,7 @@ export function HeroCarouselBox({ products = PRODUCTS }: HeroCarouselBoxProps) {
               suffixClassName="theme-text-muted text-xs font-bold"
             />
           </div>
-        </motion.div>
+        </m.div>
 
         <span className="brand-cta relative z-10 mt-4 inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-xs font-bold text-white ring-1 ring-white/25 transition-transform duration-200 ease-out group-hover:-translate-y-0.5">
           <span>Click to Buy</span>

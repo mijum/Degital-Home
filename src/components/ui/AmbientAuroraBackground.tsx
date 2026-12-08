@@ -2,7 +2,7 @@
 
 import React from 'react';
 import {
-  motion,
+  m,
   useReducedMotion,
   useScroll,
   useTransform,
@@ -24,7 +24,7 @@ export function AmbientAuroraBackground() {
       className="pointer-events-none fixed inset-0 -z-10 overflow-hidden"
     >
       {/* Scroll-linked ambient aurora orbs (compositor transform-only, zero backdrop-filter cost) */}
-      <motion.div
+      <m.div
         style={
           shouldReduceMotion
             ? undefined
@@ -32,7 +32,7 @@ export function AmbientAuroraBackground() {
         }
         className="aurora-orb aurora-orb-primary -left-24 -top-20 absolute h-[420px] w-[420px] rounded-full opacity-75"
       />
-      <motion.div
+      <m.div
         style={
           shouldReduceMotion
             ? undefined
@@ -40,7 +40,7 @@ export function AmbientAuroraBackground() {
         }
         className="aurora-orb aurora-orb-secondary -right-24 top-[18%] absolute h-[460px] w-[460px] rounded-full opacity-70"
       />
-      <motion.div
+      <m.div
         style={
           shouldReduceMotion
             ? undefined

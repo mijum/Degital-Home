@@ -11,7 +11,7 @@ import React, {
 } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import {
   ArrowRight,
   Menu,
@@ -21,11 +21,14 @@ import {
   ShoppingBag,
   Sparkles,
   Trash2,
+  User,
+  UserCheck,
   X,
 } from 'lucide-react';
 import { SpotlightCommandPalette } from '@/components/layout/SpotlightCommandPalette';
 import { BrandIcon } from '@/components/ui/BrandIcon';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
+import { useSupportsPopover } from '@/components/ui/useSupportsPopover';
 import { useCart } from '@/context/CartContext';
 import { formatBDT } from '@/data/products';
 import type { SiteSettings } from '@/types/store';
@@ -86,7 +89,7 @@ function DesktopNavLinks({
               }`}
             >
               {active && (
-                <motion.span
+                <m.span
                   layoutId="navbar-active-pill"
                   transition={{
                     type: 'spring',
@@ -184,6 +187,10 @@ export function FloatingNavbar({ siteSettings }: { siteSettings?: SiteSettings }
   const [isSpotlightOpen, setIsSpotlightOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [activeHash, setActiveHash] = useState('');
+  const [accountUser, setAccountUser] = useState<{
+    fullName: string;
+    email: string;
+  } | null>(null);
 
   const {
     items,
@@ -199,6 +206,8 @@ export function FloatingNavbar({ siteSettings }: { siteSettings?: SiteSettings }
   } = useCart();
 
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const mobilePopoverRef = useRef<HTMLDivElement>(null);
+  const supportsPopover = useSupportsPopover();
   const hasHydrated = useSyncExternalStore(
     () => () => {},
     () => true,
@@ -217,6 +226,52 @@ export function FloatingNavbar({ siteSettings }: { siteSettings?: SiteSettings }
     window.addEventListener('hashchange', syncHash);
     return () => window.removeEventListener('hashchange', syncHash);
   }, [pathname]);
+
+  useEffect(() => {
+    let active = true;
+    const syncAuth = () => {
+      fetch('/api/auth/me', { cache: 'no-store' })
+        .then((res) => (res.ok ? res.json() : null))
+        .then(
+          (
+            data: {
+              authenticated?: boolean;
+              user?: { fullName: string; email: string } | null;
+            } | null
+          ) => {
+            if (!active) return;
+            setAccountUser(
+              data?.authenticated && data.user ? data.user : null
+            );
+          }
+        )
+        .catch(() => {
+          if (active) setAccountUser(null);
+        });
+    };
+    syncAuth();
+    window.addEventListener('digital-home-auth-updated', syncAuth);
+    return () => {
+      active = false;
+      window.removeEventListener('digital-home-auth-updated', syncAuth);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!supportsPopover) return;
+    const pop = mobilePopoverRef.current;
+    if (!pop) return;
+    try {
+      const currentlyOpen = pop.matches(':popover-open');
+      if (isMobileMenuOpen && !currentlyOpen) {
+        pop.showPopover();
+      } else if (!isMobileMenuOpen && currentlyOpen) {
+        pop.hidePopover();
+      }
+    } catch {
+      // Fallback handled by state-controlled overlay if popover API rejects
+    }
+  }, [isMobileMenuOpen, supportsPopover]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -374,6 +429,34 @@ export function FloatingNavbar({ siteSettings }: { siteSettings?: SiteSettings }
 
             <ThemeToggle />
 
+            <Link
+              href="/account"
+              prefetch={true}
+              aria-label={
+                accountUser
+                  ? `My Account (${accountUser.fullName})`
+                  : 'Sign in or create account'
+              }
+              className="glass-sm theme-text-primary inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[11px] font-bold transition-transform duration-150 ease-out hover:scale-105 active:scale-95 sm:h-9 sm:px-3.5 sm:text-xs"
+            >
+              {accountUser ? (
+                <>
+                  <UserCheck
+                    className="h-3.5 w-3.5 text-emerald-500 sm:h-4 sm:w-4"
+                    aria-hidden="true"
+                  />
+                  <span className="hidden max-w-[90px] truncate sm:inline">
+                    {accountUser.fullName.split(' ')[0]}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <User className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
+                  <span className="hidden sm:inline">Sign In</span>
+                </>
+              )}
+            </Link>
+
             <button
               type="button"
               onClick={() => setIsCartOpen(true)}
@@ -406,20 +489,47 @@ export function FloatingNavbar({ siteSettings }: { siteSettings?: SiteSettings }
           </div>
         </div>
 
-        {/* Responsive Dropdown Menu Panel anchored inside sticky header across all display widths */}
-        {isMobileMenuOpen && (
+        {/* Responsive Dropdown Menu Panel with Native [popover] Top-Layer + WebView Fixed-Overlay Fallback */}
+        {(supportsPopover || isMobileMenuOpen) && (
           <div
+            ref={mobilePopoverRef}
             id={mobileMenuId}
-            role="dialog"
-            aria-label="Navigation menu"
-            className="mx-auto mt-2.5 w-full max-w-7xl lg:hidden"
+            {...(supportsPopover
+              ? {
+                  popover: 'auto',
+                  onToggle: (e: React.SyntheticEvent<HTMLDivElement>) => {
+                    try {
+                      setIsMobileMenuOpen(
+                        e.currentTarget.matches(':popover-open')
+                      );
+                    } catch {
+                      // Ignore toggle sync on non-standard implementations
+                    }
+                  },
+                }
+              : {
+                  role: 'dialog',
+                  'aria-label': 'Navigation menu',
+                })}
+            className={
+              supportsPopover
+                ? 'mobile-nav-popover fixed inset-x-3 top-[68px] mx-auto w-[calc(100%-1.5rem)] max-w-7xl lg:hidden'
+                : 'mx-auto mt-2.5 w-full max-w-7xl lg:hidden'
+            }
           >
+            {!supportsPopover && (
+              <div
+                onClick={() => setIsMobileMenuOpen(false)}
+                aria-hidden="true"
+                className="mobile-nav-backdrop fixed inset-0 -z-10 bg-slate-950/35 backdrop-blur-xs"
+              />
+            )}
             <div
-              onClick={() => setIsMobileMenuOpen(false)}
-              aria-hidden="true"
-              className="fixed inset-0 -z-10 bg-slate-950/35 backdrop-blur-xs"
-            />
-            <div className="glass-lg glass-grain relative z-50 ml-auto w-full max-w-md rounded-3xl p-4 shadow-2xl">
+              {...(supportsPopover
+                ? { role: 'dialog', 'aria-label': 'Navigation menu' }
+                : {})}
+              className="glass-lg glass-grain relative z-50 ml-auto w-full max-w-md rounded-3xl p-4 shadow-2xl"
+            >
               <div className="mb-3 flex items-center justify-between">
                 <span className="theme-text-muted text-xs font-bold uppercase tracking-wider">
                   Navigate Digital Home

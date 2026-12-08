@@ -1,4 +1,6 @@
-import React from 'react';
+'use client';
+
+import React, { useSyncExternalStore } from 'react';
 
 interface DustMote {
   id: number;
@@ -30,7 +32,6 @@ const DUST_MOTES: DustMote[] = [
   { id: 14, left: '68%', top: '38%', sizePx: 3.4, durationSec: 20, delaySec: 3.8, driftX: '-18px', driftY: '-94px', tone: 'cyan' },
   { id: 15, left: '88%', top: '44%', sizePx: 2.0, durationSec: 15, delaySec: 1.7, driftX: '11px', driftY: '-80px', tone: 'pearl' },
   { id: 16, left: '18%', top: '20%', sizePx: 2.6, durationSec: 18, delaySec: 4.5, driftX: '-13px', driftY: '-76px', tone: 'indigo' },
-  // Desktop-only particles (brings desktop total to 36 particles, mobile stays at 16 particles)
   { id: 17, left: '4%', top: '58%', sizePx: 1.8, durationSec: 14, delaySec: 2.1, driftX: '15px', driftY: '-85px', tone: 'cyan', desktopOnly: true },
   { id: 18, left: '12%', top: '26%', sizePx: 3.8, durationSec: 22, delaySec: 0.6, driftX: '-16px', driftY: '-100px', tone: 'pearl', desktopOnly: true },
   { id: 19, left: '20%', top: '52%', sizePx: 2.4, durationSec: 17, delaySec: 3.3, driftX: '14px', driftY: '-92px', tone: 'indigo', desktopOnly: true },
@@ -53,40 +54,87 @@ const DUST_MOTES: DustMote[] = [
   { id: 36, left: '91%', top: '16%', sizePx: 2.5, durationSec: 18, delaySec: 0.9, driftX: '-13px', driftY: '-78px', tone: 'pearl', desktopOnly: true },
 ];
 
+function subscribeAmbientAllowance(onStoreChange: () => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  mq?.addEventListener('change', onStoreChange);
+  const observer =
+    typeof MutationObserver !== 'undefined'
+      ? new MutationObserver(onStoreChange)
+      : null;
+  if (observer && typeof document !== 'undefined') {
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-perf'],
+    });
+  }
+  return () => {
+    mq?.removeEventListener('change', onStoreChange);
+    observer?.disconnect();
+  };
+}
+
+function getAmbientAllowedClient(): boolean {
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return false;
+  }
+  if (document.documentElement.dataset.perf === 'lite') {
+    return false;
+  }
+  if (
+    window.matchMedia &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  ) {
+    return false;
+  }
+  return true;
+}
+
 export function AmbientDust() {
+  const shouldRender = useSyncExternalStore(
+    subscribeAmbientAllowance,
+    getAmbientAllowedClient,
+    () => false
+  );
+
+  if (!shouldRender) {
+    return null;
+  }
+
   return (
     <div
       aria-hidden="true"
+      data-ambient-dust="true"
       data-testid="ambient-dust-layer"
       className="print:hidden pointer-events-none fixed inset-0 -z-10 overflow-hidden select-none"
     >
-      {/* Vibrant pastel-to-vivid aurora mesh orbs shining through translucent glass */}
+      {/* Theme-cohesive aurora mesh orbs bound dynamically to --aurora-1/2/3 */}
       <div
         className="pointer-events-none absolute -left-36 -top-28 h-[520px] w-[520px] rounded-full opacity-75"
         style={{
           background:
-            'radial-gradient(circle, rgba(99, 102, 241, 0.28) 0%, rgba(139, 92, 246, 0.12) 45%, transparent 72%)',
+            'radial-gradient(circle, color-mix(in srgb, var(--aurora-1, #6366f1) 28%, transparent) 0%, color-mix(in srgb, var(--aurora-1, #6366f1) 12%, transparent) 45%, transparent 72%)',
         }}
       />
       <div
         className="pointer-events-none absolute -right-28 top-12 h-[480px] w-[480px] rounded-full opacity-75"
         style={{
           background:
-            'radial-gradient(circle, rgba(236, 72, 153, 0.22) 0%, rgba(244, 114, 182, 0.1) 45%, transparent 72%)',
+            'radial-gradient(circle, color-mix(in srgb, var(--aurora-3, #ec4899) 22%, transparent) 0%, color-mix(in srgb, var(--aurora-3, #ec4899) 10%, transparent) 45%, transparent 72%)',
         }}
       />
       <div
         className="pointer-events-none absolute left-1/3 top-1/3 h-[560px] w-[560px] -translate-x-1/2 rounded-full opacity-75"
         style={{
           background:
-            'radial-gradient(circle, rgba(6, 182, 212, 0.24) 0%, rgba(56, 189, 248, 0.1) 46%, transparent 72%)',
+            'radial-gradient(circle, color-mix(in srgb, var(--aurora-2, #06b6d4) 24%, transparent) 0%, color-mix(in srgb, var(--aurora-2, #06b6d4) 10%, transparent) 46%, transparent 72%)',
         }}
       />
       <div
         className="pointer-events-none absolute -bottom-36 right-1/4 h-[520px] w-[520px] rounded-full opacity-70"
         style={{
           background:
-            'radial-gradient(circle, rgba(52, 211, 153, 0.24) 0%, rgba(16, 185, 129, 0.08) 46%, transparent 72%)',
+            'radial-gradient(circle, color-mix(in srgb, var(--aurora-2, #10b981) 22%, transparent) 0%, color-mix(in srgb, var(--aurora-1, #6366f1) 9%, transparent) 46%, transparent 72%)',
         }}
       />
 

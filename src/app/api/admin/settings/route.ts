@@ -7,6 +7,7 @@ import {
 import { verifySameOrigin } from '../../../../../backend/lib/csrf';
 import {
   isPlainObject,
+  stripPrototypePollutionKeys,
   validateSiteSettingsInput,
 } from '../../../../../backend/lib/validation';
 import { DEFAULT_SITE_SETTINGS } from '@/data/products';
@@ -51,9 +52,10 @@ export async function POST(request: Request) {
     );
   }
 
+  const safeBody = stripPrototypePollutionKeys(rawBody);
   const mergedPayload = {
     ...currentSettings,
-    ...rawBody,
+    ...safeBody,
   };
 
   const validated = validateSiteSettingsInput(

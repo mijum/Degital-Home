@@ -1,9 +1,9 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import confetti from 'canvas-confetti';
-import { motion, useReducedMotion } from 'framer-motion';
+import { m, useReducedMotion } from 'framer-motion';
 import { CheckCircle2, ShoppingBag, Sparkles, X } from 'lucide-react';
+import { useSupportsPopover } from '@/components/ui/useSupportsPopover';
 import { useCart } from '@/context/CartContext';
 import { formatBDT } from '@/data/products';
 
@@ -11,6 +11,8 @@ export function CelebrationToast() {
   const { celebration, dismissCelebration, isCartOpen, setIsCartOpen } =
     useCart();
   const shouldReduceMotion = useReducedMotion();
+  const supportsPopover = useSupportsPopover();
+  const toastRef = useRef<HTMLDivElement | null>(null);
   const lastFiredIdRef = useRef<number | null>(null);
   const [isPaused, setIsPaused] = useState(false);
 
@@ -18,20 +20,36 @@ export function CelebrationToast() {
     if (!celebration || celebration.id === lastFiredIdRef.current) return;
     lastFiredIdRef.current = celebration.id;
 
-    try {
-      confetti({
-        particleCount: 48,
-        spread: 64,
-        origin: { x: 0.85, y: 0.85 },
-        colors: ['#4F46E5', '#10B981', '#8B5CF6', '#38BDF8', '#F59E0B'],
-        scalar: 0.9,
-        ticks: 150,
-        disableForReducedMotion: true,
-      });
-    } catch {
-      // Ignore confetti errors in headless/non-canvas environments
+    if (
+      shouldReduceMotion ||
+      (typeof document !== 'undefined' &&
+        document.documentElement.dataset.perf === 'lite')
+    ) {
+      return;
     }
-  }, [celebration]);
+
+    let cancelled = false;
+    import('canvas-confetti')
+      .then(({ default: confetti }) => {
+        if (cancelled) return;
+        confetti({
+          particleCount: 48,
+          spread: 64,
+          origin: { x: 0.85, y: 0.85 },
+          colors: ['#4F46E5', '#10B981', '#8B5CF6', '#38BDF8', '#F59E0B'],
+          scalar: 0.9,
+          ticks: 150,
+          disableForReducedMotion: true,
+        });
+      })
+      .catch(() => {
+        // Ignore confetti errors in headless/non-canvas environments
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [celebration, shouldReduceMotion]);
 
   useEffect(() => {
     if (isCartOpen && celebration) {
@@ -49,6 +67,19 @@ export function CelebrationToast() {
 
   const showToast = Boolean(celebration && !isCartOpen);
 
+  useEffect(() => {
+    if (!supportsPopover || !showToast) return;
+    const el = toastRef.current;
+    if (!el || typeof el.showPopover !== 'function') return;
+    try {
+      if (!el.matches(':popover-open')) {
+        el.showPopover();
+      }
+    } catch {
+      // Fallback gracefully if top-layer promotion is unavailable
+    }
+  }, [supportsPopover, showToast, celebration?.id]);
+
   return (
     <div role="region" aria-label="Notifications">
       <p className="visually-hidden">Screen reader cart notifications</p>
@@ -60,10 +91,16 @@ export function CelebrationToast() {
 
       {showToast && celebration && (
         <div
+          ref={toastRef}
           id="cart-celebration-toast"
-          className="pointer-events-none fixed bottom-5 right-4 z-40 m-0 border-0 bg-transparent p-0 sm:right-6"
+          {...(supportsPopover ? { popover: 'manual' } : {})}
+          className={
+            supportsPopover
+              ? 'toast-popover pointer-events-none fixed z-40'
+              : 'pointer-events-none fixed bottom-5 right-4 z-40 m-0 border-0 bg-transparent p-0 sm:right-6'
+          }
         >
-          <motion.div
+          <m.div
             key={celebration.id}
             initial={
               shouldReduceMotion
@@ -123,7 +160,7 @@ export function CelebrationToast() {
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
-          </motion.div>
+          </m.div>
         </div>
       )}
     </div>

@@ -20,6 +20,8 @@ const ALLOWED_TABLES = new Set([
   'media',
 ]);
 
+const ALLOWED_RPCS = new Set(['create_order_with_coupon_atomic']);
+
 const SAFE_IDENTIFIER_REGEX = /^[a-zA-Z_][a-zA-Z0-9_]{0,60}$/;
 const SAFE_SCALAR_VALUE_REGEX = /^[A-Za-z0-9._:@+-]{1,160}$/;
 
@@ -237,6 +239,98 @@ export async function supabaseRest<T>(
     }
 
     const text = await res.text();
+    if (!text) return { ok: true, status: res.status, data: null };
+    return { ok: true, status: res.status, data: JSON.parse(text) as T };
+  } catch {
+    return {
+      ok: false,
+      status: 500,
+      data: null,
+      error: 'Database network error.',
+    };
+  }
+}
+
+export async function supabaseRpc<T>(
+  fnName: string,
+  params: Record<string, unknown>,
+  options: Omit<SupabaseRestOptions, 'method' | 'body'> = {}
+): Promise<{ ok: boolean; status: number; data: T | null; error?: string }> {
+  const { url, anonKey, serviceKey, enabled } = getSupabaseEnv();
+  if (!enabled) {
+    return {
+      ok: false,
+      status: 503,
+      data: null,
+      error: 'Supabase not configured',
+    };
+  }
+
+  const cleanFn = fnName.trim();
+  if (!ALLOWED_RPCS.has(cleanFn)) {
+    return {
+      ok: false,
+      status: 400,
+      data: null,
+      error: 'Disallowed Supabase RPC identifier.',
+    };
+  }
+
+  const authMode: SupabaseAuthMode = options.authMode ?? 'service';
+  let apiKey: string;
+  let bearer: string;
+
+  if (authMode === 'service') {
+    const trimmedServiceKey = serviceKey.trim();
+    if (!trimmedServiceKey) {
+      return {
+        ok: false,
+        status: 500,
+        data: null,
+        error: 'Database service configuration error.',
+      };
+    }
+    apiKey = trimmedServiceKey;
+    bearer = trimmedServiceKey;
+  } else if (authMode === 'user') {
+    const authToken = options.authToken?.trim() ?? '';
+    if (!authToken) {
+      return {
+        ok: false,
+        status: 401,
+        data: null,
+        error: 'Missing auth token for Supabase user mode.',
+      };
+    }
+    apiKey = anonKey;
+    bearer = authToken;
+  } else {
+    apiKey = anonKey;
+    bearer = anonKey;
+  }
+
+  try {
+    const res = await fetch(`${url}/rest/v1/rpc/${cleanFn}`, {
+      method: 'POST',
+      headers: {
+        apikey: apiKey,
+        Authorization: `Bearer ${bearer}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(params),
+      cache: 'no-store',
+    });
+
+    const text = await res.text();
+    if (!res.ok) {
+      return {
+        ok: false,
+        status: res.status,
+        data: null,
+        error: text || 'Upstream RPC request failed.',
+      };
+    }
+
     if (!text) return { ok: true, status: res.status, data: null };
     return { ok: true, status: res.status, data: JSON.parse(text) as T };
   } catch {
