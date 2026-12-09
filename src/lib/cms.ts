@@ -1,9 +1,11 @@
+import 'server-only';
 import { cacheLife, cacheTag } from 'next/cache';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { connection, NextResponse } from 'next/server';
 import {
   ADMIN_COOKIE_NAME,
+  HOST_ADMIN_COOKIE_NAME,
   type AdminSessionPayload,
   verifyAdminSession,
 } from '../../backend/lib/auth';
@@ -61,7 +63,9 @@ export async function getProductBySlugFromCms(
 
 export async function getAdminSession(): Promise<AdminSessionPayload | null> {
   const cookieStore = await cookies();
-  const token = cookieStore.get(ADMIN_COOKIE_NAME)?.value;
+  const token =
+    cookieStore.get(HOST_ADMIN_COOKIE_NAME)?.value ??
+    cookieStore.get(ADMIN_COOKIE_NAME)?.value;
   return verifyAdminSession(token);
 }
 

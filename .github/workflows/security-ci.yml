@@ -1,0 +1,104 @@
+name: Security & Technical SEO Verification CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  secret-scan:
+    name: Gitleaks Secret Scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  sast-semgrep:
+    name: Semgrep SAST Scan
+    runs-on: ubuntu-latest
+    container:
+      image: semgrep/semgrep:latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run Semgrep Security Audit
+        run: semgrep ci --config p/security-audit --config p/typescript --config p/nextjs --error
+
+  sast-codeql:
+    name: CodeQL JavaScript/TypeScript Analysis
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v3
+        with:
+          languages: javascript-typescript
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@v3
+
+  supply-chain-and-tests:
+    name: Supply Chain Audit, Typecheck, Build & Security/SEO Pentest Suite
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Node.js (>= 22.23.4)
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+
+      - name: Install Deterministic Lockfile Dependencies
+        run: npm ci
+
+      - name: Verify Patched Runtime & Transitive Baseline Versions
+        run: |
+          node -e '
+            const semver = (v) => v.replace(/^v/, "").split(".").map(Number);
+            const gte = (a, b) => {
+              const va = semver(a), vb = semver(b);
+              for (let i = 0; i < 3; i++) {
+                if (va[i] > vb[i]) return true;
+                if (va[i] < vb[i]) return false;
+              }
+              return true;
+            };
+            const nodeVer = process.version;
+            const nextVer = require("next/package.json").version;
+            const sharpVer = require("sharp/package.json").version;
+            if (!gte(nodeVer, "22.23.4")) throw new Error("Node version too old: " + nodeVer);
+            if (!gte(nextVer, "16.4.5")) throw new Error("Next.js version vulnerable: " + nextVer);
+            if (!gte(sharpVer, "0.35.5")) throw new Error("sharp version vulnerable: " + sharpVer);
+            console.log("Verified versions:", { nodeVer, nextVer, sharpVer });
+          '
+
+      - name: Audit Production Dependencies (Fail on High/Critical)
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: TypeScript Strict Typecheck
+        run: npx tsc --noEmit
+
+      - name: ESLint Verification
+        run: npm run lint
+
+      - name: Run Automated Security & SEO Unit/Pentest Suite
+        run: node --import ./tests/register-loader.mjs --experimental-strip-types --test backend/lib/store/contract.test.ts backend/lib/phase6-pentest.test.ts
+
+      - name: Production Build & Bundle Secret Leak Scan
+        env:
+          NODE_ENV: production
+          ALLOW_LOCAL_ADMIN_FALLBACK: 'true'
+          SESSION_SECRET: 'ci_ephemeral_verification_secret_32_bytes_minimum_012345'
+        run: |
+          npm run build
+          if grep -rnE "SUPABASE_SERVICE_ROLE_KEY|sb_secret_|SESSION_SECRET" .next/static/ 2>/dev/null; then
+            echo "CRITICAL: Server secret pattern detected in .next/static client bundle!"
+            exit 1
+          fi

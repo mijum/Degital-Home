@@ -7,6 +7,24 @@ export const metadata: Metadata = {
   title: 'Customer Reviews | Digital Home Bangladesh (50k+ Subscribers)',
   description:
     'Read verified customer reviews from Bangladeshi subscribers using Netflix 4K, ChatGPT Plus, Claude Pro, Gemini Advanced, and Spotify via bKash & Nagad.',
+  alternates: {
+    canonical: '/reviews',
+  },
+  openGraph: {
+    type: 'website',
+    siteName: 'Digital Home Bangladesh',
+    title: 'Customer Reviews | Digital Home Bangladesh (50k+ Subscribers)',
+    description:
+      'Read verified customer reviews from Bangladeshi subscribers using Netflix 4K, ChatGPT Plus, Claude Pro, Gemini Advanced, and Spotify via bKash & Nagad.',
+    url: '/reviews',
+    locale: 'en_BD',
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Customer Reviews | Digital Home Bangladesh (50k+ Subscribers)',
+    description:
+      'Read verified customer reviews from Bangladeshi subscribers using Netflix 4K, ChatGPT Plus, Claude Pro, Gemini Advanced, and Spotify via bKash & Nagad.',
+  },
 };
 
 async function ReviewsLoader() {

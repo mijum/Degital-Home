@@ -29,6 +29,24 @@ export const metadata: Metadata = {
   title: 'Why Choose Digital Home | Instant BD Subscriptions & Warranty',
   description:
     'Discover why 50,000+ Bangladeshi subscribers trust Digital Home for Netflix, ChatGPT Plus, Claude Pro, Gemini Advanced, and Spotify with bKash & Nagad.',
+  alternates: {
+    canonical: '/why-us',
+  },
+  openGraph: {
+    type: 'website',
+    siteName: 'Digital Home Bangladesh',
+    title: 'Why Choose Digital Home | Instant BD Subscriptions & Warranty',
+    description:
+      'Discover why 50,000+ Bangladeshi subscribers trust Digital Home for Netflix, ChatGPT Plus, Claude Pro, Gemini Advanced, and Spotify with bKash & Nagad.',
+    url: '/why-us',
+    locale: 'en_BD',
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Why Choose Digital Home | Instant BD Subscriptions & Warranty',
+    description:
+      'Discover why 50,000+ Bangladeshi subscribers trust Digital Home for Netflix, ChatGPT Plus, Claude Pro, Gemini Advanced, and Spotify with bKash & Nagad.',
+  },
 };
 
 const COMPARISON_ROWS = [
