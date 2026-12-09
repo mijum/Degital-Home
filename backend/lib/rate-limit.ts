@@ -180,3 +180,94 @@ export function resetRateLimitBucket(bucket: string, ip: string): void {
   const store = getGeneralRateLimitStore();
   store.delete(`${bucket}:${normalizeIp(ip)}`);
 }
+
+export interface UserRateLimitStoreAdapter {
+  get(key: string): RateLimitEntry | undefined;
+  set(key: string, value: RateLimitEntry): void;
+  delete(key: string): void;
+}
+
+export interface ConsumeUserRateLimitOptions {
+  routeKey: string;
+  userId?: string | null;
+  ip: string;
+  maxRequests: number;
+  windowMs: number;
+  failureMode?: 'fail-open' | 'fail-closed';
+  storeAdapter?: UserRateLimitStoreAdapter;
+  logger?: { warn: (msg: string) => void };
+}
+
+export function consumeUserRateLimit(options: ConsumeUserRateLimitOptions): {
+  allowed: boolean;
+  remaining: number;
+  retryAfterSeconds?: number;
+  degraded: boolean;
+} {
+  const {
+    routeKey,
+    userId,
+    ip,
+    maxRequests,
+    windowMs,
+    failureMode = 'fail-open',
+    storeAdapter = getGeneralRateLimitStore(),
+    logger,
+  } = options;
+
+  const principal =
+    typeof userId === 'string' && userId.trim().length > 0
+      ? `user:${userId.trim()}`
+      : `ip:${normalizeIp(ip)}`;
+  const key = `${routeKey}:${principal}`;
+  const now = Date.now();
+
+  try {
+    const existing = storeAdapter.get(key);
+    if (!existing || now >= existing.resetAt) {
+      if (storeAdapter instanceof Map) {
+        pruneExpiredEntries(storeAdapter, now, maxRequests);
+      }
+      storeAdapter.set(key, {
+        count: 1,
+        resetAt: now + windowMs,
+      });
+      return {
+        allowed: true,
+        remaining: Math.max(0, maxRequests - 1),
+        degraded: false,
+      };
+    }
+
+    if (existing.count >= maxRequests) {
+      const retryAfterSeconds = Math.max(
+        1,
+        Math.ceil((existing.resetAt - now) / 1000)
+      );
+      return {
+        allowed: false,
+        remaining: 0,
+        retryAfterSeconds,
+        degraded: false,
+      };
+    }
+
+    storeAdapter.set(key, {
+      count: existing.count + 1,
+      resetAt: existing.resetAt,
+    });
+    return {
+      allowed: true,
+      remaining: Math.max(0, maxRequests - (existing.count + 1)),
+      degraded: false,
+    };
+  } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error);
+    logger?.warn(`Rate limit store error for ${routeKey}: ${errMsg}`);
+    return {
+      allowed: failureMode !== 'fail-closed',
+      remaining: 0,
+      degraded: true,
+    };
+  }
+}

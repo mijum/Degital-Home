@@ -44,7 +44,63 @@ interface StoredLocalCredentials {
 
 const globalForAuthVersion = globalThis as typeof globalThis & {
   __dhAdminSessionVersion?: number;
+  __dhRevokedAdminTokenHashes?: Map<string, number>;
 };
+
+const REVOKED_TOKEN_DEFAULT_TTL_MS = 1000 * 60 * 60 * 24;
+const MAX_REVOKED_TOKENS = 10_000;
+
+function getRevokedTokenStore(): Map<string, number> {
+  if (!globalForAuthVersion.__dhRevokedAdminTokenHashes) {
+    globalForAuthVersion.__dhRevokedAdminTokenHashes = new Map<string, number>();
+  }
+  return globalForAuthVersion.__dhRevokedAdminTokenHashes;
+}
+
+function hashSessionToken(token: string): string {
+  return createHash('sha256').update(token, 'utf8').digest('hex');
+}
+
+function pruneRevokedTokens(store: Map<string, number>, nowMs: number): void {
+  for (const [hash, expiresAt] of store.entries()) {
+    if (nowMs > expiresAt) {
+      store.delete(hash);
+    }
+  }
+  while (store.size >= MAX_REVOKED_TOKENS) {
+    const oldest = store.keys().next().value;
+    if (oldest === undefined) break;
+    store.delete(oldest);
+  }
+}
+
+export function revokeAdminSessionToken(
+  token: string | undefined | null,
+  ttlMs = REVOKED_TOKEN_DEFAULT_TTL_MS
+): void {
+  if (!token || typeof token !== 'string') return;
+  const trimmed = token.trim();
+  if (!trimmed) return;
+  const store = getRevokedTokenStore();
+  const nowMs = Date.now();
+  pruneRevokedTokens(store, nowMs);
+  store.set(hashSessionToken(trimmed), nowMs + Math.max(1000, ttlMs));
+}
+
+export function isAdminSessionTokenRevoked(
+  token: string | undefined | null
+): boolean {
+  if (!token || typeof token !== 'string') return false;
+  const store = getRevokedTokenStore();
+  const hash = hashSessionToken(token.trim());
+  const expiresAt = store.get(hash);
+  if (expiresAt === undefined) return false;
+  if (Date.now() > expiresAt) {
+    store.delete(hash);
+    return false;
+  }
+  return true;
+}
 
 async function readLocalPasswordOverride(
   credentialsPath = CREDENTIALS_PATH
@@ -261,6 +317,8 @@ export async function updateLocalAdminPassword(
 }
 
 export const ADMIN_COOKIE_NAME = 'dh_admin_session';
+export const LEGACY_ADMIN_COOKIE_NAME = ADMIN_COOKIE_NAME;
+export const HOST_ADMIN_COOKIE_NAME = '__Host-dh_admin_session';
 
 // Short rolling session window (8 hours total TTL; rolls forward once < 4 hours remain)
 export const DEFAULT_TTL_SECONDS = 60 * 60 * 8;
@@ -301,6 +359,16 @@ export function getSessionCookieOptions(maxAge = DEFAULT_TTL_SECONDS) {
     httpOnly: true,
     sameSite: 'lax' as const,
     secure: process.env.NODE_ENV === 'production',
+    path: '/' as const,
+    maxAge,
+  };
+}
+
+export function getHostSessionCookieOptions(maxAge = DEFAULT_TTL_SECONDS) {
+  return {
+    httpOnly: true,
+    sameSite: 'strict' as const,
+    secure: true,
     path: '/' as const,
     maxAge,
   };
@@ -402,6 +470,7 @@ export async function verifyAdminSession(
   options?: AuthRuntimeOptions
 ): Promise<AdminSessionPayload | null> {
   if (!token || typeof token !== 'string') return null;
+  if (isAdminSessionTokenRevoked(token)) return null;
   const parts = token.split('.');
   if (parts.length !== 2) return null;
   const [encodedPayload, encodedSig] = parts;

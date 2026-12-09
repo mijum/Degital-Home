@@ -18,6 +18,8 @@ const scryptAsync = promisify(scryptCallback);
 const SCRYPT_KEYLEN = 64;
 
 export const CUSTOMER_COOKIE_NAME = 'dh_customer_session';
+export const LEGACY_CUSTOMER_COOKIE_NAME = CUSTOMER_COOKIE_NAME;
+export const HOST_CUSTOMER_COOKIE_NAME = '__Host-dh_customer_session';
 export const CUSTOMER_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
 
 const CUSTOMERS_PATH = path.join(

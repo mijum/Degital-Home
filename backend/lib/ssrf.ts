@@ -1,4 +1,15 @@
+import { lookup as dnsLookupNative } from 'node:dns/promises';
 import { isIP } from 'node:net';
+
+export class SsrfBlockedError extends Error {
+  readonly code: string;
+
+  constructor(code: string, message: string) {
+    super(message);
+    this.name = 'SsrfBlockedError';
+    this.code = code;
+  }
+}
 
 const BLOCKED_HOSTNAMES = new Set([
   'localhost',
@@ -149,29 +160,177 @@ export function isBlockedOrPrivateHost(rawHostname: string): boolean {
   return false;
 }
 
+export function isBlockedIpAddress(ip: string): boolean {
+  const trimmed = ip.trim().replace(/^\[|\]$/g, '');
+  const ipVersion = isIP(trimmed);
+  if (ipVersion === 4) return isPrivateOrReservedIpv4(trimmed);
+  if (ipVersion === 6) return isPrivateOrReservedIpv6(trimmed);
+  return true;
+}
+
+export interface SafeUrlOptions {
+  maxLength?: number;
+  allowHttp?: boolean;
+}
+
 export function isSafeExternalHttpsUrl(
   raw: unknown,
-  maxLength = 500
+  maxLengthOrOptions: number | SafeUrlOptions = 500
 ): raw is string {
   if (typeof raw !== 'string') return false;
   if (/[\u0000-\u001f\u007f]/.test(raw)) return false;
 
+  const opts: SafeUrlOptions =
+    typeof maxLengthOrOptions === 'number'
+      ? { maxLength: maxLengthOrOptions }
+      : maxLengthOrOptions ?? {};
+
   const trimmed = raw.trim();
   const limit =
-    typeof maxLength === 'number' && Number.isFinite(maxLength) && maxLength > 0
-      ? maxLength
+    typeof opts.maxLength === 'number' &&
+    Number.isFinite(opts.maxLength) &&
+    opts.maxLength > 0
+      ? opts.maxLength
       : 500;
   if (!trimmed || trimmed.length > limit) return false;
 
   try {
     const parsed = new URL(trimmed);
-    if (parsed.protocol !== 'https:') return false;
+    const allowedProtocol = opts.allowHttp
+      ? parsed.protocol === 'https:' || parsed.protocol === 'http:'
+      : parsed.protocol === 'https:';
+    if (!allowedProtocol) return false;
     if (!parsed.hostname || parsed.hostname.includes('..')) return false;
     if (parsed.username || parsed.password) return false;
-    if (parsed.port !== '' && parsed.port !== '443') return false;
+    if (
+      parsed.port !== '' &&
+      parsed.port !== '443' &&
+      !(opts.allowHttp && parsed.port === '80')
+    ) {
+      return false;
+    }
     if (isBlockedOrPrivateHost(parsed.hostname)) return false;
     return true;
   } catch {
     return false;
   }
+}
+
+export interface SafeFetchOptions extends RequestInit {
+  allowedHosts?: string[];
+  allowHttp?: boolean;
+  maxRedirects?: number;
+  timeoutMs?: number;
+  dnsLookup?: (
+    hostname: string
+  ) => Promise<Array<{ address: string; family: number }>>;
+  fetchImpl?: typeof fetch;
+}
+
+const REDIRECT_STATUS_CODES = new Set([301, 302, 303, 307, 308]);
+
+export async function safeFetch(
+  inputUrl: string,
+  options: SafeFetchOptions = {}
+): Promise<Response> {
+  const {
+    allowedHosts,
+    allowHttp = false,
+    maxRedirects = 5,
+    timeoutMs = 8000,
+    dnsLookup = async (hostname: string) =>
+      dnsLookupNative(hostname, { all: true }),
+    fetchImpl = globalThis.fetch,
+    headers: initialHeaders,
+    ...fetchRest
+  } = options;
+
+  let currentUrl = inputUrl;
+  let currentHeaders = new Headers(initialHeaders);
+
+  for (let hop = 0; hop <= maxRedirects; hop += 1) {
+    if (!isSafeExternalHttpsUrl(currentUrl, { allowHttp })) {
+      throw new SsrfBlockedError(
+        'SSRF_BLOCKED_URL',
+        `Blocked unsafe URL: ${currentUrl}`
+      );
+    }
+
+    const parsed = new URL(currentUrl);
+    if (
+      Array.isArray(allowedHosts) &&
+      allowedHosts.length > 0 &&
+      !allowedHosts.some((h) => h.toLowerCase() === parsed.hostname.toLowerCase())
+    ) {
+      throw new SsrfBlockedError(
+        'SSRF_HOST_NOT_ALLOWED',
+        `Host not in allowlist: ${parsed.hostname}`
+      );
+    }
+
+    if (isIP(parsed.hostname) === 0) {
+      // Pre-flight DNS resolution + connect-time re-resolution to mitigate DNS rebinding
+      for (let pass = 0; pass < 2; pass += 1) {
+        const records = await dnsLookup(parsed.hostname);
+        if (!Array.isArray(records) || records.length === 0) {
+          throw new SsrfBlockedError(
+            'SSRF_DNS_BLOCKED_IP',
+            `DNS resolution returned no records for ${parsed.hostname}`
+          );
+        }
+        for (const rec of records) {
+          if (isBlockedIpAddress(rec.address)) {
+            throw new SsrfBlockedError(
+              'SSRF_DNS_BLOCKED_IP',
+              `DNS resolved to blocked IP ${rec.address}`
+            );
+          }
+        }
+      }
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    let response: Response;
+    try {
+      response = await fetchImpl(currentUrl, {
+        ...fetchRest,
+        headers: currentHeaders,
+        redirect: 'manual',
+        signal: options.signal ?? controller.signal,
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+
+    if (!REDIRECT_STATUS_CODES.has(response.status)) {
+      return response;
+    }
+
+    const location = response.headers.get('location');
+    if (!location) {
+      return response;
+    }
+
+    if (hop === maxRedirects) {
+      throw new SsrfBlockedError(
+        'SSRF_TOO_MANY_REDIRECTS',
+        `Exceeded maximum redirects (${maxRedirects})`
+      );
+    }
+
+    const nextParsed = new URL(location, parsed);
+    if (nextParsed.host !== parsed.host) {
+      const stripped = new Headers(currentHeaders);
+      stripped.delete('authorization');
+      stripped.delete('cookie');
+      currentHeaders = stripped;
+    }
+    currentUrl = nextParsed.toString();
+  }
+
+  throw new SsrfBlockedError(
+    'SSRF_TOO_MANY_REDIRECTS',
+    `Exceeded maximum redirects (${maxRedirects})`
+  );
 }
