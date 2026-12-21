@@ -39,6 +39,7 @@ export async function POST(request: Request) {
 
     revalidateTag(CMS_CACHE_TAGS.reviews, { expire: 0 });
     revalidateTag(CMS_CACHE_TAGS.all, { expire: 0 });
+    revalidatePath('/');
     revalidatePath('/', 'layout');
     revalidatePath('/reviews');
     return NextResponse.json({ review: saved });

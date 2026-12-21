@@ -29,6 +29,7 @@ export async function DELETE(
     await deleteReviewRecord(idCheck.data, session.supabaseAccessToken);
     revalidateTag(CMS_CACHE_TAGS.reviews, { expire: 0 });
     revalidateTag(CMS_CACHE_TAGS.all, { expire: 0 });
+    revalidatePath('/');
     revalidatePath('/', 'layout');
     revalidatePath('/reviews');
 

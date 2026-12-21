@@ -39,6 +39,7 @@ export async function POST(request: Request) {
 
     revalidateTag(CMS_CACHE_TAGS.faqs, { expire: 0 });
     revalidateTag(CMS_CACHE_TAGS.all, { expire: 0 });
+    revalidatePath('/');
     revalidatePath('/', 'layout');
     revalidatePath('/why-us');
     return NextResponse.json({ faq: saved });

@@ -1,5 +1,6 @@
 import Link from 'next/link';
-import { MessageCircle, Send, ShieldCheck, Sparkles } from 'lucide-react';
+import { MessageCircle, Send, ShieldCheck } from 'lucide-react';
+import { BrandMark } from '@/components/ui/BrandMark';
 import { DEFAULT_SITE_SETTINGS, PRODUCTS, formatBDT } from '@/data/products';
 import { safeExternalHref } from '@/lib/url';
 import type { Product, SiteSettings } from '@/types/store';
@@ -34,7 +35,7 @@ export function Footer({ siteSettings, products }: FooterProps) {
                     className="h-full w-full object-cover"
                   />
                 ) : (
-                  <Sparkles className="h-4 w-4" aria-hidden="true" />
+                  <BrandMark className="h-5 w-5" />
                 )}
               </span>
               <span className="theme-text-primary text-base font-extrabold tracking-tight">

@@ -15,22 +15,18 @@ import { m } from 'framer-motion';
 import {
   ArrowRight,
   Menu,
-  Minus,
-  Plus,
   Search,
   ShoppingBag,
-  Sparkles,
-  Trash2,
   User,
   UserCheck,
   X,
 } from 'lucide-react';
+import { CartDialog } from '@/components/layout/CartDialog';
 import { SpotlightCommandPalette } from '@/components/layout/SpotlightCommandPalette';
-import { BrandIcon } from '@/components/ui/BrandIcon';
+import { BrandMark } from '@/components/ui/BrandMark';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { useSupportsPopover } from '@/components/ui/useSupportsPopover';
 import { useCart } from '@/context/CartContext';
-import { formatBDT } from '@/data/products';
 import type { SiteSettings } from '@/types/store';
 
 const NAV_LINKS = [
@@ -193,19 +189,12 @@ export function FloatingNavbar({ siteSettings }: { siteSettings?: SiteSettings }
   } | null>(null);
 
   const {
-    items,
     totalItems,
-    totalBDT,
     searchQuery,
     setSearchQuery,
-    isCartOpen,
     setIsCartOpen,
-    updateQuantity,
-    removeItem,
-    clearCart,
   } = useCart();
 
-  const dialogRef = useRef<HTMLDialogElement>(null);
   const mobilePopoverRef = useRef<HTMLDivElement>(null);
   const supportsPopover = useSupportsPopover();
   const hasHydrated = useSyncExternalStore(
@@ -215,8 +204,6 @@ export function FloatingNavbar({ siteSettings }: { siteSettings?: SiteSettings }
   );
 
   const visibleTotalItems = hasHydrated ? totalItems : 0;
-  const visibleItems = hasHydrated ? items : [];
-  const visibleTotalBDT = hasHydrated ? totalBDT : 0;
 
   useEffect(() => {
     const syncHash = () => {
@@ -272,17 +259,6 @@ export function FloatingNavbar({ siteSettings }: { siteSettings?: SiteSettings }
       // Fallback handled by state-controlled overlay if popover API rejects
     }
   }, [isMobileMenuOpen, supportsPopover]);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-
-    if (isCartOpen && !dialog.open) {
-      dialog.showModal();
-    } else if (!isCartOpen && dialog.open) {
-      dialog.close();
-    }
-  }, [isCartOpen]);
 
   // Global Ctrl+K / Cmd+K shortcut for Spotlight Command Palette
   useEffect(() => {
@@ -348,16 +324,16 @@ export function FloatingNavbar({ siteSettings }: { siteSettings?: SiteSettings }
   return (
     <>
       <header className="sticky top-0 z-40 px-3 pt-3 sm:px-6 sm:pt-4">
-        <div className="glass-lg glass-grain mx-auto flex max-w-7xl items-center justify-between gap-2 rounded-full px-2.5 py-1.5 sm:gap-3 sm:px-5 sm:py-2.5">
+        <div className="glass-lg glass-grain mx-auto flex max-w-7xl items-center justify-between gap-1.5 rounded-full px-2 py-1.5 sm:gap-3 sm:px-5 sm:py-2.5">
           {/* Left: Brand + Vertical Divider + Nav Links */}
-          <div className="flex min-w-0 items-center gap-2.5 sm:gap-5">
+          <div className="flex min-w-0 flex-1 items-center gap-2 sm:flex-initial sm:gap-5">
             <Link
               href="/"
               prefetch={true}
               onClick={(e) => handleNavClick(e, '/')}
-              className="group flex shrink-0 items-center gap-2 rounded-full pr-1 transition-transform duration-150 ease-out active:scale-[0.97] sm:gap-2.5"
+              className="group flex min-w-0 items-center gap-1.5 rounded-full pr-1 transition-transform duration-150 ease-out active:scale-[0.97] sm:shrink-0 sm:gap-2.5"
             >
-              <span className="glossy-medallion flex h-8 w-8 items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-indigo-500 via-violet-600 to-cyan-500 text-white shadow-md shadow-indigo-500/30 transition-transform duration-200 group-hover:scale-105 sm:h-9 sm:w-9">
+              <span className="glossy-medallion flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-indigo-500 via-violet-600 to-cyan-500 text-white shadow-md shadow-indigo-500/30 transition-transform duration-200 group-hover:scale-105 sm:h-9 sm:w-9">
                 {siteSettings?.logo_url ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
@@ -366,10 +342,10 @@ export function FloatingNavbar({ siteSettings }: { siteSettings?: SiteSettings }
                     className="h-full w-full object-cover"
                   />
                 ) : (
-                  <Sparkles className="h-4 w-4" aria-hidden="true" />
+                  <BrandMark className="h-4 w-4 sm:h-5 sm:w-5" />
                 )}
               </span>
-              <span className="theme-text-primary whitespace-nowrap text-sm font-extrabold tracking-tight sm:text-lg">
+              <span className="theme-text-primary truncate whitespace-nowrap text-[13px] font-extrabold tracking-tight sm:text-lg">
                 {siteSettings?.site_name ? (
                   siteSettings.site_name
                 ) : (
@@ -396,7 +372,7 @@ export function FloatingNavbar({ siteSettings }: { siteSettings?: SiteSettings }
           </div>
 
           {/* Right: Spotlight Search Trigger + Theme Switch + Cart Button + Mobile Menu Trigger */}
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+          <div className="flex shrink-0 items-center gap-1 sm:gap-2.5">
             <button
               type="button"
               data-testid="spotlight-trigger-desktop"
@@ -437,7 +413,7 @@ export function FloatingNavbar({ siteSettings }: { siteSettings?: SiteSettings }
                   ? `My Account (${accountUser.fullName})`
                   : 'Sign in or create account'
               }
-              className="glass-sm theme-text-primary inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[11px] font-bold transition-transform duration-150 ease-out hover:scale-105 active:scale-95 sm:h-9 sm:px-3.5 sm:text-xs"
+              className="glass-sm theme-text-primary inline-flex h-8 w-8 shrink-0 items-center justify-center gap-1.5 rounded-full text-[11px] font-bold transition-transform duration-150 ease-out hover:scale-105 active:scale-95 sm:h-9 sm:w-auto sm:px-3.5 sm:text-xs"
             >
               {accountUser ? (
                 <>
@@ -459,12 +435,23 @@ export function FloatingNavbar({ siteSettings }: { siteSettings?: SiteSettings }
 
             <button
               type="button"
+              data-cart-animation-target
               onClick={() => setIsCartOpen(true)}
               aria-label={`Open cart with ${visibleTotalItems} items`}
-              className="brand-cta inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[11px] font-bold text-white ring-1 ring-white/25 transition-transform duration-200 ease-out hover:-translate-y-0.5 active:scale-[0.97] sm:h-9 sm:gap-2 sm:px-4 sm:text-sm"
+              className="brand-cta inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 text-[11px] font-bold text-white ring-1 ring-white/25 transition-transform duration-200 ease-out hover:-translate-y-0.5 active:scale-[0.97] sm:h-9 sm:gap-2 sm:px-4 sm:text-sm"
             >
               <ShoppingBag className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
-              <span className="tabular-nums">Cart ({visibleTotalItems})</span>
+              <span className="inline-flex items-center gap-1 tabular-nums">
+                <span className="hidden min-[410px]:inline">Cart</span>
+                <span
+                  data-cart-badge
+                  className={`inline-flex min-w-5 items-center justify-center rounded-full bg-white/20 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white sm:text-xs ${
+                    visibleTotalItems > 0 ? 'cart-badge-enter' : ''
+                  }`}
+                >
+                  {visibleTotalItems}
+                </span>
+              </span>
             </button>
 
             <button
@@ -587,172 +574,7 @@ export function FloatingNavbar({ siteSettings }: { siteSettings?: SiteSettings }
         onClose={() => setIsSpotlightOpen(false)}
       />
 
-      {/* Native <dialog> Cart Summary Drawer */}
-      <dialog
-        ref={dialogRef}
-        onClose={() => setIsCartOpen(false)}
-        onClick={(e) => {
-          if (e.target === dialogRef.current) setIsCartOpen(false);
-        }}
-        aria-labelledby="cart-dialog-title"
-        className="cart-dialog fixed inset-y-0 right-0 left-auto m-0 h-full max-h-none w-full max-w-md border-0 bg-transparent p-3 sm:p-4"
-      >
-        <div className="glass-lg glass-grain flex h-full flex-col rounded-3xl p-5 shadow-2xl">
-          <div className="theme-divider flex items-center justify-between border-b pb-4">
-            <div>
-              <h2
-                id="cart-dialog-title"
-                className="theme-text-primary text-lg font-extrabold"
-              >
-                Your Subscription Cart
-              </h2>
-              <p className="theme-text-muted text-xs font-medium">
-                Instant WhatsApp &amp; Email delivery · bKash / Nagad
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setIsCartOpen(false)}
-              aria-label="Close cart"
-              className="glass-pill theme-text-secondary flex h-9 w-9 items-center justify-center rounded-full transition-transform duration-150 active:scale-95"
-            >
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
-          </div>
-
-          <div className="custom-scrollbar my-4 flex-1 space-y-3 overflow-y-auto pr-1">
-            {visibleItems.length === 0 ? (
-              <div className="glass-inset flex flex-col items-center justify-center rounded-2xl px-6 py-12 text-center">
-                <div className="theme-chip mb-3 flex h-12 w-12 items-center justify-center rounded-2xl">
-                  <ShoppingBag className="h-6 w-6" aria-hidden="true" />
-                </div>
-                <p className="theme-text-primary text-sm font-bold">
-                  Your cart is empty
-                </p>
-                <p className="theme-text-muted mt-1 text-xs">
-                  Tap + Add on any subscription plan to get started.
-                </p>
-                <Link
-                  href="/products"
-                  prefetch={true}
-                  onClick={() => setIsCartOpen(false)}
-                  className="group mt-4 inline-flex items-center gap-1.5 rounded-full bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-sm transition-transform duration-200 ease-out hover:-translate-y-0.5 hover:bg-indigo-700 active:scale-[0.97]"
-                >
-                  <span>Browse All Plans</span>
-                  <ArrowRight
-                    className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-1"
-                    aria-hidden="true"
-                  />
-                </Link>
-              </div>
-            ) : (
-              visibleItems.map((item) => (
-                <div
-                  key={item.id}
-                  className="glass-inset flex items-center gap-3 rounded-2xl p-3"
-                >
-                  <Link
-                    href={`/products/${item.slug}`}
-                    prefetch={true}
-                    onClick={() => setIsCartOpen(false)}
-                    className="flex min-w-0 flex-1 items-center gap-3 rounded-xl"
-                  >
-                    <div
-                      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${item.brand_gradient} text-white shadow-md`}
-                    >
-                      <BrandIcon
-                        iconKey={item.icon_key}
-                        iconUrl={item.icon_url}
-                        className="h-5 w-5"
-                      />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="theme-text-primary truncate text-sm font-bold hover:underline">
-                        {item.product_name}
-                      </p>
-                      <p className="theme-text-muted truncate text-xs font-medium">
-                        {item.variant_label}
-                      </p>
-                      <p className="theme-text-accent mt-0.5 text-xs font-extrabold">
-                        {formatBDT(item.price_bdt * item.quantity)}
-                      </p>
-                    </div>
-                  </Link>
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => updateQuantity(item.id, item.quantity - 1)}
-                      aria-label={`Decrease quantity of ${item.product_name}`}
-                      className="glass-pill theme-text-primary flex h-7 w-7 items-center justify-center rounded-full shadow-sm transition-transform duration-150 active:scale-90"
-                    >
-                      <Minus className="h-3 w-3" aria-hidden="true" />
-                    </button>
-                    <span className="theme-text-primary w-5 text-center text-xs font-bold tabular-nums">
-                      {item.quantity}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => updateQuantity(item.id, item.quantity + 1)}
-                      aria-label={`Increase quantity of ${item.product_name}`}
-                      className="glass-pill theme-text-primary flex h-7 w-7 items-center justify-center rounded-full shadow-sm transition-transform duration-150 active:scale-90"
-                    >
-                      <Plus className="h-3 w-3" aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => removeItem(item.id)}
-                      aria-label={`Remove ${item.product_name} from cart`}
-                      className="ml-1 flex h-7 w-7 items-center justify-center rounded-full text-rose-500 transition-all duration-150 hover:bg-rose-500/10 active:scale-90"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-
-          {visibleItems.length > 0 && (
-            <div className="theme-divider border-t pt-4">
-              <div className="mb-3 flex items-center justify-between">
-                <span className="theme-text-secondary text-sm font-semibold">
-                  Total Payable (BDT)
-                </span>
-                <span className="theme-text-primary text-xl font-extrabold tabular-nums">
-                  {formatBDT(visibleTotalBDT)}
-                </span>
-              </div>
-              <div className="mb-3 flex items-center justify-between rounded-xl bg-emerald-500/15 px-3 py-2 text-xs font-semibold text-emerald-500 ring-1 ring-emerald-500/30">
-                <span>bKash &amp; Nagad Send Money</span>
-                <span>0% Extra Fee</span>
-              </div>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={clearCart}
-                  className="glass-pill theme-text-secondary rounded-full px-4 py-2.5 text-xs font-bold transition-transform duration-150 active:scale-95"
-                >
-                  Clear
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsCartOpen(false);
-                    router.push('/checkout');
-                  }}
-                  className="group flex flex-1 items-center justify-center gap-2 rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 px-5 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/25 transition-transform duration-200 ease-out hover:-translate-y-0.5 hover:from-indigo-500 hover:to-violet-500 active:scale-[0.97]"
-                >
-                  <span>Proceed to Checkout</span>
-                  <ArrowRight
-                    className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1"
-                    aria-hidden="true"
-                  />
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-      </dialog>
+      <CartDialog />
     </>
   );
 }

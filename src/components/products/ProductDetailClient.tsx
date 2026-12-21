@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { m, useReducedMotion } from 'framer-motion';
@@ -22,9 +22,11 @@ import {
   Zap,
 } from 'lucide-react';
 import { AnimatedPriceBDT } from '@/components/ui/AnimatedPriceBDT';
+import { SpinCard3D } from '@/components/showcase/SpinCard3D';
 import { BrandIcon, ProductBannerImage } from '@/components/ui/BrandIcon';
 import { GlassCard } from '@/components/ui/GlassCard';
 import { useCart } from '@/context/CartContext';
+import { useCartAnimation } from '@/context/CartAnimationContext';
 import { safeExternalHref } from '@/lib/url';
 import {
   DEFAULT_SITE_SETTINGS,
@@ -52,15 +54,24 @@ export function ProductDetailClient({
   const settings = siteSettings ?? DEFAULT_SITE_SETTINGS;
   const router = useRouter();
   const { addItem, setIsCartOpen } = useCart();
+  const { animateAddToCart } = useCartAnimation();
   const shouldReduceMotion = Boolean(useReducedMotion());
   const [showFullComparison, setShowFullComparison] = useState(false);
+  const [showcaseMode, setShowcaseMode] = useState<'3d' | 'banner'>('3d');
   const [justAdded, setJustAdded] = useState(false);
+  const bannerWrapRef = useRef<HTMLDivElement>(null);
+  const isMountedRef = useRef(true);
+  const addedTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
-    if (!justAdded) return;
-    const t = window.setTimeout(() => setJustAdded(false), 950);
-    return () => window.clearTimeout(t);
-  }, [justAdded]);
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (addedTimerRef.current !== null) {
+        window.clearTimeout(addedTimerRef.current);
+      }
+    };
+  }, []);
 
   const deliveryTypes = useMemo(() => {
     const unique: DeliveryType[] = [];
@@ -150,6 +161,23 @@ export function ProductDetailClient({
     router.push('/checkout');
   };
 
+  const handleAnimatedAdd = async () => {
+    const ok = await animateAddToCart({
+      product,
+      variant: activeVariant,
+      sourceElement: bannerWrapRef.current,
+    });
+    if (ok && isMountedRef.current) {
+      setJustAdded(true);
+      if (addedTimerRef.current !== null) {
+        window.clearTimeout(addedTimerRef.current);
+      }
+      addedTimerRef.current = window.setTimeout(() => {
+        if (isMountedRef.current) setJustAdded(false);
+      }, 1500);
+    }
+  };
+
   return (
     <div className="mx-auto max-w-7xl px-4 pb-32 pt-5 sm:px-6 md:pb-20 lg:pt-7">
       {/* Interactive Breadcrumb & Back Navigation */}
@@ -215,8 +243,41 @@ export function ProductDetailClient({
               </span>
             </div>
 
-            {/* High-Resolution 16:10 Product Showcase Banner + Official Brand Badge */}
-            <div className="relative z-10 my-3 flex w-full items-center justify-center">
+            {/* Interactive 3D Front/Back Subscription Card & Full Showcase Banner */}
+            <div className="relative z-10 mb-3 flex w-full items-center justify-center">
+              <div
+                className="glass-inset inline-flex items-center rounded-full p-0.5"
+                role="group"
+                aria-label="Product visual view"
+              >
+                <button
+                  type="button"
+                  onClick={() => setShowcaseMode('3d')}
+                  aria-pressed={showcaseMode === '3d'}
+                  className={`rounded-full px-3.5 py-1 text-[11px] font-bold transition-colors ${
+                    showcaseMode === '3d'
+                      ? 'brand-cta text-white'
+                      : 'theme-text-secondary hover:opacity-90'
+                  }`}
+                >
+                  3D Card
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowcaseMode('banner')}
+                  aria-pressed={showcaseMode === 'banner'}
+                  className={`rounded-full px-3.5 py-1 text-[11px] font-bold transition-colors ${
+                    showcaseMode === 'banner'
+                      ? 'brand-cta text-white'
+                      : 'theme-text-secondary hover:opacity-90'
+                  }`}
+                >
+                  Banner
+                </button>
+              </div>
+            </div>
+
+            <div className="relative z-10 my-2 flex w-full items-center justify-center">
               <div
                 aria-hidden="true"
                 className="pointer-events-none -inset-10 absolute rounded-full opacity-75"
@@ -224,32 +285,39 @@ export function ProductDetailClient({
                   background: `radial-gradient(circle, ${product.brand_color}55 0%, ${product.brand_color}1a 45%, transparent 72%)`,
                 }}
               />
-              <div className="relative aspect-[16/10] w-full overflow-hidden rounded-3xl ring-1 ring-white/30 shadow-xl">
-                <ProductBannerImage
-                  iconKey={product.icon_key}
-                  thumbnailUrl={product.thumbnail_url}
-                  alt={`${product.name} product showcase`}
-                  sizes="(max-width: 1024px) 92vw, 480px"
-                  priority
-                  className="transition-transform duration-500 ease-out group-hover:scale-105"
-                />
+              {showcaseMode === '3d' ? (
+                <SpinCard3D product={product} cardRef={bannerWrapRef} />
+              ) : (
                 <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/60 via-transparent to-white/10"
-                />
-                <div
-                  className={`glossy-medallion pointer-events-none absolute bottom-3 left-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br ${product.brand_gradient} p-2 text-white ring-1 ring-white/40`}
-                  style={{
-                    boxShadow: `0 12px 26px -6px ${product.glow_color}`,
-                  }}
+                  ref={bannerWrapRef}
+                  className="relative aspect-[16/10] w-full overflow-hidden rounded-3xl ring-1 ring-white/30 shadow-xl"
                 >
-                  <BrandIcon
+                  <ProductBannerImage
                     iconKey={product.icon_key}
-                    iconUrl={product.icon_url}
-                    className="h-7 w-7"
+                    thumbnailUrl={product.thumbnail_url}
+                    alt={`${product.name} product showcase`}
+                    sizes="(max-width: 1024px) 92vw, 480px"
+                    priority
+                    className="transition-transform duration-500 ease-out group-hover:scale-105"
                   />
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/60 via-transparent to-white/10"
+                  />
+                  <div
+                    className={`glossy-medallion pointer-events-none absolute bottom-3 left-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br ${product.brand_gradient} p-2 text-white ring-1 ring-white/40`}
+                    style={{
+                      boxShadow: `0 12px 26px -6px ${product.glow_color}`,
+                    }}
+                  >
+                    <BrandIcon
+                      iconKey={product.icon_key}
+                      iconUrl={product.icon_url}
+                      className="h-7 w-7"
+                    />
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
 
             {/* Feature Spec Pill Tags (reflects active Shared vs Private access tier) */}
@@ -1002,10 +1070,7 @@ export function ProductDetailClient({
             <div className="relative z-10 grid grid-cols-1 gap-3 sm:grid-cols-2">
               <button
                 type="button"
-                onClick={() => {
-                  setJustAdded(true);
-                  addItem(product, activeVariant);
-                }}
+                onClick={handleAnimatedAdd}
                 className={`group/cart flex h-13 items-center justify-center gap-2 rounded-full px-6 text-sm font-bold transition-transform duration-200 ease-out hover:-translate-y-0.5 active:scale-[0.97] ${
                   justAdded
                     ? 'bg-emerald-600 text-white shadow-md shadow-emerald-500/25'
@@ -1162,10 +1227,7 @@ export function ProductDetailClient({
           <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
-              onClick={() => {
-                setJustAdded(true);
-                addItem(product, activeVariant);
-              }}
+              onClick={handleAnimatedAdd}
               aria-label={`Add ${product.name} to cart`}
               className={`inline-flex h-10 items-center justify-center gap-1 rounded-full px-3.5 text-xs font-bold transition-transform duration-150 active:scale-[0.97] ${
                 justAdded

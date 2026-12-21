@@ -73,6 +73,7 @@ export async function PATCH(
 
     revalidateTag(CMS_CACHE_TAGS.products, { expire: 0 });
     revalidateTag(CMS_CACHE_TAGS.all, { expire: 0 });
+    revalidatePath('/');
     revalidatePath('/', 'layout');
     revalidatePath('/products');
     revalidatePath(`/products/${saved.slug}`);
@@ -110,6 +111,7 @@ export async function DELETE(
     await deleteProductRecord(idCheck.data, session.supabaseAccessToken);
     revalidateTag(CMS_CACHE_TAGS.products, { expire: 0 });
     revalidateTag(CMS_CACHE_TAGS.all, { expire: 0 });
+    revalidatePath('/');
     revalidatePath('/', 'layout');
     revalidatePath('/products');
 

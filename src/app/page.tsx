@@ -5,6 +5,7 @@ import { HeroSection } from '@/components/home/HeroSection';
 import { HowItWorks } from '@/components/home/HowItWorks';
 import { PopularStrip } from '@/components/home/PopularStrip';
 import { WhyChooseUs } from '@/components/home/WhyChooseUs';
+import { BundleRunway } from '@/components/showcase/BundleRunway';
 import { DEFAULT_FAQS } from '@/data/products';
 import { getStorefrontData } from '@/lib/cms';
 import type { FaqItem } from '@/types/store';
@@ -38,6 +39,7 @@ async function HomeContent() {
         }}
       />
       <HeroSection products={products} siteSettings={siteSettings} />
+      <BundleRunway products={products} />
       {siteSettings.show_why_choose_us !== false && (
         <WhyChooseUs siteSettings={siteSettings} />
       )}
@@ -66,6 +68,7 @@ function HomeFallback() {
         }}
       />
       <HeroSection />
+      <BundleRunway />
       <WhyChooseUs />
       <HowItWorks />
       <CustomerReviews />

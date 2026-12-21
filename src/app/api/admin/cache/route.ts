@@ -20,6 +20,7 @@ export async function POST(request: Request) {
   revalidateTag(CMS_CACHE_TAGS.faqs, { expire: 0 });
   revalidateTag(CMS_CACHE_TAGS.settings, { expire: 0 });
 
+  revalidatePath('/');
   revalidatePath('/', 'layout');
   revalidatePath('/products');
   revalidatePath('/why-us');

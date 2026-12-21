@@ -1,6 +1,6 @@
 'use client';
 
-import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { m } from 'framer-motion';
@@ -12,6 +12,7 @@ import {
   Headphones,
   Search,
   ShieldCheck,
+  ShoppingBag,
   Star,
   Zap,
 } from 'lucide-react';
@@ -22,6 +23,7 @@ import {
 } from '@/components/ui/BrandIcon';
 import { GlassCard } from '@/components/ui/GlassCard';
 import { useCart } from '@/context/CartContext';
+import { useCartAnimation } from '@/context/CartAnimationContext';
 import { PRODUCTS } from '@/data/products';
 import type { Product, ProductCategory } from '@/types/store';
 
@@ -58,14 +60,30 @@ const CatalogProductCard = memo(function CatalogProductCard({
   isHeroBento,
   spanClass,
   onAdd,
+  onFlyAdd,
 }: {
   product: Product;
   idx: number;
   isHeroBento: boolean;
   spanClass: string;
   onAdd: (product: Product) => void;
+  onFlyAdd: (product: Product, source: HTMLElement | null) => Promise<boolean>;
 }) {
   const [justAdded, setJustAdded] = useState(false);
+  const [cartAdded, setCartAdded] = useState(false);
+  const photoRef = useRef<HTMLDivElement>(null);
+  const isMountedRef = useRef(true);
+  const cartAddedTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (cartAddedTimerRef.current !== null) {
+        window.clearTimeout(cartAddedTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!justAdded) return;
@@ -119,7 +137,10 @@ const CatalogProductCard = memo(function CatalogProductCard({
         className="relative z-10 block rounded-2xl focus-visible:outline-offset-4"
       >
         {/* Real 16:10 Product Showcase Banner + Official Brand Badge Overlay */}
-        <div className="relative mb-4 aspect-[16/10] w-full overflow-hidden rounded-2xl ring-1 ring-white/25 shadow-md">
+        <div
+          ref={photoRef}
+          className="relative mb-4 aspect-[16/10] w-full overflow-hidden rounded-2xl ring-1 ring-white/25 shadow-md"
+        >
           <ProductBannerImage
             iconKey={product.icon_key}
             thumbnailUrl={product.thumbnail_url}
@@ -230,6 +251,33 @@ const CatalogProductCard = memo(function CatalogProductCard({
           </Link>
           <button
             type="button"
+            onClick={async () => {
+              const ok = await onFlyAdd(product, photoRef.current);
+              if (ok && isMountedRef.current) {
+                setCartAdded(true);
+                if (cartAddedTimerRef.current !== null) {
+                  window.clearTimeout(cartAddedTimerRef.current);
+                }
+                cartAddedTimerRef.current = window.setTimeout(() => {
+                  if (isMountedRef.current) setCartAdded(false);
+                }, 1500);
+              }
+            }}
+            aria-label={`Add ${product.name} to cart`}
+            className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors duration-200 hover:-translate-y-0.5 active:scale-[0.97] ${
+              cartAdded
+                ? 'bg-emerald-600 text-white shadow-[0_8px_20px_-4px_rgba(16,185,129,0.5)]'
+                : 'glass-sm theme-text-primary hover:bg-indigo-600 hover:text-white'
+            }`}
+          >
+            {cartAdded ? (
+              <Check className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <ShoppingBag className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+          </button>
+          <button
+            type="button"
             onClick={() => {
               setJustAdded(true);
               onAdd(product);
@@ -270,6 +318,7 @@ export function ProductsCatalogClient({
 }: ProductsCatalogClientProps) {
   const router = useRouter();
   const { addItem, setIsCartOpen, searchQuery, setSearchQuery } = useCart();
+  const { animateAddToCart } = useCartAnimation();
 
   const handleBuyNow = useCallback(
     (product: Product) => {
@@ -278,6 +327,12 @@ export function ProductsCatalogClient({
       router.push('/checkout');
     },
     [addItem, router, setIsCartOpen]
+  );
+
+  const handleFlyAdd = useCallback(
+    (product: Product, sourceElement: HTMLElement | null) =>
+      animateAddToCart({ product, sourceElement }),
+    [animateAddToCart]
   );
   const [selectedCategory, setSelectedCategory] =
     useState<CategoryFilter>('All');
@@ -538,6 +593,7 @@ export function ProductsCatalogClient({
                         : ''
                     }
                     onAdd={handleBuyNow}
+                    onFlyAdd={handleFlyAdd}
                   />
                 ))}
               </div>

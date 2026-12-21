@@ -22,12 +22,12 @@ import {
   Settings,
   Shield,
   ShoppingBag,
-  Sparkles,
   Tag,
   Wrench,
   X,
 } from 'lucide-react';
 import { PurgeCacheButton } from '@/components/admin/PurgeCacheButton';
+import { BrandMark } from '@/components/ui/BrandMark';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 
 interface NavItem {
@@ -183,7 +183,7 @@ export function AdminShell({
               className="flex min-w-0 items-center gap-2.5 rounded-2xl transition-transform duration-150 active:scale-[0.97]"
             >
               <span className="glossy-medallion flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-md shadow-indigo-500/25">
-                <Sparkles className="h-4 w-4" aria-hidden="true" />
+                <BrandMark className="h-5 w-5" />
               </span>
               {!collapsed && (
                 <div className="min-w-0">
@@ -262,7 +262,7 @@ export function AdminShell({
 
           <Link
             href="/"
-            prefetch={true}
+            prefetch={false}
             data-testid="sidebar-preview-storefront"
             title={collapsed ? 'Preview Storefront' : undefined}
             className={`glass-inset theme-text-accent flex w-full items-center gap-2.5 rounded-2xl px-3 py-2 text-xs font-bold transition-transform duration-150 hover:bg-indigo-500/10 active:scale-[0.97] ${
@@ -354,7 +354,7 @@ export function AdminShell({
             <div className="mt-4 space-y-2">
               <Link
                 href="/"
-                prefetch={true}
+                prefetch={false}
                 onClick={() => setMobileOpen(false)}
                 className="glass-inset theme-text-accent flex w-full items-center justify-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-bold transition-transform duration-150 active:scale-[0.97]"
               >
@@ -409,7 +409,7 @@ export function AdminShell({
             <ThemeToggle />
             <Link
               href="/"
-              prefetch={true}
+              prefetch={false}
               className="glass-pill theme-text-primary inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[11px] font-bold transition-transform duration-150 active:scale-[0.97] sm:h-9 sm:px-3.5 sm:text-xs"
             >
               <span className="hidden sm:inline">Visit Storefront</span>

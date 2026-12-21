@@ -1,12 +1,13 @@
 'use client';
 
-import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   ArrowRight,
   Check,
   CheckCircle2,
+  ShoppingBag,
   Sparkles,
 } from 'lucide-react';
 import {
@@ -15,6 +16,7 @@ import {
 } from '@/components/ui/BrandIcon';
 import { GlassCard } from '@/components/ui/GlassCard';
 import { useCart } from '@/context/CartContext';
+import { useCartAnimation } from '@/context/CartAnimationContext';
 import { PRODUCTS, formatBDT } from '@/data/products';
 import type { Product } from '@/types/store';
 
@@ -47,14 +49,30 @@ const PopularBentoCard = memo(function PopularBentoCard({
   isHeroBento,
   spanClass,
   onAdd,
+  onFlyAdd,
 }: {
   product: Product;
   idx: number;
   isHeroBento: boolean;
   spanClass: string;
   onAdd: (product: Product) => void;
+  onFlyAdd: (product: Product, source: HTMLElement | null) => Promise<boolean>;
 }) {
   const [justAdded, setJustAdded] = useState(false);
+  const [cartAdded, setCartAdded] = useState(false);
+  const photoRef = useRef<HTMLDivElement>(null);
+  const isMountedRef = useRef(true);
+  const cartAddedTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (cartAddedTimerRef.current !== null) {
+        window.clearTimeout(cartAddedTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!justAdded) return;
@@ -108,7 +126,10 @@ const PopularBentoCard = memo(function PopularBentoCard({
         draggable={false}
         className="relative z-10 block rounded-2xl focus-visible:outline-offset-4"
       >
-        <div className="relative mb-4 aspect-[16/10] w-full overflow-hidden rounded-2xl ring-1 ring-white/25 shadow-md">
+        <div
+          ref={photoRef}
+          className="relative mb-4 aspect-[16/10] w-full overflow-hidden rounded-2xl ring-1 ring-white/25 shadow-md"
+        >
           <ProductBannerImage
             iconKey={product.icon_key}
             thumbnailUrl={product.thumbnail_url}
@@ -203,7 +224,7 @@ const PopularBentoCard = memo(function PopularBentoCard({
           )}
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2">
           <Link
             href={`/products/${product.slug}`}
             prefetch={true}
@@ -212,6 +233,33 @@ const PopularBentoCard = memo(function PopularBentoCard({
           >
             Details
           </Link>
+          <button
+            type="button"
+            onClick={async () => {
+              const ok = await onFlyAdd(product, photoRef.current);
+              if (ok && isMountedRef.current) {
+                setCartAdded(true);
+                if (cartAddedTimerRef.current !== null) {
+                  window.clearTimeout(cartAddedTimerRef.current);
+                }
+                cartAddedTimerRef.current = window.setTimeout(() => {
+                  if (isMountedRef.current) setCartAdded(false);
+                }, 1500);
+              }
+            }}
+            aria-label={`Add ${product.name} to cart`}
+            className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors duration-200 hover:-translate-y-0.5 active:scale-[0.97] ${
+              cartAdded
+                ? 'bg-emerald-600 text-white shadow-[0_8px_20px_-4px_rgba(16,185,129,0.5)]'
+                : 'glass-sm theme-text-primary hover:bg-indigo-600 hover:text-white'
+            }`}
+          >
+            {cartAdded ? (
+              <Check className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <ShoppingBag className="h-4 w-4" aria-hidden="true" />
+            )}
+          </button>
           <button
             type="button"
             onClick={() => {
@@ -252,6 +300,7 @@ interface PopularStripProps {
 export function PopularStrip({ products = PRODUCTS }: PopularStripProps) {
   const router = useRouter();
   const { addItem, setIsCartOpen, searchQuery, setSearchQuery } = useCart();
+  const { animateAddToCart } = useCartAnimation();
 
   const handleBuyNow = useCallback(
     (product: Product) => {
@@ -260,6 +309,12 @@ export function PopularStrip({ products = PRODUCTS }: PopularStripProps) {
       router.push('/checkout');
     },
     [addItem, router, setIsCartOpen]
+  );
+
+  const handleFlyAdd = useCallback(
+    (product: Product, sourceElement: HTMLElement | null) =>
+      animateAddToCart({ product, sourceElement }),
+    [animateAddToCart]
   );
 
   const filteredProducts = useMemo(() => {
@@ -343,6 +398,7 @@ export function PopularStrip({ products = PRODUCTS }: PopularStripProps) {
               isHeroBento={filteredProducts.length <= 3 || idx < 2}
               spanClass={getBentoSpanClass(idx, filteredProducts.length)}
               onAdd={handleBuyNow}
+              onFlyAdd={handleFlyAdd}
             />
           ))}
         </div>

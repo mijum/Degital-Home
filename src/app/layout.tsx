@@ -10,6 +10,7 @@ import { AmbientDust } from '@/components/ui/AmbientDust';
 import { CelebrationToast } from '@/components/ui/CelebrationToast';
 import { FloatingSupport } from '@/components/ui/FloatingSupport';
 import { MotionProvider } from '@/components/ui/MotionProvider';
+import { CartAnimationProvider } from '@/context/CartAnimationContext';
 import { CartProvider } from '@/context/CartContext';
 import { getStorefrontData } from '@/lib/cms';
 import { buildValidatedThemeCss, resolveActiveTheme } from '@/lib/themes';
@@ -105,32 +106,34 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
       <body className="aurora-canvas min-h-full flex flex-col selection:bg-indigo-500/20 selection:text-indigo-400">
         <MotionProvider>
           <CartProvider>
-            <Suspense fallback={null}>
-              <TopProgressBar />
-            </Suspense>
-            <Suspense fallback={<AmbientDust />}>
-              <HideOnAdmin>
-                <AmbientDust />
-              </HideOnAdmin>
-            </Suspense>
-            <a
-              href="#main-content"
-              className="visually-hidden fixed left-4 top-4 z-50 rounded-full bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-lg"
-            >
-              Skip to main content
-            </a>
-            <Suspense
-              fallback={<div className="h-[72px] w-full" aria-hidden="true" />}
-            >
-              <StorefrontTopChrome />
-            </Suspense>
-            <main id="main-content" className="flex-1">
-              {children}
-            </main>
-            <Suspense fallback={null}>
-              <StorefrontBottomChrome />
-            </Suspense>
-            <CelebrationToast />
+            <CartAnimationProvider>
+              <Suspense fallback={null}>
+                <TopProgressBar />
+              </Suspense>
+              <Suspense fallback={<AmbientDust />}>
+                <HideOnAdmin>
+                  <AmbientDust />
+                </HideOnAdmin>
+              </Suspense>
+              <a
+                href="#main-content"
+                className="visually-hidden fixed left-4 top-4 z-50 rounded-full bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-lg"
+              >
+                Skip to main content
+              </a>
+              <Suspense
+                fallback={<div className="h-[72px] w-full" aria-hidden="true" />}
+              >
+                <StorefrontTopChrome />
+              </Suspense>
+              <main id="main-content" className="flex-1">
+                {children}
+              </main>
+              <Suspense fallback={null}>
+                <StorefrontBottomChrome />
+              </Suspense>
+              <CelebrationToast />
+            </CartAnimationProvider>
           </CartProvider>
         </MotionProvider>
       </body>
