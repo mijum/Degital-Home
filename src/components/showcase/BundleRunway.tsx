@@ -253,7 +253,7 @@ function BundleDeviceScene({
 
   return (
     <div
-      className="runway-scene-card relative flex h-full w-full flex-col justify-between overflow-hidden rounded-[26px] p-3.5 sm:p-4 select-none"
+      className="runway-scene-card relative flex h-full w-full flex-col justify-between overflow-hidden rounded-[26px] p-3 sm:p-4 select-none"
       style={
         {
           '--scene-brand': primary?.product.brand_color ?? 'var(--brand-primary)',
@@ -271,19 +271,19 @@ function BundleDeviceScene({
       />
 
       {/* Top scene pill */}
-      <div className="relative z-10 flex items-center justify-between gap-2">
-        <span className="glass-pill inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.14em] theme-text-secondary">
-          <Layers className="h-3 w-3 theme-text-accent" aria-hidden="true" />
-          {bundle.eyebrowTag}
+      <div className="relative z-10 flex items-center justify-between gap-1.5 sm:gap-2">
+        <span className="glass-pill inline-flex min-w-0 items-center gap-1 sm:gap-1.5 whitespace-nowrap rounded-full px-2 sm:px-2.5 py-0.5 sm:py-1 text-[9px] sm:text-[10px] font-bold uppercase tracking-[0.1em] sm:tracking-[0.14em] theme-text-secondary">
+          <Layers className="h-2.5 w-2.5 sm:h-3 sm:w-3 shrink-0 theme-text-accent" aria-hidden="true" />
+          <span className="truncate">{bundle.eyebrowTag}</span>
         </span>
-        <span className="theme-text-muted text-[10px] font-bold uppercase tracking-[0.14em] tabular-nums">
+        <span className="theme-text-muted shrink-0 whitespace-nowrap text-[9px] sm:text-[10px] font-bold uppercase tracking-[0.1em] sm:tracking-[0.14em] tabular-nums">
           {bundle.items.length} Devices
         </span>
       </div>
 
       {/* Primary Hero Device: 4K Smart TV or Ultrabook Laptop */}
       {primary && (
-        <div className="relative z-10 mt-2 flex flex-col items-center">
+        <div className="relative z-10 mt-1.5 sm:mt-2 flex flex-col items-center">
           <div className="runway-device-frame w-full rounded-[15px] p-[4px]">
             <div className="relative aspect-[16/9] w-full overflow-hidden rounded-[11px] bg-slate-950">
               {primaryBanner && (
@@ -339,7 +339,7 @@ function BundleDeviceScene({
       )}
 
       {/* Companion Devices Row: Tablet (left) + Smartphone (right) */}
-      <div className="relative z-10 mt-2 grid grid-cols-12 items-end gap-2">
+      <div className="relative z-10 mt-1.5 sm:mt-2 grid grid-cols-12 items-end gap-2">
         {/* Tablet Frame */}
         {secondary && (
           <div className="col-span-7">
@@ -376,7 +376,7 @@ function BundleDeviceScene({
         {/* Smartphone Frame */}
         {tertiary && (
           <div className="col-span-5">
-            <div className="runway-device-frame mx-auto max-w-[100px] rounded-[15px] p-[4px]">
+            <div className="runway-device-frame mx-auto max-w-[92px] sm:max-w-[100px] rounded-[15px] p-[4px]">
               <div className="relative aspect-[9/11] w-full overflow-hidden rounded-[11px] bg-slate-950">
                 {/* Dynamic notch pill */}
                 <div
@@ -413,16 +413,16 @@ function BundleDeviceScene({
       </div>
 
       {/* Grounded desk base line (anchors feet pivot 50% 100%) */}
-      <div className="relative z-10 mt-2 flex items-center justify-between gap-2 border-t border-[var(--glass-border)] pt-2">
+      <div className="relative z-10 mt-1.5 sm:mt-2 flex items-center justify-between gap-2 border-t border-[var(--glass-border)] pt-1.5 sm:pt-2">
         <div className="min-w-0">
-          <p className="theme-text-primary truncate text-[12px] font-extrabold leading-tight">
+          <p className="theme-text-primary truncate text-[11px] sm:text-[12px] font-extrabold leading-tight">
             {bundle.title}
           </p>
-          <p className="theme-text-muted truncate text-[10px]">
+          <p className="theme-text-muted truncate text-[9.5px] sm:text-[10px] leading-tight">
             {zoomed ? 'Tap numbered pins to inspect' : bundle.subtitle}
           </p>
         </div>
-        <span className="theme-chip shrink-0 rounded-full px-2 py-0.5 text-[10px] font-extrabold tabular-nums">
+        <span className="theme-chip shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-extrabold tabular-nums">
           {formatBDT(bundle.items.reduce((sum, it) => sum + priceOf(it.product), 0))}
         </span>
       </div>
