@@ -1,9 +1,16 @@
 'use client';
 
-import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { m } from 'framer-motion';
+import { m, useReducedMotion } from 'framer-motion';
 import {
   ArrowRight,
   ArrowUpDown,
@@ -22,6 +29,7 @@ import {
   ProductIconImage,
 } from '@/components/ui/BrandIcon';
 import { GlassCard } from '@/components/ui/GlassCard';
+import { useIsFinePointer } from '@/components/ui/useSupportsPopover';
 import { useCart } from '@/context/CartContext';
 import { useCartAnimation } from '@/context/CartAnimationContext';
 import { PRODUCTS } from '@/data/products';
@@ -37,12 +45,25 @@ const CATEGORY_FILTERS: CategoryFilter[] = [
   'Music & Audio',
 ];
 
-const FLOAT_DELAYS = [
-  '',
-  'glass-float-delay-1',
-  'glass-float-delay-2',
-  'glass-float-delay-3',
+/**
+ * Desynchronized water-float profiles (5.2s – 6.8s, negative delays, alternating phase)
+ * so each of the 7 catalog cards floats independently like objects on calm water.
+ */
+const WATER_FLOAT_PROFILES: ReadonlyArray<{
+  duration: string;
+  delay: string;
+  direction: 'normal' | 'reverse';
+}> = [
+  { duration: '5.4s', delay: '-0.4s', direction: 'normal' },
+  { duration: '6.1s', delay: '-2.3s', direction: 'reverse' },
+  { duration: '5.7s', delay: '-3.8s', direction: 'normal' },
+  { duration: '6.5s', delay: '-1.5s', direction: 'reverse' },
+  { duration: '5.2s', delay: '-4.2s', direction: 'normal' },
+  { duration: '6.8s', delay: '-2.9s', direction: 'reverse' },
+  { duration: '5.9s', delay: '-0.9s', direction: 'normal' },
 ];
+
+const MAX_TILT_DEG = 3.5;
 
 function getCatalogBentoSpan(idx: number, total: number): string {
   if (total <= 1) return 'md:col-span-2 lg:col-span-6';
@@ -54,11 +75,19 @@ function getCatalogBentoSpan(idx: number, total: number): string {
   return 'lg:col-span-2';
 }
 
+function isLitePerfMode(): boolean {
+  if (typeof document === 'undefined') return false;
+  return document.documentElement.getAttribute('data-perf') === 'lite';
+}
+
 const CatalogProductCard = memo(function CatalogProductCard({
   product,
   idx,
   isHeroBento,
   spanClass,
+  filterKey,
+  reducedMotion,
+  isFinePointer,
   onAdd,
   onFlyAdd,
 }: {
@@ -66,12 +95,20 @@ const CatalogProductCard = memo(function CatalogProductCard({
   idx: number;
   isHeroBento: boolean;
   spanClass: string;
+  filterKey: string;
+  reducedMotion: boolean;
+  isFinePointer: boolean;
   onAdd: (product: Product) => void;
   onFlyAdd: (product: Product, source: HTMLElement | null) => Promise<boolean>;
 }) {
   const [justAdded, setJustAdded] = useState(false);
   const [cartAdded, setCartAdded] = useState(false);
   const photoRef = useRef<HTMLDivElement>(null);
+  const cardRef = useRef<HTMLElement>(null);
+  const rippleRef = useRef<HTMLSpanElement>(null);
+  const rectRef = useRef<DOMRect | null>(null);
+  const tiltRafRef = useRef<number | null>(null);
+  const pendingPointerRef = useRef<{ x: number; y: number } | null>(null);
   const isMountedRef = useRef(true);
   const cartAddedTimerRef = useRef<number | null>(null);
 
@@ -81,6 +118,9 @@ const CatalogProductCard = memo(function CatalogProductCard({
       isMountedRef.current = false;
       if (cartAddedTimerRef.current !== null) {
         window.clearTimeout(cartAddedTimerRef.current);
+      }
+      if (tiltRafRef.current !== null) {
+        window.cancelAnimationFrame(tiltRafRef.current);
       }
     };
   }, []);
@@ -114,198 +154,310 @@ const CatalogProductCard = memo(function CatalogProductCard({
         ? 'Best Value'
         : product.badge ?? null;
 
+  const floatProfile = WATER_FLOAT_PROFILES[idx % WATER_FLOAT_PROFILES.length];
+
+  const handlePointerEnter = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (!isFinePointer || e.pointerType !== 'mouse' || reducedMotion || isLitePerfMode()) {
+        return;
+      }
+      const card = cardRef.current;
+      if (card) {
+        rectRef.current = card.getBoundingClientRect();
+      }
+      // Retrigger subtle water-surface ripple ring on hover-enter via DOM ref (zero setState)
+      const ripple = rippleRef.current;
+      if (ripple) {
+        ripple.classList.remove('is-rippling');
+        void ripple.offsetWidth;
+        ripple.classList.add('is-rippling');
+      }
+    },
+    [isFinePointer, reducedMotion]
+  );
+
+  const handlePointerMove = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (!isFinePointer || e.pointerType !== 'mouse' || reducedMotion || isLitePerfMode()) {
+        return;
+      }
+      pendingPointerRef.current = { x: e.clientX, y: e.clientY };
+      if (tiltRafRef.current !== null) return;
+
+      tiltRafRef.current = window.requestAnimationFrame(() => {
+        tiltRafRef.current = null;
+        const card = cardRef.current;
+        const pt = pendingPointerRef.current;
+        if (!card || !pt) return;
+
+        const rect = rectRef.current ?? card.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+
+        const px = Math.min(1, Math.max(0, (pt.x - rect.left) / rect.width));
+        const py = Math.min(1, Math.max(0, (pt.y - rect.top) / rect.height));
+        const nx = (px - 0.5) * 2; // [-1, 1]
+        const ny = (py - 0.5) * 2; // [-1, 1]
+
+        card.dataset.tilting = 'true';
+        card.style.setProperty('--mx', `${(px * 100).toFixed(1)}%`);
+        card.style.setProperty('--my', `${(py * 100).toFixed(1)}%`);
+        card.style.setProperty('--tilt-x', `${(-ny * MAX_TILT_DEG).toFixed(2)}deg`);
+        card.style.setProperty('--tilt-y', `${(nx * MAX_TILT_DEG).toFixed(2)}deg`);
+      });
+    },
+    [isFinePointer, reducedMotion]
+  );
+
+  const handlePointerLeave = useCallback(() => {
+    rectRef.current = null;
+    pendingPointerRef.current = null;
+    if (tiltRafRef.current !== null) {
+      window.cancelAnimationFrame(tiltRafRef.current);
+      tiltRafRef.current = null;
+    }
+    const card = cardRef.current;
+    if (card) {
+      delete card.dataset.tilting;
+      card.style.setProperty('--tilt-x', '0deg');
+      card.style.setProperty('--tilt-y', '0deg');
+    }
+  }, []);
+
   return (
-    <GlassCard
-      as="article"
-      tier="md"
-      accentGlow={product.brand_color}
-      floatClassName={`float-slow ${FLOAT_DELAYS[idx % FLOAT_DELAYS.length]}`}
-      className={`group flex flex-col justify-between overflow-hidden rounded-[26px] p-6 transition-transform duration-200 ease-out hover:-translate-y-1.5 hover:[animation-play-state:paused] ${spanClass}`}
+    <m.div
+      key={`${filterKey}-${product.id}`}
+      initial={reducedMotion ? false : { opacity: 0, y: 14, scale: 0.98 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={
+        reducedMotion
+          ? { duration: 0 }
+          : {
+              duration: 0.42,
+              delay: Math.min(idx, 6) * 0.055,
+              ease: [0.22, 1, 0.36, 1],
+            }
+      }
+      className={spanClass}
     >
       <div
-        aria-hidden="true"
-        className="pointer-events-none -right-10 -top-10 absolute h-52 w-52 rounded-full opacity-55 transition-transform duration-300 group-hover:scale-125 group-hover:opacity-80"
-        style={{
-          background: `radial-gradient(circle, ${product.brand_color}68 0%, ${product.brand_color}1e 48%, transparent 72%)`,
-        }}
-      />
-
-      <Link
-        href={`/products/${product.slug}`}
-        prefetch={true}
-        draggable={false}
-        className="relative z-10 block rounded-2xl focus-visible:outline-offset-4"
+        onPointerEnter={handlePointerEnter}
+        onPointerMove={handlePointerMove}
+        onPointerLeave={handlePointerLeave}
+        style={
+          {
+            '--float-dur': floatProfile.duration,
+            '--float-delay': floatProfile.delay,
+            '--float-dir': floatProfile.direction,
+          } as React.CSSProperties
+        }
+        className="catalog-water-buoy"
       >
-        {/* Real 16:10 Product Showcase Banner + Official Brand Badge Overlay */}
-        <div
-          ref={photoRef}
-          className="relative mb-4 aspect-[16/10] w-full overflow-hidden rounded-2xl ring-1 ring-white/25 shadow-md"
+        {/* Subtle water-surface ripple ring on hover-enter (non-blocking) */}
+        <span
+          ref={rippleRef}
+          aria-hidden="true"
+          className="catalog-water-ripple"
+        />
+
+        <article
+          ref={cardRef}
+          style={
+            {
+              '--card-accent-glow': product.brand_color,
+            } as React.CSSProperties
+          }
+          className="catalog-water-card glass-md glass-card glass-grain group flex h-full flex-col justify-between overflow-hidden rounded-[26px] p-6"
         >
-          <ProductBannerImage
-            iconKey={product.icon_key}
-            thumbnailUrl={product.thumbnail_url}
-            alt={`${product.name} product showcase`}
-            sizes="(max-width: 768px) 92vw, (max-width: 1200px) 46vw, 420px"
-            className="transition-transform duration-500 ease-out group-hover:scale-105"
-          />
+          {/* Pointer-tracked liquid-light caustic highlight */}
+          <span aria-hidden="true" className="catalog-water-caustic" />
+
+          {/* Ambient brand glow */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/65 via-transparent to-white/10"
-          />
-          <div
-            className={`glossy-medallion pointer-events-none absolute bottom-2.5 left-2.5 flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br ${product.brand_gradient} text-white ring-1 ring-white/40`}
+            className="pointer-events-none -right-10 -top-10 absolute h-52 w-52 rounded-full opacity-55 transition-transform duration-300 group-hover:scale-125 group-hover:opacity-80"
             style={{
-              boxShadow: `0 12px 24px -6px ${product.glow_color}`,
+              background: `radial-gradient(circle, ${product.brand_color}68 0%, ${product.brand_color}1e 48%, transparent 72%)`,
             }}
-          >
-            <ProductIconImage
-              iconKey={product.icon_key}
-              iconUrl={product.icon_url}
-              alt={`${product.name} logo`}
-              width={22}
-              height={22}
-              className="h-5 w-5"
-            />
-          </div>
+          />
 
-          <div className="pointer-events-none absolute top-2.5 right-2.5 flex flex-col items-end gap-1.5">
-            {standoutBadge && (
-              <span
-                className={`whitespace-nowrap rounded-full px-3 py-0.5 text-[10px] font-bold backdrop-blur-md ${
-                  isHeroBento && idx === 0
-                    ? 'bg-gradient-to-r from-[#E2136E] to-rose-600 text-white shadow-[0_6px_16px_-4px_rgba(226,19,110,0.55)]'
-                    : isHeroBento && idx === 1
-                      ? 'bg-gradient-to-r from-emerald-500 to-teal-600 text-white shadow-[0_6px_16px_-4px_rgba(16,185,129,0.5)]'
-                      : 'bg-slate-950/70 text-white ring-1 ring-white/20'
-                }`}
-              >
-                {standoutBadge}
-              </span>
-            )}
-            {maxSave > 0 && (
-              <span className="whitespace-nowrap rounded-full bg-emerald-500/85 px-2.5 py-0.5 text-[10px] font-bold text-white shadow-sm backdrop-blur-md">
-                Save up to {maxSave}%
-              </span>
-            )}
-          </div>
-        </div>
-
-        {/* Delivery Indicator + Title + Tagline */}
-        <div className="mb-4 space-y-1.5">
-          <div className="flex items-center gap-2">
-            <span className="theme-text-muted text-[10px] font-bold uppercase tracking-wider">
-              {product.category}
-            </span>
-            <span className="theme-text-muted text-[10px]">•</span>
-            <span className="theme-text-emerald text-[11px] font-bold">
-              {product.variants[0]?.delivery_type ?? 'Instant Delivery'}
-            </span>
-          </div>
-          <h2 className="theme-text-primary text-lg font-extrabold tracking-tight group-hover:underline sm:text-xl">
-            {product.name}
-          </h2>
-          <p className="theme-text-secondary line-clamp-2 text-xs font-medium leading-relaxed">
-            {product.description}
-          </p>
-        </div>
-
-        {/* Feature Bullets Box */}
-        <div className="glass-inset mb-5 space-y-1.5 rounded-2xl px-3.5 py-3">
-          {product.features.slice(0, 2).map((feat) => (
-            <div
-              key={feat}
-              className="theme-text-primary flex items-center gap-2 text-xs font-medium"
-            >
-              <CheckCircle2
-                className="h-3.5 w-3.5 shrink-0 text-emerald-500"
-                aria-hidden="true"
-              />
-              <span className="truncate">{feat}</span>
-            </div>
-          ))}
-        </div>
-      </Link>
-
-      {/* Footer: Price & Action Buttons */}
-      <div className="theme-divider relative z-10 flex items-center justify-between gap-2 border-t pt-4">
-        <div className="shrink-0">
-          <span className="theme-text-muted block text-[10px] font-bold uppercase tracking-wider">
-            Starting Plan
-          </span>
-          <div className="flex items-baseline gap-1">
-            <AnimatedPriceBDT
-              amount={product.starting_price_bdt}
-              suffix={product.billing_cycle_label}
-              className="theme-text-primary text-2xl font-extrabold"
-            />
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
           <Link
             href={`/products/${product.slug}`}
             prefetch={true}
-            className="glass-sm theme-text-primary inline-flex items-center justify-center rounded-full px-3.5 py-2 text-xs font-bold transition-transform duration-200 ease-out hover:-translate-y-0.5 active:scale-[0.97]"
+            draggable={false}
+            className="relative z-10 block rounded-2xl focus-visible:outline-offset-4"
           >
-            Details
-          </Link>
-          <button
-            type="button"
-            onClick={async () => {
-              const ok = await onFlyAdd(product, photoRef.current);
-              if (ok && isMountedRef.current) {
-                setCartAdded(true);
-                if (cartAddedTimerRef.current !== null) {
-                  window.clearTimeout(cartAddedTimerRef.current);
-                }
-                cartAddedTimerRef.current = window.setTimeout(() => {
-                  if (isMountedRef.current) setCartAdded(false);
-                }, 1500);
-              }
-            }}
-            aria-label={`Add ${product.name} to cart`}
-            className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors duration-200 hover:-translate-y-0.5 active:scale-[0.97] ${
-              cartAdded
-                ? 'bg-emerald-600 text-white shadow-[0_8px_20px_-4px_rgba(16,185,129,0.5)]'
-                : 'glass-sm theme-text-primary hover:bg-indigo-600 hover:text-white'
-            }`}
-          >
-            {cartAdded ? (
-              <Check className="h-3.5 w-3.5" aria-hidden="true" />
-            ) : (
-              <ShoppingBag className="h-3.5 w-3.5" aria-hidden="true" />
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setJustAdded(true);
-              onAdd(product);
-            }}
-            className={`group/add inline-flex items-center gap-1 rounded-full px-4 py-2 text-xs font-bold text-white ring-1 ring-white/20 transition-transform duration-200 ease-out hover:-translate-y-0.5 active:scale-[0.97] ${
-              justAdded
-                ? 'bg-emerald-600 shadow-[0_8px_20px_-4px_rgba(16,185,129,0.5)]'
-                : 'brand-cta'
-            }`}
-          >
-            {justAdded ? (
-              <>
-                <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Added</span>
-              </>
-            ) : (
-              <>
-                <span>Buy</span>
-                <ArrowRight
-                  className="h-3.5 w-3.5 transition-transform duration-150 group-hover/add:translate-x-0.5"
-                  aria-hidden="true"
+            {/* Real 16:10 Product Showcase Banner + Official Brand Badge Overlay */}
+            <div
+              ref={photoRef}
+              className="relative mb-4 aspect-[16/10] w-full overflow-hidden rounded-2xl ring-1 ring-white/25 shadow-md"
+            >
+              <ProductBannerImage
+                iconKey={product.icon_key}
+                thumbnailUrl={product.thumbnail_url}
+                alt={`${product.name} product showcase`}
+                sizes="(max-width: 768px) 92vw, (max-width: 1200px) 46vw, 420px"
+                className="transition-transform duration-500 ease-out group-hover:scale-[1.045]"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/65 via-transparent to-white/10"
+              />
+              <div
+                className={`glossy-medallion pointer-events-none absolute bottom-2.5 left-2.5 flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br ${product.brand_gradient} text-white ring-1 ring-white/40 transition-transform duration-300 group-hover:scale-105`}
+                style={{
+                  boxShadow: `0 12px 24px -6px ${product.glow_color}`,
+                }}
+              >
+                <ProductIconImage
+                  iconKey={product.icon_key}
+                  iconUrl={product.icon_url}
+                  alt={`${product.name} logo`}
+                  width={22}
+                  height={22}
+                  className="h-5 w-5"
                 />
-              </>
-            )}
-          </button>
-        </div>
+              </div>
+
+              <div className="pointer-events-none absolute top-2.5 right-2.5 flex flex-col items-end gap-1.5">
+                {standoutBadge && (
+                  <span
+                    className={`whitespace-nowrap rounded-full px-3 py-0.5 text-[10px] font-bold backdrop-blur-md ${
+                      isHeroBento && idx === 0
+                        ? 'bg-gradient-to-r from-[#E2136E] to-rose-600 text-white shadow-[0_6px_16px_-4px_rgba(226,19,110,0.55)]'
+                        : isHeroBento && idx === 1
+                          ? 'bg-gradient-to-r from-emerald-500 to-teal-600 text-white shadow-[0_6px_16px_-4px_rgba(16,185,129,0.5)]'
+                          : 'bg-slate-950/70 text-white ring-1 ring-white/20'
+                    }`}
+                  >
+                    {standoutBadge}
+                  </span>
+                )}
+                {maxSave > 0 && (
+                  <span className="whitespace-nowrap rounded-full bg-emerald-500/85 px-2.5 py-0.5 text-[10px] font-bold text-white shadow-sm backdrop-blur-md">
+                    Save up to {maxSave}%
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* Delivery Indicator + Title + Tagline */}
+            <div className="mb-4 space-y-1.5">
+              <div className="flex items-center gap-2">
+                <span className="theme-text-muted text-[10px] font-bold uppercase tracking-wider">
+                  {product.category}
+                </span>
+                <span className="theme-text-muted text-[10px]">•</span>
+                <span className="theme-text-emerald text-[11px] font-bold">
+                  {product.variants[0]?.delivery_type ?? 'Instant Delivery'}
+                </span>
+              </div>
+              <h2 className="theme-text-primary text-lg font-extrabold tracking-tight group-hover:underline sm:text-xl">
+                {product.name}
+              </h2>
+              <p className="theme-text-secondary line-clamp-2 text-xs font-medium leading-relaxed">
+                {product.description}
+              </p>
+            </div>
+
+            {/* Feature Bullets Box */}
+            <div className="glass-inset mb-5 space-y-1.5 rounded-2xl px-3.5 py-3">
+              {product.features.slice(0, 2).map((feat) => (
+                <div
+                  key={feat}
+                  className="theme-text-primary flex items-center gap-2 text-xs font-medium"
+                >
+                  <CheckCircle2
+                    className="h-3.5 w-3.5 shrink-0 text-emerald-500"
+                    aria-hidden="true"
+                  />
+                  <span className="truncate">{feat}</span>
+                </div>
+              ))}
+            </div>
+          </Link>
+
+          {/* Footer: Price & Action Buttons */}
+          <div className="theme-divider relative z-10 flex items-center justify-between gap-2 border-t pt-4">
+            <div className="shrink-0">
+              <span className="theme-text-muted block text-[10px] font-bold uppercase tracking-wider">
+                Starting Plan
+              </span>
+              <div className="flex items-baseline gap-1">
+                <AnimatedPriceBDT
+                  amount={product.starting_price_bdt}
+                  suffix={product.billing_cycle_label}
+                  className="theme-text-primary text-2xl font-extrabold"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <Link
+                href={`/products/${product.slug}`}
+                prefetch={true}
+                className="glass-sm theme-text-primary inline-flex items-center justify-center rounded-full px-3.5 py-2 text-xs font-bold transition-transform duration-200 ease-out hover:-translate-y-0.5 active:scale-[0.96]"
+              >
+                Details
+              </Link>
+              <button
+                type="button"
+                onClick={async () => {
+                  const ok = await onFlyAdd(product, photoRef.current);
+                  if (ok && isMountedRef.current) {
+                    setCartAdded(true);
+                    if (cartAddedTimerRef.current !== null) {
+                      window.clearTimeout(cartAddedTimerRef.current);
+                    }
+                    cartAddedTimerRef.current = window.setTimeout(() => {
+                      if (isMountedRef.current) setCartAdded(false);
+                    }, 1500);
+                  }
+                }}
+                aria-label={`Add ${product.name} to cart`}
+                className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.95] ${
+                  cartAdded
+                    ? 'bg-emerald-600 text-white shadow-[0_8px_20px_-4px_rgba(16,185,129,0.5)]'
+                    : 'glass-sm theme-text-primary hover:bg-[var(--brand-primary)] hover:text-white'
+                }`}
+              >
+                {cartAdded ? (
+                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <ShoppingBag className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setJustAdded(true);
+                  onAdd(product);
+                }}
+                className={`group/add inline-flex items-center gap-1 rounded-full px-4 py-2 text-xs font-bold text-white ring-1 ring-white/20 transition-transform duration-200 ease-out hover:-translate-y-0.5 active:scale-[0.96] ${
+                  justAdded
+                    ? 'bg-emerald-600 shadow-[0_8px_20px_-4px_rgba(16,185,129,0.5)]'
+                    : 'brand-cta'
+                }`}
+              >
+                {justAdded ? (
+                  <>
+                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Added</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Buy</span>
+                    <ArrowRight
+                      className="h-3.5 w-3.5 transition-transform duration-150 group-hover/add:translate-x-0.5"
+                      aria-hidden="true"
+                    />
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </article>
       </div>
-    </GlassCard>
+    </m.div>
   );
 });
 
@@ -319,6 +471,53 @@ export function ProductsCatalogClient({
   const router = useRouter();
   const { addItem, setIsCartOpen, searchQuery, setSearchQuery } = useCart();
   const { animateAddToCart } = useCartAnimation();
+  const reducedMotion = Boolean(useReducedMotion());
+  const isFinePointer = useIsFinePointer();
+
+  const gridSectionRef = useRef<HTMLElement>(null);
+  const inViewRef = useRef(true);
+  const docHiddenRef = useRef(false);
+
+  const syncWaterPause = useCallback(() => {
+    const el = gridSectionRef.current;
+    if (!el) return;
+    const paused = !inViewRef.current || docHiddenRef.current;
+    el.classList.toggle('catalog-water-paused', paused);
+    el.dataset.catalogWaterPaused = paused ? 'true' : 'false';
+  }, []);
+
+  // Pause idle CSS water-float animations off-screen (IntersectionObserver) and when document is hidden
+  useEffect(() => {
+    const el = gridSectionRef.current;
+    if (!el || typeof window === 'undefined') return;
+
+    docHiddenRef.current = document.hidden;
+
+    const io =
+      typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver(
+            ([entry]) => {
+              inViewRef.current = Boolean(entry?.isIntersecting);
+              syncWaterPause();
+            },
+            { threshold: 0.02 }
+          )
+        : null;
+
+    io?.observe(el);
+
+    const onVisibilityChange = () => {
+      docHiddenRef.current = document.hidden;
+      syncWaterPause();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    syncWaterPause();
+
+    return () => {
+      io?.disconnect();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [syncWaterPause]);
 
   const handleBuyNow = useCallback(
     (product: Product) => {
@@ -334,6 +533,7 @@ export function ProductsCatalogClient({
       animateAddToCart({ product, sourceElement }),
     [animateAddToCart]
   );
+
   const [selectedCategory, setSelectedCategory] =
     useState<CategoryFilter>('All');
   const [sortMode, setSortMode] = useState<SortMode>('popular');
@@ -364,6 +564,8 @@ export function ProductsCatalogClient({
     }
     return filtered;
   }, [products, selectedCategory, searchQuery, sortMode]);
+
+  const filterKey = `${selectedCategory}|${sortMode}`;
 
   return (
     <div className="mx-auto max-w-7xl px-4 pb-20 pt-6 sm:px-6 lg:pt-8">
@@ -416,9 +618,9 @@ export function ProductsCatalogClient({
               </p>
             </div>
 
-            {/* Trust Indicator Metric Glass Tiles */}
+            {/* Trust Indicator Metric Glass Tiles with subtle water sheen */}
             <div className="grid w-full grid-cols-3 gap-2.5 sm:w-auto sm:gap-3">
-              <div className="glass-inset flex min-w-[100px] flex-col items-center justify-center rounded-2xl px-3 py-3 text-center sm:px-4">
+              <div className="catalog-water-tile glass-inset flex min-w-[96px] flex-col items-center justify-center rounded-2xl px-3 py-3 text-center sm:min-w-[100px] sm:px-4">
                 <span className="theme-text-accent text-lg font-extrabold tabular-nums sm:text-xl">
                   50k+
                 </span>
@@ -427,7 +629,7 @@ export function ProductsCatalogClient({
                 </span>
               </div>
 
-              <div className="glass-inset flex min-w-[100px] flex-col items-center justify-center rounded-2xl px-3 py-3 text-center sm:px-4">
+              <div className="catalog-water-tile glass-inset flex min-w-[96px] flex-col items-center justify-center rounded-2xl px-3 py-3 text-center sm:min-w-[100px] sm:px-4">
                 <div className="flex items-center gap-1">
                   <span className="theme-text-primary text-lg font-extrabold tabular-nums sm:text-xl">
                     4.9
@@ -442,7 +644,7 @@ export function ProductsCatalogClient({
                 </span>
               </div>
 
-              <div className="glass-inset flex min-w-[100px] flex-col items-center justify-center rounded-2xl px-3 py-3 text-center sm:px-4">
+              <div className="catalog-water-tile glass-inset flex min-w-[96px] flex-col items-center justify-center rounded-2xl px-3 py-3 text-center sm:min-w-[100px] sm:px-4">
                 <span className="theme-text-emerald text-lg font-extrabold tabular-nums sm:text-xl">
                   2 min
                 </span>
@@ -480,12 +682,16 @@ export function ProductsCatalogClient({
                   {active && (
                     <m.span
                       layoutId="catalog-category-pill"
-                      transition={{
-                        type: 'spring',
-                        stiffness: 500,
-                        damping: 34,
-                      }}
-                      className="pointer-events-none absolute inset-0 rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 shadow-sm shadow-indigo-500/30"
+                      transition={
+                        reducedMotion
+                          ? { duration: 0 }
+                          : {
+                              type: 'spring',
+                              stiffness: 500,
+                              damping: 34,
+                            }
+                      }
+                      className="brand-cta pointer-events-none absolute inset-0 rounded-full"
                     />
                   )}
                   <span className="relative z-10 tabular-nums">
@@ -544,8 +750,13 @@ export function ProductsCatalogClient({
         </div>
       </section>
 
-      {/* Dynamic Bento Product Grid */}
-      <section id="catalog-grid" className="mb-10">
+      {/* Dynamic Bento Product Grid with Floating-on-Water Cards */}
+      <section
+        id="catalog-grid"
+        ref={gridSectionRef}
+        data-catalog-water-paused="false"
+        className="mb-10"
+      >
         {visibleProducts.length === 0 ? (
           <GlassCard
             tier="md"
@@ -561,7 +772,7 @@ export function ProductsCatalogClient({
                 setSelectedCategory('All');
                 setSearchQuery('');
               }}
-              className="mt-4 inline-flex items-center rounded-full bg-indigo-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm transition-transform duration-150 hover:bg-indigo-700 active:scale-95"
+              className="brand-cta mt-4 inline-flex items-center rounded-full px-5 py-2.5 text-xs font-bold text-white shadow-sm transition-transform duration-150 active:scale-95"
             >
               Reset Filters
             </button>
@@ -592,6 +803,9 @@ export function ProductsCatalogClient({
                         ? getCatalogBentoSpan(idx, visibleProducts.length)
                         : ''
                     }
+                    filterKey={filterKey}
+                    reducedMotion={reducedMotion}
+                    isFinePointer={isFinePointer}
                     onAdd={handleBuyNow}
                     onFlyAdd={handleFlyAdd}
                   />
@@ -607,9 +821,9 @@ export function ProductsCatalogClient({
         <GlassCard
           tier="md"
           floatClassName="glass-float"
-          className="grid grid-cols-1 gap-6 rounded-3xl p-6 sm:grid-cols-2 sm:p-8 lg:grid-cols-4"
+          className="grid grid-cols-1 gap-4 rounded-3xl p-4 sm:grid-cols-2 sm:gap-5 sm:p-6 lg:grid-cols-4"
         >
-          <div className="group relative z-10 flex items-start gap-3.5">
+          <div className="catalog-water-tile group relative z-10 flex items-start gap-3.5 rounded-2xl border border-transparent p-2.5">
             <div className="float-gentle flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-500 transition-transform duration-300 group-hover:scale-105">
               <ShieldCheck className="h-5 w-5" aria-hidden="true" />
             </div>
@@ -623,7 +837,7 @@ export function ProductsCatalogClient({
             </div>
           </div>
 
-          <div className="group relative z-10 flex items-start gap-3.5">
+          <div className="catalog-water-tile group relative z-10 flex items-start gap-3.5 rounded-2xl border border-transparent p-2.5">
             <div className="theme-chip float-gentle glass-float-delay-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl transition-transform duration-300 group-hover:scale-105">
               <Zap className="h-5 w-5" aria-hidden="true" />
             </div>
@@ -637,7 +851,7 @@ export function ProductsCatalogClient({
             </div>
           </div>
 
-          <div className="group relative z-10 flex items-start gap-3.5">
+          <div className="catalog-water-tile group relative z-10 flex items-start gap-3.5 rounded-2xl border border-transparent p-2.5">
             <div className="float-gentle glass-float-delay-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-pink-500/15 text-pink-500 transition-transform duration-300 group-hover:scale-105">
               <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
             </div>
@@ -651,7 +865,7 @@ export function ProductsCatalogClient({
             </div>
           </div>
 
-          <div className="group relative z-10 flex items-start gap-3.5">
+          <div className="catalog-water-tile group relative z-10 flex items-start gap-3.5 rounded-2xl border border-transparent p-2.5">
             <div className="float-gentle glass-float-delay-3 flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-sky-500/15 text-sky-500 transition-transform duration-300 group-hover:scale-105">
               <Headphones className="h-5 w-5" aria-hidden="true" />
             </div>

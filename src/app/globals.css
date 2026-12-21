@@ -1783,6 +1783,226 @@ html[data-perf="lite"] .runway-device-frame {
   }
 }
 
+/* ---- Catalog "Floating on Water" Liquid-Glass Animation System (/products) ---- */
+@keyframes catalog-water-float {
+  0%,
+  100% {
+    transform: translate3d(0, -4px, 0) rotate(-0.42deg);
+  }
+  25% {
+    transform: translate3d(0, 0.5px, 0) rotate(0.2deg);
+  }
+  50% {
+    transform: translate3d(0, 4px, 0) rotate(0.45deg);
+  }
+  75% {
+    transform: translate3d(0, -0.5px, 0) rotate(-0.18deg);
+  }
+}
+
+@keyframes catalog-water-ripple-wave {
+  0% {
+    opacity: 0.72;
+    transform: scale(0.965);
+  }
+  60% {
+    opacity: 0.28;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.045);
+  }
+}
+
+.catalog-water-buoy {
+  position: relative;
+  height: 100%;
+  animation-name: catalog-water-float;
+  animation-duration: var(--float-dur, 5.8s);
+  animation-delay: var(--float-delay, 0s);
+  animation-direction: var(--float-dir, normal);
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
+/* Stabilize immediately on hover or keyboard focus so buttons never drift under pointer */
+.catalog-water-buoy:hover,
+.catalog-water-buoy:focus-within,
+.catalog-water-paused .catalog-water-buoy {
+  animation-play-state: paused;
+}
+
+/* Expanding water ripple ring on hover-enter (non-blocking, echoes Water-Bloom Cart) */
+.catalog-water-ripple {
+  position: absolute;
+  inset: -2px;
+  border-radius: 28px;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 0;
+  border: 1.5px solid color-mix(in srgb, var(--brand-primary, #6366f1) 55%, rgba(255, 255, 255, 0.45));
+  box-shadow: 0 0 22px color-mix(in srgb, var(--brand-primary, #6366f1) 24%, transparent);
+  will-change: transform, opacity;
+}
+
+.catalog-water-ripple.is-rippling {
+  animation: catalog-water-ripple-wave 760ms cubic-bezier(0.2, 0.65, 0.25, 1) forwards;
+}
+
+/* Liquid-glass card surface with smooth 3D water tilt + hover lift */
+.catalog-water-card {
+  position: relative;
+  z-index: 1;
+  transform: perspective(900px) rotateX(0deg) rotateY(0deg) translate3d(0, 0, 0) scale(1);
+  transition:
+    transform 420ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 260ms ease,
+    box-shadow 320ms ease;
+  will-change: transform;
+}
+
+.catalog-water-card[data-tilting="true"] {
+  transition:
+    transform 95ms ease-out,
+    border-color 220ms ease,
+    box-shadow 260ms ease;
+}
+
+/* Translucent liquid-light caustic highlight driven by ref-updated --mx / --my */
+.catalog-water-caustic {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0;
+  transition: opacity 280ms ease;
+  background:
+    radial-gradient(
+      340px circle at var(--mx, 50%) var(--my, 35%),
+      color-mix(in srgb, var(--glass-specular, rgba(255, 255, 255, 0.55)) 65%, transparent) 0%,
+      color-mix(in srgb, var(--brand-primary, #6366f1) 18%, transparent) 38%,
+      transparent 72%
+    ),
+    linear-gradient(
+      125deg,
+      transparent 22%,
+      color-mix(in srgb, var(--glass-specular, rgba(255, 255, 255, 0.3)) 34%, transparent) 46%,
+      transparent 66%
+    );
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .catalog-water-buoy:hover .catalog-water-card {
+    transform: perspective(900px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg))
+      translate3d(0, -7px, 0) scale(1.012);
+    border-color: color-mix(in srgb, var(--brand-primary, #6366f1) 46%, var(--glass-md-border));
+    box-shadow:
+      inset 0 1px 0 var(--glass-specular),
+      0 22px 44px -14px var(--glass-md-drop),
+      0 0 0 1px color-mix(in srgb, var(--brand-primary, #6366f1) 24%, transparent),
+      0 10px 28px -8px color-mix(in srgb, var(--brand-primary, #6366f1) 30%, transparent);
+  }
+
+  .catalog-water-buoy:hover .catalog-water-caustic {
+    opacity: 1;
+  }
+}
+
+/* Subtle floating sheen/hover response for top stats tiles and bottom 4-item trust strip */
+.catalog-water-tile {
+  position: relative;
+  overflow: hidden;
+  transition:
+    transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 240ms ease,
+    box-shadow 260ms ease;
+}
+
+.catalog-water-tile::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate3d(-40%, 0, 0);
+  background: linear-gradient(
+    115deg,
+    transparent 20%,
+    color-mix(in srgb, var(--glass-specular, rgba(255, 255, 255, 0.45)) 48%, transparent) 48%,
+    color-mix(in srgb, var(--brand-primary, #6366f1) 14%, transparent) 58%,
+    transparent 80%
+  );
+  transition:
+    opacity 260ms ease,
+    transform 560ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .catalog-water-tile:hover {
+    transform: translate3d(0, -3px, 0);
+    border-color: color-mix(in srgb, var(--brand-primary, #6366f1) 36%, var(--glass-border));
+  }
+
+  .catalog-water-tile:hover::after {
+    opacity: 1;
+    transform: translate3d(38%, 0, 0);
+  }
+}
+
+/* Touch devices: disable hover-only 3D tilt, caustic tracking, and hover ripple */
+@media (hover: none) {
+  .catalog-water-caustic,
+  .catalog-water-ripple,
+  .catalog-water-tile::after {
+    display: none !important;
+  }
+
+  .catalog-water-card:active {
+    transform: scale(0.988);
+  }
+}
+
+/* Lite performance mode: disable continuous idle float, 3D tilt, caustic & ripple; keep lightweight hover lift */
+html[data-perf="lite"] .catalog-water-buoy {
+  animation: none !important;
+  will-change: auto;
+}
+
+html[data-perf="lite"] .catalog-water-caustic,
+html[data-perf="lite"] .catalog-water-ripple,
+html[data-perf="lite"] .catalog-water-tile::after {
+  display: none !important;
+}
+
+html[data-perf="lite"] .catalog-water-buoy:hover .catalog-water-card {
+  transform: translate3d(0, -4px, 0);
+  box-shadow: 0 10px 22px -10px rgba(15, 23, 42, 0.25);
+}
+
+/* Reduced motion: disable idle float, 3D tilt, ripples, and sheen motion; keep crisp hover/focus border */
+@media (prefers-reduced-motion: reduce) {
+  .catalog-water-buoy {
+    animation: none !important;
+    will-change: auto;
+  }
+
+  .catalog-water-caustic,
+  .catalog-water-ripple,
+  .catalog-water-tile::after {
+    display: none !important;
+  }
+
+  .catalog-water-card,
+  .catalog-water-buoy:hover .catalog-water-card,
+  .catalog-water-tile,
+  .catalog-water-tile:hover {
+    transform: none !important;
+    transition: border-color 150ms ease, opacity 150ms ease;
+  }
+}
+
 /* Crisp single-page Invoice Print / Save-as-PDF Stylesheet */
 @page {
   size: A4;
