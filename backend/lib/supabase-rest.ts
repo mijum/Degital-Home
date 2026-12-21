@@ -122,6 +122,28 @@ export function supabaseQuery(table: string): SupabaseQueryBuilder {
   return new SupabaseQueryBuilder(table);
 }
 
+function isJwtToken(token: string): boolean {
+  return token.trim().startsWith('eyJ');
+}
+
+function buildSupabaseHeaders(
+  apiKey: string,
+  bearer: string,
+  prefer?: string
+): Record<string, string> {
+  const headers: Record<string, string> = {
+    apikey: apiKey,
+    'Content-Type': 'application/json',
+  };
+  if (isJwtToken(bearer)) {
+    headers.Authorization = `Bearer ${bearer}`;
+  }
+  if (prefer) {
+    headers.Prefer = prefer;
+  }
+  return headers;
+}
+
 export function getSupabaseEnv() {
   const { supabase } = getValidatedServerEnv({
     requireConsistentPersistence: true,
@@ -205,15 +227,7 @@ export async function supabaseRest<T>(
     };
   }
 
-  const headers: Record<string, string> = {
-    apikey: apiKey,
-    Authorization: `Bearer ${bearer}`,
-    'Content-Type': 'application/json',
-  };
-
-  if (options.prefer) {
-    headers.Prefer = options.prefer;
-  }
+  const headers = buildSupabaseHeaders(apiKey, bearer, options.prefer);
 
   const normalizedPath = resolvedQuery.replace(/^\/+/, '');
 
@@ -312,11 +326,7 @@ export async function supabaseRpc<T>(
   try {
     const res = await fetch(`${url}/rest/v1/rpc/${cleanFn}`, {
       method: 'POST',
-      headers: {
-        apikey: apiKey,
-        Authorization: `Bearer ${bearer}`,
-        'Content-Type': 'application/json',
-      },
+      headers: buildSupabaseHeaders(apiKey, bearer, options.prefer),
       body: JSON.stringify(params),
       cache: 'no-store',
     });
