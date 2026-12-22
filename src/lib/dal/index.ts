@@ -6,18 +6,18 @@ import {
   LEGACY_ADMIN_COOKIE_NAME,
   type AdminSessionPayload,
   verifyAdminSession,
-} from '../../../backend/lib/auth';
+} from '@backend/lib/auth';
 import {
   CUSTOMER_COOKIE_NAME,
   LEGACY_CUSTOMER_COOKIE_NAME,
   type CustomerSessionPayload,
   verifyCustomerSession,
-} from '../../../backend/lib/customer-auth';
+} from '@backend/lib/customer-auth';
 import {
   getCustomerOrderByIdRecord,
   listCustomerOrdersRecord,
   readPublicCmsSnapshot,
-} from '../../../backend/lib/cms-store';
+} from '@backend/lib/cms-store';
 import type {
   FaqItem,
   Order,

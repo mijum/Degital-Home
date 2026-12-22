@@ -1,41 +1,22 @@
 import type { NextConfig } from "next";
 
-const isDev = process.env.NODE_ENV === "development";
-const useUpgradeInsecure =
-  process.env.NODE_ENV === "production" &&
-  process.env.CSP_UPGRADE_INSECURE === "true";
-
-const baseCspDirectives = [
-  "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' blob: data: https:",
-  "font-src 'self'",
-  "worker-src 'self' blob:",
-  "child-src 'self' blob:",
-  `connect-src 'self'${isDev ? " ws: wss:" : ""}`,
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-];
-
-const cspHeader = [
-  ...baseCspDirectives,
-  "frame-ancestors 'none'",
-  ...(useUpgradeInsecure ? ["upgrade-insecure-requests"] : []),
-].join("; ");
-
+// Per-request CSP3 nonces are generated and attached dynamically in `src/proxy.ts` via `buildCspHeader`.
+// Static security headers here apply across all routes and static assets without emitting a duplicate CSP header.
 const securityHeaders = [
+  {
+    key: "Strict-Transport-Security",
+    value: "max-age=63072000; includeSubDomains; preload",
+  },
   { key: "X-Frame-Options", value: "DENY" },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
   { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
   { key: "X-Permitted-Cross-Domain-Policies", value: "none" },
   {
     key: "Permissions-Policy",
     value: "camera=(), microphone=(), geolocation=()",
   },
-  { key: "Content-Security-Policy", value: cspHeader },
 ];
 
 const noStoreHeaders = [

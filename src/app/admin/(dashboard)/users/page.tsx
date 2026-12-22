@@ -1,10 +1,10 @@
 import { Suspense } from 'react';
-import { hasLocalPasswordOverride } from '../../../../../backend/lib/auth';
+import { hasLocalPasswordOverride } from '@backend/lib/auth';
 import {
   getValidatedServerEnv,
   isWeakPasswordLiteral,
-} from '../../../../../backend/lib/env';
-import { isAdminTotpEnabled } from '../../../../../backend/lib/totp';
+} from '@backend/lib/env';
+import { isAdminTotpEnabled } from '@backend/lib/totp';
 import { AdminUsersClient } from '@/components/admin/AdminUsersClient';
 import { getAdminCmsData } from '@/lib/cms';
 

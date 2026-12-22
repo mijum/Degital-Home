@@ -23,6 +23,21 @@ function assertZeroBrowserErrors(cdp, contextLabel) {
   assert.deepEqual(errs.serverErrors, [], `${contextLabel}: >=500 responses: ${errs.serverErrors.join('; ')}`);
 }
 
+/** Waits until the navbar cart button shows exactly `count`, in both its number badge and accessible name. */
+async function waitForCartCount(cdp, count) {
+  await cdp.waitForFunction(
+    (n) => {
+      const button = document.querySelector('button[aria-label^="Open cart with"]');
+      return (
+        button?.getAttribute('aria-label') === `Open cart with ${n} items` &&
+        button.querySelector('[data-cart-badge]')?.textContent?.trim() === String(n)
+      );
+    },
+    8000,
+    count
+  );
+}
+
 async function loginInBrowser(cdp) {
   const pwd = getTestAdminPassword();
   assert.ok(pwd, 'Test admin password must be configured for browser login');
@@ -120,28 +135,20 @@ describe('Tier 4 — Real-World End-to-End Scenarios (Headless Chrome/Edge CDP)'
       return Boolean(toast && (toast.textContent || '').includes('Added to Cart!'));
     }, 8000);
 
-    await browser.waitForFunction(() =>
-      (document.querySelector('button[aria-label^="Open cart with"]')?.textContent || '').includes('Cart (1)')
-    );
+    await waitForCartCount(browser, 1);
 
     // Reload -> localStorage persistence
     await browser.reload();
-    await browser.waitForFunction(() =>
-      (document.querySelector('button[aria-label^="Open cart with"]')?.textContent || '').includes('Cart (1)')
-    );
+    await waitForCartCount(browser, 1);
 
-    // Open native <dialog> cart drawer, increment -> Cart (2), remove -> Cart (0)
+    // Open the centered Water-Bloom <dialog>, increment -> 2 items, remove -> 0 items
     await browser.click('button[aria-label^="Open cart with"]');
     await browser.waitForSelector('dialog[open]');
     await browser.click('button[aria-label^="Increase quantity of"]');
-    await browser.waitForFunction(() =>
-      (document.querySelector('button[aria-label^="Open cart with"]')?.textContent || '').includes('Cart (2)')
-    );
+    await waitForCartCount(browser, 2);
 
     await browser.click('button[aria-label^="Remove "]');
-    await browser.waitForFunction(() =>
-      (document.querySelector('button[aria-label^="Open cart with"]')?.textContent || '').includes('Cart (0)')
-    );
+    await waitForCartCount(browser, 0);
 
     assertZeroBrowserErrors(browser, 'T4-S2 Cart & Confetti');
   });
@@ -178,11 +185,11 @@ describe('Tier 4 — Real-World End-to-End Scenarios (Headless Chrome/Edge CDP)'
       await browser.clickByText('#popular-plans article button', 'Buy');
       await browser.waitForFunction(() => window.location.pathname === '/checkout', 8000);
 
-      // Cart slide-over drawer must NOT be open on /checkout
+      // Cart dialog must NOT be open on /checkout
       const drawerOpen = await browser.evaluate(() =>
         Boolean(document.querySelector('dialog[open]'))
       );
-      assert.equal(drawerOpen, false, 'Expected cart drawer to stay closed on /checkout');
+      assert.equal(drawerOpen, false, 'Expected cart dialog to stay closed on /checkout');
 
       // 2b. Logged-out customer sees the Account Gate before they can place an order
       await browser.waitForSelector('[data-testid="checkout-auth-gate"]', 8000);

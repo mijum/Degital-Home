@@ -2,7 +2,7 @@ import type { CSSProperties } from 'react';
 import {
   isValidHex6,
   STRICT_HEX_6_REGEX,
-} from '../../backend/lib/schemas/primitives';
+} from '@backend/lib/schemas/primitives';
 import type {
   SiteSettings,
   StorefrontThemeBaseMode,

@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 64" fill="none">
+  <defs>
+    <linearGradient id="dh-bg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6366F1" />
+      <stop offset="52%" stop-color="#7C3AED" />
+      <stop offset="100%" stop-color="#06B6D4" />
+    </linearGradient>
+    <linearGradient id="dh-gloss" x1="32" y1="2" x2="32" y2="34" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.38" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="dh-word-accent" x1="165" y1="16" x2="262" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6366F1" />
+      <stop offset="100%" stop-color="#06B6D4" />
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#dh-bg)" />
+  <rect x="3" y="3" width="58" height="58" rx="15" stroke="#FFFFFF" stroke-opacity="0.24" stroke-width="1.5" />
+  <path d="M18 4H46C53 4 58 9 58 16V24C44 29 20 29 6 24V16C6 9 11 4 18 4Z" fill="url(#dh-gloss)" />
+  <path d="M15.5 30.5L32 16.5L48.5 30.5" stroke="#FFFFFF" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M20.5 31.5V45.5C20.5 47.433 22.067 49 24 49H40C41.933 49 43.5 47.433 43.5 45.5V31.5" stroke="#FFFFFF" stroke-opacity="0.92" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M32 28.5L34.25 34.25L40 36.5L34.25 38.75L32 44.5L29.75 38.75L24 36.5L29.75 34.25L32 28.5Z" fill="#FFFFFF" />
+  <text x="78" y="40" font-family="'Plus Jakarta Sans', system-ui, -apple-system, sans-serif" font-size="25" font-weight="800" letter-spacing="-0.03em" fill="#0F172A">Digital</text>
+  <text x="163" y="40" font-family="'Plus Jakarta Sans', system-ui, -apple-system, sans-serif" font-size="25" font-weight="800" letter-spacing="-0.03em" fill="url(#dh-word-accent)">Home</text>
+</svg>

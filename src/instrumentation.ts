@@ -8,7 +8,7 @@ export async function register() {
     process.env.NEXT_PHASE !== PHASE_PRODUCTION_BUILD &&
     process.env.NEXT_RUNTIME !== 'edge'
   ) {
-    const { assertProductionEnvReady } = await import('../backend/lib/env');
+    const { assertProductionEnvReady } = await import('@backend/lib/env');
     assertProductionEnvReady();
   }
 }

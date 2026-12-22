@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import { AdminOrdersClient } from '@/components/admin/AdminOrdersClient';
 import { getAdminCmsData } from '@/lib/cms';
-import { computeOrderVerificationSeal } from '../../../../../backend/lib/order-verification';
+import { computeOrderVerificationSeal } from '@backend/lib/order-verification';
 
 async function AdminOrdersLoader() {
   const { data } = await getAdminCmsData();

@@ -85,30 +85,33 @@ describe('Tier 2 — F1 Boundaries: Auth Bypass & Empty Cookie', () => {
     assert.equal(res.status, 401);
   });
 
-  it('T2-F1-02: Spoofed x-middleware-subrequest bypass attempt still returns 401 on /api/admin/products', async () => {
+  it('T2-F1-02: Spoofed x-middleware-subrequest bypass attempt is rejected with 403 on /api/admin/products', async () => {
     const res = await request(BASE_URL, '/api/admin/products', {
       headers: { 'x-middleware-subrequest': 'src/proxy:middleware' },
     });
-    assert.equal(res.status, 401);
+    assert.equal(res.status, 403);
+    assert.equal(res.json?.products, undefined);
   });
 
-  it('T2-F1-03: Spoofed x-middleware-subrequest bypass attempt still returns 401 on /api/admin/settings', async () => {
+  it('T2-F1-03: Spoofed x-middleware-subrequest bypass attempt is rejected with 403 on /api/admin/settings', async () => {
     const res = await request(BASE_URL, '/api/admin/settings', {
       method: 'POST',
       sameOrigin: true,
       headers: { 'x-middleware-subrequest': 'middleware:src/proxy' },
       body: { hero_headline: 'Bypassed' },
     });
-    assert.equal(res.status, 401);
+    assert.equal(res.status, 403);
+    assert.equal(res.json?.site_settings, undefined);
   });
 
-  it('T2-F1-04: Unauthenticated GET /admin/orders with x-middleware-subrequest redirects to /admin/login', async () => {
+  it('T2-F1-04: Unauthenticated GET /admin/orders with x-middleware-subrequest is rejected with 403 and renders no admin page', async () => {
     const res = await request(BASE_URL, '/admin/orders', {
       redirect: 'manual',
       headers: { 'x-middleware-subrequest': 'src/proxy' },
     });
-    assert.ok(res.status === 307 || res.status === 302);
-    assert.ok((res.headers.get('location') || '').includes('/admin/login'));
+    assert.equal(res.status, 403);
+    assert.match(res.headers.get('content-type') || '', /application\/json/i);
+    assert.doesNotMatch(res.text, /<html/i);
   });
 
   it('T2-F1-05: Cleared cookie emitted by /api/admin/auth/logout yields 401 on /api/admin/products', async () => {

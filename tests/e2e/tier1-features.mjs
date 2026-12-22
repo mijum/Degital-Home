@@ -33,7 +33,8 @@ import {
 
 const BASE_URL = getBaseUrl();
 const CAN_SPAWN_PROD = !isSpawnDisabled() && isNextBuilt();
-const nextRunIp = createRunIpAllocator('198.51.100', 11);
+// Own RFC 5737 range: tiers 2-4 use fixed 198.51.100.x addresses, which a locked-out IP here must not hit
+const nextRunIp = createRunIpAllocator('192.0.2', 11);
 
 let suiteSnapshot = null;
 let adminSession = null;
@@ -136,9 +137,15 @@ describe('Tier 1 — F1: Shared requireAdminSession() & DAL Guard', () => {
     }
   });
 
-  it('T1-F1-07: src/lib/cms.ts exports requireAdminSession and guards getAdminCmsData', () => {
+  it('T1-F1-07: backend/lib/admin-session.ts defines requireAdminSession, src/lib/cms.ts re-exports it and guards getAdminCmsData', () => {
+    const sessionSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'backend', 'lib', 'admin-session.ts'), 'utf8');
+    assert.match(sessionSrc, /^import 'server-only';/m);
+    assert.match(sessionSrc, /export\s+async\s+function\s+requireAdminSession\b/);
+    assert.match(sessionSrc, /status:\s*401/);
+
     const cmsSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'src', 'lib', 'cms.ts'), 'utf8');
-    assert.match(cmsSrc, /export\s+async\s+function\s+requireAdminSession\b/);
+    assert.match(cmsSrc, /export\s*\{[^}]*\brequireAdminSession\b[^}]*\}\s*from\s*['"]@backend\/lib\/admin-session['"]/);
+    assert.doesNotMatch(cmsSrc, /function\s+requireAdminSession\b/, 'only one definition may exist');
     assert.match(cmsSrc, /getAdminCmsData[\s\S]*getAdminSession\(\)/);
     assert.match(cmsSrc, /redirect\(['"]\/admin\/login['"]\)/);
   });

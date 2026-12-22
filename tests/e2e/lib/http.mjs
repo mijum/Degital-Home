@@ -7,7 +7,9 @@ import { getTestAdminPassword } from './env.mjs';
  */
 export function createRunIpAllocator(prefix = '198.51.100', startOctet = 10) {
   const baseOctet = Math.max(1, Math.min(254, Math.floor(startOctet)));
-  const seedOffset = ((process.pid ^ Date.now()) % 180) + 1;
+  // `^` yields a signed 32-bit value: without `>>> 0` it can be negative, which makes invalid IPs
+  // (e.g. "x.x.x.-40") that the server buckets together as one "unknown" client.
+  const seedOffset = (((process.pid ^ Date.now()) >>> 0) % 180) + 1;
   let step = 0;
   return function nextIp() {
     const octet = ((baseOctet + seedOffset + step - 1) % 254) + 1;

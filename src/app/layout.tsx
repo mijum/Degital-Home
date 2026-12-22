@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { Plus_Jakarta_Sans } from 'next/font/google';
+import { headers } from 'next/headers';
 import { Suspense } from 'react';
 import { AnnouncementBanner } from '@/components/layout/AnnouncementBanner';
 import { FloatingNavbar } from '@/components/layout/FloatingNavbar';
@@ -13,6 +14,7 @@ import { MotionProvider } from '@/components/ui/MotionProvider';
 import { CartAnimationProvider } from '@/context/CartAnimationContext';
 import { CartProvider } from '@/context/CartContext';
 import { getStorefrontData } from '@/lib/cms';
+import { FOUC_THEME_SCRIPT, buildThemeSyncScript } from '@/lib/csp';
 import { buildValidatedThemeCss, resolveActiveTheme } from '@/lib/themes';
 import './globals.css';
 
@@ -48,16 +50,14 @@ export const metadata: Metadata = {
   },
 };
 
-const FOUC_THEME_SCRIPT = `try{var s=localStorage.getItem('color-scheme');var d=window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';var t=(s==='light'||s==='dark')?s:d;var r=document.documentElement;r.setAttribute('data-theme',t);r.classList.remove('light','dark');r.classList.add(t);r.style.colorScheme=t;var m=document.querySelector('meta[name="color-scheme"]');if(m){m.content=(s==='light'||s==='dark')?s:'light dark';}var ua=navigator.userAgent||'';var conn=navigator.connection;var isWv=/FBAN|FBAV|Instagram|Messenger|WhatsApp|Line\\//i.test(ua);var isCoarse=Boolean(window.matchMedia&&window.matchMedia('(pointer: coarse)').matches);var lowHw=isCoarse&&((typeof navigator.hardwareConcurrency==='number'&&navigator.hardwareConcurrency<=4)||(typeof navigator.deviceMemory==='number'&&navigator.deviceMemory<=4));var saveD=Boolean(conn&&conn.saveData);if(isWv||lowHw||saveD){r.dataset.perf='lite';}}catch(e){}`;
-
-async function StorefrontTopChrome() {
+async function StorefrontTopChrome({ nonce }: { nonce?: string }) {
   const { siteSettings } = await getStorefrontData();
   const activeTheme = resolveActiveTheme(siteSettings);
   const themeCss = buildValidatedThemeCss(activeTheme);
   const defTheme = siteSettings.default_theme;
   const themeSyncScript =
     defTheme === 'light' || defTheme === 'dark'
-      ? `try{var s=localStorage.getItem('color-scheme');if(s!=='light'&&s!=='dark'){var r=document.documentElement;r.setAttribute('data-theme','${defTheme}');r.classList.remove('light','dark');r.classList.add('${defTheme}');r.style.colorScheme='${defTheme}';}}catch(e){}`
+      ? buildThemeSyncScript(defTheme)
       : null;
 
   return (
@@ -68,7 +68,10 @@ async function StorefrontTopChrome() {
         dangerouslySetInnerHTML={{ __html: themeCss }}
       />
       {themeSyncScript && (
-        <script dangerouslySetInnerHTML={{ __html: themeSyncScript }} />
+        <script
+          nonce={nonce}
+          dangerouslySetInnerHTML={{ __html: themeSyncScript }}
+        />
       )}
       <AnnouncementBanner siteSettings={siteSettings} />
       <FloatingNavbar siteSettings={siteSettings} />
@@ -88,7 +91,9 @@ async function StorefrontBottomChrome() {
   );
 }
 
-export default function RootLayout({ children }: LayoutProps<'/'>) {
+async function RootHtmlShell({ children }: { children: React.ReactNode }) {
+  const nonce = (await headers()).get('x-nonce') ?? undefined;
+
   return (
     <html
       lang="en"
@@ -101,7 +106,10 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
           content="light dark"
           suppressHydrationWarning
         />
-        <script dangerouslySetInnerHTML={{ __html: FOUC_THEME_SCRIPT }} />
+        <script
+          nonce={nonce}
+          dangerouslySetInnerHTML={{ __html: FOUC_THEME_SCRIPT }}
+        />
       </head>
       <body className="aurora-canvas min-h-full flex flex-col selection:bg-indigo-500/20 selection:text-indigo-400">
         <MotionProvider>
@@ -124,7 +132,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
               <Suspense
                 fallback={<div className="h-[72px] w-full" aria-hidden="true" />}
               >
-                <StorefrontTopChrome />
+                <StorefrontTopChrome nonce={nonce} />
               </Suspense>
               <main id="main-content" className="flex-1">
                 {children}
@@ -138,5 +146,13 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
         </MotionProvider>
       </body>
     </html>
+  );
+}
+
+export default function RootLayout({ children }: LayoutProps<'/'>) {
+  return (
+    <Suspense fallback={null}>
+      <RootHtmlShell>{children}</RootHtmlShell>
+    </Suspense>
   );
 }

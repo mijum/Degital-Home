@@ -5,34 +5,34 @@ export type {
   AccessTierCopy,
   PlanVariant,
   Product,
-} from '../../backend/lib/schemas/product';
+} from '@backend/lib/schemas/product';
 
 export type {
   CartItem,
   PaymentMethod,
   OrderStatus,
   Order,
-} from '../../backend/lib/schemas/order';
+} from '@backend/lib/schemas/order';
 
 export type {
   Review,
   FaqItem,
   CmsSnapshot,
-} from '../../backend/lib/schemas/cms';
+} from '@backend/lib/schemas/cms';
 
-export type { Coupon } from '../../backend/lib/schemas/coupon';
+export type { Coupon } from '@backend/lib/schemas/coupon';
 
 export type {
   StorefrontThemeBaseMode,
   StorefrontThemeGlassIntensity,
   StorefrontThemePreset,
-} from '../../backend/lib/schemas/theme';
+} from '@backend/lib/schemas/theme';
 
 export type {
   WhyChooseCardCopy,
   HowItWorksStepCopy,
   SiteSettings,
-} from '../../backend/lib/schemas/settings';
+} from '@backend/lib/schemas/settings';
 
 export interface CelebrationPayload {
   id: number;
