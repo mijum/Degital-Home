@@ -1041,7 +1041,7 @@ export function BundleRunway({
 
       if (detailRef.current) return; // Zoomed scene does not slide horizontally while inspecting pins
 
-      e.currentTarget.setPointerCapture(e.pointerId);
+      // Not captured yet: a captured pointer sends its click to the stage, never to the card under it
       const now = performance.now();
       dragRef.current = {
         id: e.pointerId,
@@ -1070,6 +1070,8 @@ export function BundleRunway({
       const dx = e.clientX - d.startX;
       if (!d.moved && Math.abs(dx) >= DRAG_THRESHOLD) {
         d.moved = true;
+        // A real drag from here on: keep following it outside the stage
+        e.currentTarget.setPointerCapture(e.pointerId);
       }
       if (!d.moved) return;
 
@@ -1121,11 +1123,16 @@ export function BundleRunway({
     [go, paintFrame]
   );
 
-  const onStagePointerLeave = useCallback(() => {
-    curRef.current.inside = false;
-    curRef.current.pressed = false;
-    paintFrame();
-  }, [paintFrame]);
+  const onStagePointerLeave = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      // Pressed, then left before it became a drag: the release will not reach the stage
+      if (dragRef.current && !dragRef.current.moved) endDrag(e);
+      curRef.current.inside = false;
+      curRef.current.pressed = false;
+      paintFrame();
+    },
+    [endDrag, paintFrame]
+  );
 
   const onStageKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLDivElement>) => {
