@@ -52,7 +52,7 @@ export function Footer({ siteSettings, products }: FooterProps) {
             </p>
             <div className="float-gentle glass-float-delay-1 inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3 py-1 text-[11px] font-bold text-emerald-500 ring-1 ring-emerald-500/30 hover:[animation-play-state:paused]">
               <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>50k+ Verified Subscribers</span>
+              <span>Full-Term Replacement Warranty</span>
             </div>
           </div>
 

@@ -4,26 +4,26 @@ import { ReviewsPageClient } from '@/components/reviews/ReviewsPageClient';
 import { getStorefrontData } from '@/lib/cms';
 
 export const metadata: Metadata = {
-  title: 'Customer Reviews | Digital Home Bangladesh (50k+ Subscribers)',
+  title: 'Customer Reviews | Digital Home Bangladesh',
   description:
-    'Read verified customer reviews from Bangladeshi subscribers using Netflix 4K, ChatGPT Plus, Claude Pro, Gemini Advanced, and Spotify via bKash & Nagad.',
+    'Customer reviews of Netflix 4K, ChatGPT Plus, Claude Pro, Gemini Advanced, and Spotify plans bought from Digital Home Bangladesh with bKash & Nagad.',
   alternates: {
     canonical: '/reviews',
   },
   openGraph: {
     type: 'website',
     siteName: 'Digital Home Bangladesh',
-    title: 'Customer Reviews | Digital Home Bangladesh (50k+ Subscribers)',
+    title: 'Customer Reviews | Digital Home Bangladesh',
     description:
-      'Read verified customer reviews from Bangladeshi subscribers using Netflix 4K, ChatGPT Plus, Claude Pro, Gemini Advanced, and Spotify via bKash & Nagad.',
+      'Customer reviews of Netflix 4K, ChatGPT Plus, Claude Pro, Gemini Advanced, and Spotify plans bought from Digital Home Bangladesh with bKash & Nagad.',
     url: '/reviews',
     locale: 'en_BD',
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Customer Reviews | Digital Home Bangladesh (50k+ Subscribers)',
+    title: 'Customer Reviews | Digital Home Bangladesh',
     description:
-      'Read verified customer reviews from Bangladeshi subscribers using Netflix 4K, ChatGPT Plus, Claude Pro, Gemini Advanced, and Spotify via bKash & Nagad.',
+      'Customer reviews of Netflix 4K, ChatGPT Plus, Claude Pro, Gemini Advanced, and Spotify plans bought from Digital Home Bangladesh with bKash & Nagad.',
   },
 };
 
@@ -34,7 +34,7 @@ async function ReviewsLoader() {
 
 export default function ReviewsPage() {
   return (
-    <Suspense fallback={<ReviewsPageClient />}>
+    <Suspense fallback={<ReviewsPageClient isLoading />}>
       <ReviewsLoader />
     </Suspense>
   );

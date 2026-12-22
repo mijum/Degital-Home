@@ -29,7 +29,19 @@ import {
 import { jsonError, readJsonBody, type IdRouteContext } from '@backend/handlers/http';
 import { DEFAULT_SITE_SETTINGS } from '@/data/products';
 import { requireAdminSession } from '@backend/lib/admin-session';
+import { findBefore, recordAdminActivity, savedAs } from '@backend/services/activity-log';
 import type { CmsSnapshot } from '@/types/store';
+
+/** For the activity log: how much a restore or reset put in place, without copying the data itself. */
+function countRecords(snapshot: CmsSnapshot) {
+  return {
+    products: snapshot.products.length,
+    orders: snapshot.orders.length,
+    reviews: snapshot.reviews.length,
+    faqs: snapshot.faqs.length,
+    coupons: snapshot.coupons?.length ?? 0,
+  };
+}
 
 /** POST /api/admin/cache */
 export async function purgeCmsCache(request: Request) {
@@ -62,8 +74,16 @@ export async function saveFaq(request: Request) {
   if (!validated.ok) return jsonError(validated.error, 400);
 
   try {
+    const before = await findBefore((d) => d.faqs.find((x) => x.id === validated.data.id));
     const saved = await upsertFaqRecord(validated.data, session.supabaseAccessToken);
     revalidateFaqs();
+    await recordAdminActivity(request, session, {
+      action: savedAs(before),
+      table: 'faqs',
+      recordId: saved.id,
+      before,
+      after: saved,
+    });
     return NextResponse.json({ faq: saved });
   } catch {
     return jsonError('Failed to save FAQ.', 500);
@@ -83,8 +103,15 @@ export async function deleteFaq(request: Request, { params }: IdRouteContext) {
   if (!idCheck.ok) return jsonError(idCheck.error, 400);
 
   try {
+    const before = await findBefore((d) => d.faqs.find((x) => x.id === idCheck.data));
     await deleteFaqRecord(idCheck.data, session.supabaseAccessToken);
     revalidateFaqs();
+    await recordAdminActivity(request, session, {
+      action: 'DELETE',
+      table: 'faqs',
+      recordId: idCheck.data,
+      before,
+    });
     return NextResponse.json({ ok: true });
   } catch {
     return jsonError('Failed to delete FAQ.', 500);
@@ -106,8 +133,16 @@ export async function saveReview(request: Request) {
   if (!validated.ok) return jsonError(validated.error, 400);
 
   try {
+    const before = await findBefore((d) => d.reviews.find((x) => x.id === validated.data.id));
     const saved = await upsertReviewRecord(validated.data, session.supabaseAccessToken);
     revalidateReviews();
+    await recordAdminActivity(request, session, {
+      action: savedAs(before),
+      table: 'reviews',
+      recordId: saved.id,
+      before,
+      after: saved,
+    });
     return NextResponse.json({ review: saved });
   } catch {
     return jsonError('Failed to save review.', 500);
@@ -127,8 +162,15 @@ export async function deleteReview(request: Request, { params }: IdRouteContext)
   if (!idCheck.ok) return jsonError(idCheck.error, 400);
 
   try {
+    const before = await findBefore((d) => d.reviews.find((x) => x.id === idCheck.data));
     await deleteReviewRecord(idCheck.data, session.supabaseAccessToken);
     revalidateReviews();
+    await recordAdminActivity(request, session, {
+      action: 'DELETE',
+      table: 'reviews',
+      recordId: idCheck.data,
+      before,
+    });
     return NextResponse.json({ ok: true });
   } catch {
     return jsonError('Failed to delete review.', 500);
@@ -171,6 +213,13 @@ export async function saveSiteSettings(request: Request) {
   try {
     const saved = await saveSiteSettingsRecord(validated.data, session.supabaseAccessToken);
     revalidateSiteSettings();
+    await recordAdminActivity(request, session, {
+      action: 'UPDATE',
+      table: 'site_settings',
+      recordId: saved.id,
+      before: currentSettings,
+      after: saved,
+    });
     return NextResponse.json({ site_settings: saved });
   } catch {
     return jsonError('Failed to save site settings.', 500);
@@ -188,6 +237,11 @@ export async function resetCms(request: Request) {
   try {
     const snapshot = await resetCmsSnapshot(session.supabaseAccessToken);
     revalidateAfterSnapshotReplace();
+    await recordAdminActivity(request, session, {
+      action: 'UPDATE',
+      table: 'cms_snapshot',
+      after: { operation: 'reset_to_demo', ...countRecords(snapshot) },
+    });
     return NextResponse.json({ ok: true, snapshot });
   } catch {
     return jsonError('Failed to reset CMS to demo defaults.', 500);
@@ -239,6 +293,11 @@ export async function restoreCmsBackup(request: Request) {
       session.supabaseAccessToken
     );
     revalidateAfterSnapshotReplace();
+    await recordAdminActivity(request, session, {
+      action: 'UPDATE',
+      table: 'cms_snapshot',
+      after: { operation: 'restore_backup', ...countRecords(restored) },
+    });
     return NextResponse.json({ ok: true, snapshot: restored });
   } catch {
     return jsonError('Failed to restore CMS backup.', 500);

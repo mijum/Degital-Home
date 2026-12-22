@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { ProductsCatalogClient } from '@/components/products/ProductsCatalogClient';
 import { getStorefrontData } from '@/lib/cms';
+import { getReviewStats } from '@/lib/review-stats';
 
 export const metadata: Metadata = {
   title: 'All Subscriptions Catalog | Digital Home Bangladesh',
@@ -28,8 +29,13 @@ export const metadata: Metadata = {
 };
 
 async function ProductsCatalogLoader() {
-  const { products } = await getStorefrontData();
-  return <ProductsCatalogClient products={products} />;
+  const { products, reviews } = await getStorefrontData();
+  return (
+    <ProductsCatalogClient
+      products={products}
+      reviewStats={getReviewStats(reviews)}
+    />
+  );
 }
 
 export default function ProductsPage() {

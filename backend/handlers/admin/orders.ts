@@ -11,6 +11,7 @@ import {
 import { revalidateAdminOrders } from '@backend/services/cms-revalidation';
 import { jsonError, readJsonBody, type IdRouteContext } from '@backend/handlers/http';
 import { requireAdminSession } from '@backend/lib/admin-session';
+import { findBefore, recordAdminActivity } from '@backend/services/activity-log';
 
 /** PATCH /api/admin/orders/[id] */
 export async function patchOrder(request: Request, { params }: IdRouteContext) {
@@ -31,6 +32,7 @@ export async function patchOrder(request: Request, { params }: IdRouteContext) {
   if (!patchCheck.ok) return jsonError(patchCheck.error, 400);
 
   try {
+    const before = await findBefore((d) => d.orders.find((x) => x.id === idCheck.data));
     const updated = await updateOrderRecord(
       idCheck.data,
       patchCheck.data,
@@ -40,6 +42,17 @@ export async function patchOrder(request: Request, { params }: IdRouteContext) {
     if (!updated) return jsonError('Order not found.', 404);
 
     revalidateAdminOrders();
+    // Status only: customer details stay out of the log, and a note may contain account logins
+    await recordAdminActivity(request, session, {
+      action: 'UPDATE',
+      table: 'orders',
+      recordId: updated.id,
+      before: before && { status: before.status },
+      after: {
+        status: updated.status,
+        ...(patchCheck.data.admin_note !== undefined ? { admin_note: '[changed]' } : {}),
+      },
+    });
     return NextResponse.json({ order: updated });
   } catch {
     return jsonError('Failed to update order.', 500);
@@ -81,6 +94,11 @@ export async function bulkUpdateOrders(request: Request) {
       session.supabaseAccessToken
     );
     revalidateAdminOrders();
+    await recordAdminActivity(request, session, {
+      action: 'UPDATE',
+      table: 'orders',
+      after: { operation: 'bulk_status', status: statusCheck.data, updatedCount, ids: ids.join(', ') },
+    });
     return NextResponse.json({ updatedCount, status: statusCheck.data });
   } catch {
     return jsonError('Failed to update orders.', 500);

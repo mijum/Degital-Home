@@ -10,6 +10,7 @@ import { validateCouponInput, validateRecordId } from '@backend/lib/validation';
 import { revalidateCoupons } from '@backend/services/cms-revalidation';
 import { jsonError, readJsonBody, type IdRouteContext } from '@backend/handlers/http';
 import { requireAdminSession } from '@backend/lib/admin-session';
+import { findBefore, recordAdminActivity, savedAs } from '@backend/services/activity-log';
 
 /** GET /api/admin/coupons */
 export async function listCoupons() {
@@ -39,8 +40,16 @@ export async function saveCoupon(request: Request) {
   if (!validated.ok) return jsonError(validated.error, 400);
 
   try {
+    const before = await findBefore((d) => d.coupons?.find((x) => x.id === validated.data.id));
     const saved = await upsertCouponRecord(validated.data, session.supabaseAccessToken);
     revalidateCoupons();
+    await recordAdminActivity(request, session, {
+      action: savedAs(before),
+      table: 'coupons',
+      recordId: saved.id,
+      before,
+      after: saved,
+    });
     return NextResponse.json({ coupon: saved });
   } catch {
     return jsonError('Failed to save coupon.', 500);
@@ -60,8 +69,15 @@ export async function deleteCoupon(request: Request, { params }: IdRouteContext)
   if (!idCheck.ok) return jsonError(idCheck.error, 400);
 
   try {
+    const before = await findBefore((d) => d.coupons?.find((x) => x.id === idCheck.data));
     await deleteCouponRecord(idCheck.data, session.supabaseAccessToken);
     revalidateCoupons();
+    await recordAdminActivity(request, session, {
+      action: 'DELETE',
+      table: 'coupons',
+      recordId: idCheck.data,
+      before,
+    });
     return NextResponse.json({ ok: true });
   } catch {
     return jsonError('Failed to delete coupon.', 500);

@@ -17,6 +17,7 @@ import {
 import { revalidateProduct, revalidateProductList } from '@backend/services/cms-revalidation';
 import { jsonError, readJsonBody, type IdRouteContext } from '@backend/handlers/http';
 import { requireAdminSession } from '@backend/lib/admin-session';
+import { findBefore, recordAdminActivity, savedAs } from '@backend/services/activity-log';
 import type { Product } from '@/types/store';
 
 /** GET /api/admin/products */
@@ -47,8 +48,16 @@ export async function saveProduct(request: Request) {
   if (!validated.ok) return jsonError(validated.error, 400);
 
   try {
+    const before = await findBefore((d) => d.products.find((x) => x.id === validated.data.id));
     const saved = await upsertProductRecord(validated.data, session.supabaseAccessToken);
     revalidateProduct(saved.slug);
+    await recordAdminActivity(request, session, {
+      action: savedAs(before),
+      table: 'products',
+      recordId: saved.id,
+      before,
+      after: saved,
+    });
     return NextResponse.json({ product: saved });
   } catch {
     return jsonError('Failed to save product.', 500);
@@ -87,6 +96,13 @@ export async function patchProduct(request: Request, { params }: IdRouteContext)
   try {
     const saved = await upsertProductRecord(validated.data, session.supabaseAccessToken);
     revalidateProduct(saved.slug);
+    await recordAdminActivity(request, session, {
+      action: 'UPDATE',
+      table: 'products',
+      recordId: saved.id,
+      before: existing,
+      after: saved,
+    });
     return NextResponse.json({ product: saved });
   } catch {
     return jsonError('Failed to update product.', 500);
@@ -106,8 +122,15 @@ export async function deleteProduct(request: Request, { params }: IdRouteContext
   if (!idCheck.ok) return jsonError(idCheck.error, 400);
 
   try {
+    const before = await findBefore((d) => d.products.find((x) => x.id === idCheck.data));
     await deleteProductRecord(idCheck.data, session.supabaseAccessToken);
     revalidateProduct();
+    await recordAdminActivity(request, session, {
+      action: 'DELETE',
+      table: 'products',
+      recordId: idCheck.data,
+      before,
+    });
     return NextResponse.json({ ok: true });
   } catch {
     return jsonError('Failed to delete product.', 500);
@@ -143,6 +166,11 @@ export async function bulkProductAction(request: Request) {
     try {
       const products = await reorderProducts(orderedIds, session.supabaseAccessToken);
       revalidateProductList();
+      await recordAdminActivity(request, session, {
+        action: 'UPDATE',
+        table: 'products',
+        after: { operation: 'reorder', ids: orderedIds.join(', ') },
+      });
       return NextResponse.json({ products });
     } catch {
       return jsonError('Failed to reorder products.', 500);
@@ -167,6 +195,11 @@ export async function bulkProductAction(request: Request) {
   try {
     const products = await bulkUpdateProducts(ids, action, session.supabaseAccessToken);
     revalidateProductList();
+    await recordAdminActivity(request, session, {
+      action: action === 'delete' ? 'DELETE' : 'UPDATE',
+      table: 'products',
+      after: { operation: `bulk_${action}`, ids: ids.join(', ') },
+    });
     return NextResponse.json({ products });
   } catch {
     return jsonError('Failed to update products.', 500);

@@ -8,12 +8,13 @@ This folder contains the backend persistence, Supabase integration, authenticati
 - `lib/supabase-rest.ts` — Lightweight typed `fetch` wrapper for Supabase PostgREST with explicit `authMode` (`'anon' | 'user' | 'service'`) isolation.
 - `supabase/schema.sql` — Canonical PostgreSQL schema with all tables, indexes, atomic RPCs, and RLS policies.
 - `data/cms-store.json` — Auto-seeded local development store (created on first read/write).
+- `data/audit-log.jsonl` — The admin activity log in local mode: one line per change, append-only and hash-chained. Git ignores it; `AUDIT_LOG_PATH` moves it.
 - `handlers/` — The API's request handlers. Each `src/app/api/**/route.ts` only forwards to one of these and returns its response:
   - `handlers/admin/` — `auth.ts` (login, logout, password), `content.ts` (cache purge, FAQs, reviews, site settings, reset, backup), `products.ts`, `coupons.ts`, `orders.ts`, `media.ts`.
   - `handlers/auth/customer.ts` — customer login, logout, me, orders, password, signup and email callback.
   - `handlers/orders.ts` (public checkout and the closed order lookups) and `handlers/uploads.ts` (serving uploaded pictures).
   - `handlers/http.ts` — shared JSON body parsing, `{ error }` responses and route-context types.
-- `services/` — Logic shared between handlers: `cms-revalidation.ts` (cache tags and paths per kind of change), `order-pricing.ts` (server-side cart pricing), `customer-session.ts` (session cookie responses), `media-library.ts` (the admin media list).
+- `services/` — Logic shared between handlers: `cms-revalidation.ts` (cache tags and paths per kind of change), `order-pricing.ts` (server-side cart pricing), `order-placement.ts` (saving an order, once per order even when it is submitted twice), `activity-log.ts` (who changed what in the admin panel; in Supabase mode the database triggers on `audit_events` keep it instead), `customer-session.ts` (session cookie responses), `media-library.ts` (the admin media list).
 
 ## Local Development & Production Auth Environment Variables
 1. **`SESSION_SECRET`** (also accepts `ADMIN_SESSION_SECRET` for backward compatibility):

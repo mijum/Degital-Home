@@ -502,7 +502,9 @@ export function AdminOrdersClient({
                     colSpan={8}
                     className="theme-text-muted py-10 text-center text-xs font-semibold"
                   >
-                    No orders matched your filter.
+                    {orders.length === 0
+                      ? 'No orders yet. New orders will appear here.'
+                      : 'No orders matched your filter.'}
                   </td>
                 </tr>
               )}

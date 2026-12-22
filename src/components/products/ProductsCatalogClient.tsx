@@ -33,6 +33,11 @@ import { useIsFinePointer } from '@/components/ui/useSupportsPopover';
 import { useCart } from '@/context/CartContext';
 import { useCartAnimation } from '@/context/CartAnimationContext';
 import { PRODUCTS } from '@/data/products';
+import {
+  countPlans,
+  formatReviewCount,
+  type ReviewStats,
+} from '@/lib/review-stats';
 import type { Product, ProductCategory } from '@/types/store';
 
 type CategoryFilter = 'All' | ProductCategory;
@@ -463,10 +468,13 @@ const CatalogProductCard = memo(function CatalogProductCard({
 
 interface ProductsCatalogClientProps {
   products?: Product[];
+  /** Computed from the CMS reviews; without any, the tile shows the number of subscriptions instead. */
+  reviewStats?: ReviewStats;
 }
 
 export function ProductsCatalogClient({
   products = PRODUCTS,
+  reviewStats,
 }: ProductsCatalogClientProps) {
   const router = useRouter();
   const { addItem, setIsCartOpen, searchQuery, setSearchQuery } = useCart();
@@ -622,34 +630,38 @@ export function ProductsCatalogClient({
             <div className="grid w-full grid-cols-3 gap-2.5 sm:w-auto sm:gap-3">
               <div className="catalog-water-tile glass-inset flex min-w-[96px] flex-col items-center justify-center rounded-2xl px-3 py-3 text-center sm:min-w-[100px] sm:px-4">
                 <span className="theme-text-accent text-lg font-extrabold tabular-nums sm:text-xl">
-                  50k+
+                  {countPlans(products)}
                 </span>
                 <span className="theme-text-muted text-[11px] font-semibold">
-                  Active Users
+                  Active Plans
                 </span>
               </div>
 
               <div className="catalog-water-tile glass-inset flex min-w-[96px] flex-col items-center justify-center rounded-2xl px-3 py-3 text-center sm:min-w-[100px] sm:px-4">
                 <div className="flex items-center gap-1">
                   <span className="theme-text-primary text-lg font-extrabold tabular-nums sm:text-xl">
-                    4.9
+                    {reviewStats?.average ?? products.length}
                   </span>
-                  <Star
-                    className="h-4 w-4 fill-amber-400 text-amber-400"
-                    aria-hidden="true"
-                  />
+                  {reviewStats?.average && (
+                    <Star
+                      className="h-4 w-4 fill-amber-400 text-amber-400"
+                      aria-hidden="true"
+                    />
+                  )}
                 </div>
-                <span className="theme-text-muted text-[11px] font-semibold">
-                  5.2k Reviews
+                <span className="theme-text-muted text-[11px] font-semibold capitalize">
+                  {reviewStats?.average
+                    ? formatReviewCount(reviewStats.count)
+                    : 'Subscriptions'}
                 </span>
               </div>
 
               <div className="catalog-water-tile glass-inset flex min-w-[96px] flex-col items-center justify-center rounded-2xl px-3 py-3 text-center sm:min-w-[100px] sm:px-4">
-                <span className="theme-text-emerald text-lg font-extrabold tabular-nums sm:text-xl">
-                  2 min
+                <span className="theme-text-emerald whitespace-nowrap text-lg font-extrabold tabular-nums sm:text-xl">
+                  2–10 min
                 </span>
                 <span className="theme-text-muted text-[11px] font-semibold">
-                  Avg. Delivery
+                  Delivery
                 </span>
               </div>
             </div>

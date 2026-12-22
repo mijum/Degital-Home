@@ -37,7 +37,8 @@ export interface AuditEventRecord {
   readonly event_hash: string;
 }
 
-const GENESIS_PREV_HASH = '0'.repeat(64);
+/** `prev_hash` of the first event in a chain. */
+export const GENESIS_PREV_HASH = '0'.repeat(64);
 
 function hashIpForAudit(ip: string | null | undefined): string | null {
   if (!ip || !ip.trim()) return null;
@@ -67,6 +68,51 @@ function computeEventHash(
   return createHash('sha256').update(canonical, 'utf8').digest('hex');
 }
 
+/** Builds one frozen event, hash-chained to the event before it. */
+export function createAuditEvent(
+  input: AuditEventInput,
+  prevHash: string
+): AuditEventRecord {
+  const baseRecord: Omit<AuditEventRecord, 'event_hash'> = {
+    id: `aud_${randomUUID().replace(/-/g, '')}`,
+    occurred_at: new Date().toISOString(),
+    actor_id: input.actorId?.trim() || null,
+    actor_role: input.actorRole ?? 'system',
+    action: input.action.trim(),
+    table_name: input.tableName.trim(),
+    record_id: input.recordId?.trim() || null,
+    ip_hash: hashIpForAudit(input.ipAddress),
+    before_state: input.beforeState
+      ? Object.freeze({ ...input.beforeState })
+      : null,
+    after_state: input.afterState
+      ? Object.freeze({ ...input.afterState })
+      : null,
+    prev_hash: prevHash,
+  };
+  return Object.freeze({
+    ...baseRecord,
+    event_hash: computeEventHash(prevHash, baseRecord),
+  });
+}
+
+/** Recomputes the whole chain; a changed, removed or reordered event breaks it. */
+export function verifyAuditChain(
+  events: readonly AuditEventRecord[]
+): { valid: boolean; brokenAtIndex?: number } {
+  for (let i = 0; i < events.length; i += 1) {
+    const event = events[i];
+    const expectedPrev = i === 0 ? GENESIS_PREV_HASH : events[i - 1].event_hash;
+    if (
+      event.prev_hash !== expectedPrev ||
+      event.event_hash !== computeEventHash(expectedPrev, event)
+    ) {
+      return { valid: false, brokenAtIndex: i };
+    }
+  }
+  return { valid: true };
+}
+
 /**
  * Append-Only Tamper-Evident Audit Log Store.
  * Enforces immutability via Object.freeze, SHA-256 hash chaining, and explicit
@@ -82,30 +128,7 @@ export class AppendOnlyAuditLog {
         ? this.events[this.events.length - 1].event_hash
         : GENESIS_PREV_HASH;
 
-    const baseRecord: Omit<AuditEventRecord, 'event_hash'> = {
-      id: `aud_${randomUUID().replace(/-/g, '')}`,
-      occurred_at: new Date().toISOString(),
-      actor_id: input.actorId?.trim() || null,
-      actor_role: input.actorRole ?? 'system',
-      action: input.action.trim(),
-      table_name: input.tableName.trim(),
-      record_id: input.recordId?.trim() || null,
-      ip_hash: hashIpForAudit(input.ipAddress),
-      before_state: input.beforeState
-        ? Object.freeze({ ...input.beforeState })
-        : null,
-      after_state: input.afterState
-        ? Object.freeze({ ...input.afterState })
-        : null,
-      prev_hash: prevHash,
-    };
-
-    const eventHash = computeEventHash(prevHash, baseRecord);
-    const fullRecord: AuditEventRecord = Object.freeze({
-      ...baseRecord,
-      event_hash: eventHash,
-    });
-
+    const fullRecord = createAuditEvent(input, prevHash);
     this.events.push(fullRecord);
     return fullRecord;
   }
@@ -115,19 +138,7 @@ export class AppendOnlyAuditLog {
   }
 
   verifyIntegrity(): { valid: boolean; brokenAtIndex?: number } {
-    for (let i = 0; i < this.events.length; i += 1) {
-      const event = this.events[i];
-      const expectedPrev =
-        i === 0 ? GENESIS_PREV_HASH : this.events[i - 1].event_hash;
-      if (event.prev_hash !== expectedPrev) {
-        return { valid: false, brokenAtIndex: i };
-      }
-      const recomputed = computeEventHash(expectedPrev, event);
-      if (event.event_hash !== recomputed) {
-        return { valid: false, brokenAtIndex: i };
-      }
-    }
-    return { valid: true };
+    return verifyAuditChain(this.events);
   }
 
   update(id: string, patch: Partial<AuditEventRecord>): never {
@@ -145,5 +156,3 @@ export class AppendOnlyAuditLog {
     throw new AuditLogImmutableError('TRUNCATE');
   }
 }
-
-export const globalAuditLog = new AppendOnlyAuditLog();

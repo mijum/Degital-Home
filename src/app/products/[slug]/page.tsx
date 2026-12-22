@@ -6,7 +6,8 @@ import { ProductDetailClient } from '@/components/products/ProductDetailClient';
 import { getBrandLogoSrc } from '@/components/ui/BrandIcon';
 import { PRODUCTS, findProductBySlug, formatBDT } from '@/data/products';
 import { getStorefrontData } from '@/lib/cms';
-import type { Product } from '@/types/store';
+import { getProductReviews, getReviewStats } from '@/lib/review-stats';
+import type { Product, Review } from '@/types/store';
 
 export function generateStaticParams() {
   return PRODUCTS.map((product) => ({
@@ -63,7 +64,8 @@ export async function generateMetadata({
   };
 }
 
-function buildProductJsonLd(product: Product) {
+function buildProductJsonLd(product: Product, productReviews: Review[]) {
+  const reviewStats = getReviewStats(productReviews);
   const prices = product.variants.map((v) => v.price_bdt);
   const lowPrice =
     prices.length > 0 ? Math.min(...prices) : product.starting_price_bdt;
@@ -82,13 +84,18 @@ function buildProductJsonLd(product: Product) {
       '@type': 'Brand',
       name: product.short_name,
     },
-    aggregateRating: {
-      '@type': 'AggregateRating',
-      ratingValue: '4.9',
-      reviewCount: '1840',
-      bestRating: '5',
-      worstRating: '1',
-    },
+    // Computed from this product's reviews; with none, search engines get no rating at all
+    ...(reviewStats.average !== null
+      ? {
+          aggregateRating: {
+            '@type': 'AggregateRating',
+            ratingValue: reviewStats.average,
+            reviewCount: String(reviewStats.count),
+            bestRating: '5',
+            worstRating: '1',
+          },
+        }
+      : {}),
     offers: {
       '@type': 'AggregateOffer',
       priceCurrency: 'BDT',
@@ -106,7 +113,7 @@ async function ProductDetailLoader({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const { products, siteSettings } = await getStorefrontData();
+  const { products, reviews, siteSettings } = await getStorefrontData();
   const product = findProductBySlug(slug, products);
 
   if (!product) {
@@ -132,7 +139,8 @@ async function ProductDetailLoader({
     );
   }
 
-  const productSchema = buildProductJsonLd(product);
+  const productReviews = getProductReviews(product.slug, reviews);
+  const productSchema = buildProductJsonLd(product, productReviews);
 
   return (
     <>
@@ -146,6 +154,7 @@ async function ProductDetailLoader({
         key={product.id}
         product={product}
         siteSettings={siteSettings}
+        reviewStats={getReviewStats(productReviews)}
       />
     </>
   );

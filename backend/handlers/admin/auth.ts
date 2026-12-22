@@ -29,6 +29,7 @@ import {
 import { isPlainObject } from '@backend/lib/validation';
 import { jsonError, readJsonBody } from '@backend/handlers/http';
 import { requireAdminSession } from '@backend/lib/admin-session';
+import { recordAdminActivity } from '@backend/services/activity-log';
 
 /**
  * POST /api/admin/auth/login: per-IP lockout, credential check (Supabase Auth or the local
@@ -204,6 +205,13 @@ export async function changeAdminPassword(request: Request) {
   try {
     const result = await updateLocalAdminPassword({ currentPassword, newPassword });
     if (!result.ok) return jsonError(result.error, 400);
+
+    await recordAdminActivity(request, session, {
+      action: 'UPDATE',
+      table: 'admin_account',
+      recordId: session.sub,
+      after: { operation: 'password_changed' },
+    });
 
     // Force immediate invalidation of all existing sessions & clear current cookie
     const response = NextResponse.json({ ok: true, sessionInvalidated: true });

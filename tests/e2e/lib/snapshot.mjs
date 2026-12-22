@@ -63,6 +63,33 @@ export function readStoreJsonSafe() {
   return JSON.parse(raw);
 }
 
+/** The order the admin tests change. It is in the store only while run-all.mjs runs. */
+const E2E_ORDER = {
+  id: 'ord_1003',
+  order_number: 'DH-261130-03',
+  customer_name: 'E2E Test Buyer',
+  customer_email: 'e2e-test-buyer@example.com',
+  whatsapp_number: '01700-000003',
+  payment_method: 'bkash',
+  sender_number: '01700-000003',
+  transaction_id: 'E2EFIXTURE1003',
+  plan_summary: 'ChatGPT Plus · 1 Month (Team Slot)',
+  items: [],
+  total_bdt: 650,
+  status: 'pending',
+  created_at: '2026-11-30T10:20:00Z',
+};
+
+/** Call after captureStoreSnapshot(), so that restoring the snapshot removes the order again. */
+export function addE2eOrder() {
+  const store = readStoreJsonSafe();
+  if (!store) {
+    throw new Error(`${STORE_PATH} does not exist yet. Open the shop once so it is created, then run E2E again.`);
+  }
+  store.orders = [E2E_ORDER, ...store.orders.filter((order) => order.id !== E2E_ORDER.id)];
+  fs.writeFileSync(STORE_PATH, JSON.stringify(store, null, 2));
+}
+
 export async function withStoreSnapshot(fn) {
   const snap = captureStoreSnapshot();
   try {

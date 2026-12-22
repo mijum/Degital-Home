@@ -21,7 +21,15 @@ interface IdempotencyEntry<T> {
 }
 
 const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
-const idempotencyStore = new Map<string, IdempotencyEntry<unknown>>();
+
+// On globalThis, like the rate limiter: one registry per process, also across development reloads
+const globalForIdempotency = globalThis as typeof globalThis & {
+  __dhIdempotency?: Map<string, IdempotencyEntry<unknown>>;
+};
+const idempotencyStore = (globalForIdempotency.__dhIdempotency ??= new Map<
+  string,
+  IdempotencyEntry<unknown>
+>());
 
 export function computeIdempotencyPayloadHash(payload: unknown): string {
   const serialized =

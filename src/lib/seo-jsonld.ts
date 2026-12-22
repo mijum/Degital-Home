@@ -1,4 +1,5 @@
 import { DEFAULT_FAQS } from '@/data/products';
+import { getProductReviews, getReviewStats } from '@/lib/review-stats';
 import type { FaqItem, Product, Review, SiteSettings } from '@/types/store';
 
 const BRAND_LOGO_MAP: Record<Product['icon_key'], string> = {
@@ -90,7 +91,8 @@ export function buildHomeJsonLdGraph(params: {
  * 2026 Schema.org Product Detail Page Structured Data:
  * - BreadcrumbList (Home -> Subscriptions -> Product)
  * - Product with AggregateOffer/Offer (BDT), MerchantReturnPolicy (BD),
- *   and AggregateRating + Review items derived from genuine visible reviews.
+ *   and AggregateRating + Review items computed from this product's reviews.
+ *   With no reviews there is no AggregateRating at all.
  */
 export function buildProductDetailJsonLdGraph(params: {
   product: Product;
@@ -98,20 +100,9 @@ export function buildProductDetailJsonLdGraph(params: {
 }) {
   const baseUrl = getCanonicalBaseUrl();
   const { product } = params;
-  const matchingReviews = (params.reviews ?? []).filter(
-    (r) => !r.product_slug || r.product_slug === product.slug
-  );
+  const matchingReviews = getProductReviews(product.slug, params.reviews ?? []);
   const reviewList = matchingReviews.slice(0, 5);
-
-  const avgRating =
-    matchingReviews.length > 0
-      ? (
-          matchingReviews.reduce((acc, r) => acc + r.rating, 0) /
-          matchingReviews.length
-        ).toFixed(1)
-      : '4.9';
-  const reviewCount =
-    matchingReviews.length > 0 ? String(matchingReviews.length) : '18';
+  const reviewStats = getReviewStats(matchingReviews);
 
   const prices = product.variants.map((v) => v.price_bdt);
   const lowPrice =
@@ -172,13 +163,17 @@ export function buildProductDetailJsonLdGraph(params: {
           '@type': 'Brand',
           name: product.short_name,
         },
-        aggregateRating: {
-          '@type': 'AggregateRating',
-          ratingValue: avgRating,
-          reviewCount,
-          bestRating: '5',
-          worstRating: '1',
-        },
+        ...(reviewStats.average !== null
+          ? {
+              aggregateRating: {
+                '@type': 'AggregateRating',
+                ratingValue: reviewStats.average,
+                reviewCount: String(reviewStats.count),
+                bestRating: '5',
+                worstRating: '1',
+              },
+            }
+          : {}),
         ...(reviewList.length > 0
           ? {
               review: reviewList.map((rev) => ({

@@ -209,8 +209,9 @@ export function AdminToolsClient() {
               <span>Reset to Demo Defaults</span>
             </h2>
             <p className="theme-text-muted text-xs leading-relaxed">
-              Restores seed subscriptions, coupons, reviews, FAQs, and settings.
-              Download a backup first if you want to keep edits.
+              Puts back the starter subscriptions, coupons, FAQs, and settings.
+              If the shop runs on the local data file, all orders and reviews
+              are deleted too. Download a backup first.
             </p>
           </div>
           {!confirmReset ? (

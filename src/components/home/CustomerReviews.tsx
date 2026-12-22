@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { m, useReducedMotion } from 'framer-motion';
 import { BadgeCheck, Pause, Play, Shuffle, Star } from 'lucide-react';
 import { GlassCard } from '@/components/ui/GlassCard';
-import { REVIEWS } from '@/data/products';
+import { formatReviewCount, getReviewStats } from '@/lib/review-stats';
 import type { Review } from '@/types/store';
 
 const ROTATE_INTERVAL_MS = 6500;
@@ -24,8 +24,12 @@ interface CustomerReviewsProps {
   reviews?: Review[];
 }
 
-export function CustomerReviews({ reviews = REVIEWS }: CustomerReviewsProps) {
-  const reviewPool = reviews.length > 0 ? reviews : REVIEWS;
+const NO_REVIEWS: Review[] = [];
+
+/** Shows CMS reviews only. With none, the whole section stays away: never fill it with sample reviews. */
+export function CustomerReviews({ reviews = NO_REVIEWS }: CustomerReviewsProps) {
+  const reviewPool = reviews;
+  const stats = getReviewStats(reviewPool);
   const poolSignature = reviewPool.map((r) => r.id).join('|');
   const shouldReduceMotion = useReducedMotion();
   const [shuffledState, setShuffledState] = useState<{
@@ -67,6 +71,8 @@ export function CustomerReviews({ reviews = REVIEWS }: CustomerReviewsProps) {
     return () => window.clearInterval(timer);
   }, [shouldReduceMotion, isHovered, isPaused, reviewPool.length]);
 
+  if (stats.average === null) return null;
+
   return (
     <section
       id="reviews"
@@ -83,11 +89,14 @@ export function CustomerReviews({ reviews = REVIEWS }: CustomerReviewsProps) {
               className="h-3.5 w-3.5 text-emerald-500"
               aria-hidden="true"
             />
-            Verified Bangladeshi Buyers
+            Customer Reviews
           </span>
           <h2 className="theme-text-primary mt-3 text-2xl font-extrabold tracking-tight sm:text-3xl">
-            Loved by 50,000+ Subscribers
+            What Our Customers Say
           </h2>
+          <p className="theme-text-muted mt-1.5 text-sm font-medium tabular-nums">
+            {stats.average} out of 5, from {formatReviewCount(stats.count)}
+          </p>
         </div>
 
         <div className="flex items-center gap-2.5">

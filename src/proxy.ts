@@ -42,6 +42,8 @@ function applySecurityHeaders(
     'max-age=63072000; includeSubDomains; preload'
   );
   response.headers.set('X-Content-Type-Options', 'nosniff');
+  // Fixed value, never taken from the request (Semgrep cannot tell the two apart here).
+  // nosemgrep: javascript.express.security.x-frame-options-misconfiguration.x-frame-options-misconfiguration
   response.headers.set('X-Frame-Options', 'DENY');
   response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   response.headers.set('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');

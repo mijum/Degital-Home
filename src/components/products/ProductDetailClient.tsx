@@ -40,16 +40,20 @@ import {
   getAccessTypeComparison,
   getContrastingComparisonPair,
 } from '@/lib/liquid-glass';
+import { formatReviewCount, type ReviewStats } from '@/lib/review-stats';
 import type { DeliveryType, Product, SiteSettings } from '@/types/store';
 
 interface ProductDetailClientProps {
   product: Product;
   siteSettings?: SiteSettings;
+  /** This product's own reviews; the rating is hidden when there are none. */
+  reviewStats?: ReviewStats;
 }
 
 export function ProductDetailClient({
   product,
   siteSettings,
+  reviewStats,
 }: ProductDetailClientProps) {
   const settings = siteSettings ?? DEFAULT_SITE_SETTINGS;
   const router = useRouter();
@@ -477,14 +481,18 @@ export function ProductDetailClient({
                 </h1>
               </div>
 
-              <div className="glass-inset inline-flex items-center gap-1.5 self-start rounded-full px-3.5 py-1.5 text-xs font-bold tabular-nums sm:self-center">
-                <Star
-                  className="h-4 w-4 fill-amber-400 text-amber-400"
-                  aria-hidden="true"
-                />
-                <span className="theme-text-primary">4.9</span>
-                <span className="theme-text-muted">(1.8k reviews)</span>
-              </div>
+              {reviewStats?.average && (
+                <div className="glass-inset inline-flex shrink-0 items-center gap-1.5 self-start whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-bold tabular-nums sm:self-center">
+                  <Star
+                    className="h-4 w-4 fill-amber-400 text-amber-400"
+                    aria-hidden="true"
+                  />
+                  <span className="theme-text-primary">{reviewStats.average}</span>
+                  <span className="theme-text-muted">
+                    ({formatReviewCount(reviewStats.count)})
+                  </span>
+                </div>
+              )}
             </div>
 
             <div className="glass-inset relative z-10 rounded-2xl p-4">

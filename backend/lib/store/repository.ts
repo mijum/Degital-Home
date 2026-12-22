@@ -1,10 +1,8 @@
 import {
   DEFAULT_COUPONS,
   DEFAULT_FAQS,
-  DEFAULT_ORDERS,
   DEFAULT_SITE_SETTINGS,
   PRODUCTS,
-  REVIEWS,
 } from '@/data/products';
 import type {
   CmsSnapshot,
@@ -159,12 +157,9 @@ export function buildSeedSnapshot(): CmsSnapshot {
     products: PRODUCTS.map((p, idx) =>
       sanitizeProduct({ ...p, sort_order: p.sort_order ?? idx + 1 })
     ).filter((p): p is Product => p !== null),
-    orders: DEFAULT_ORDERS.map((o) => sanitizeOrder(o)).filter(
-      (o): o is Order => o !== null
-    ),
-    reviews: REVIEWS.map((r) => sanitizeReview(r)).filter(
-      (r): r is Review => r !== null
-    ),
+    // Orders and reviews only ever come from real customers, so a new or reset shop starts without any
+    orders: [],
+    reviews: [],
     faqs: DEFAULT_FAQS.map((f) => sanitizeFaq(f)).filter(
       (f): f is FaqItem => f !== null
     ),

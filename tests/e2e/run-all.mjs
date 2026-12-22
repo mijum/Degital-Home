@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { run } from 'node:test';
 import { spec } from 'node:test/reporters';
 import { fileURLToPath } from 'node:url';
 import { isNextBuilt, runNextBuildWithLock, spawnNextStart } from './lib/prod-spawn.mjs';
-import { captureStoreSnapshot, restoreStoreSnapshot } from './lib/snapshot.mjs';
+import { addE2eOrder, captureStoreSnapshot, restoreStoreSnapshot } from './lib/snapshot.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -127,6 +128,10 @@ async function main() {
     process.exit(2);
   }
 
+  // Every server started here logs admin activity to a throwaway file, never to the project's own log
+  const auditLogPath = path.join(os.tmpdir(), `dh-e2e-audit-${process.pid}.jsonl`);
+  process.env.AUDIT_LOG_PATH = auditLogPath;
+
   const initialSnapshot = captureStoreSnapshot();
   let spawnedServer = null;
   let cleanupDone = false;
@@ -139,6 +144,7 @@ async function main() {
       spawnedServer = null;
     }
     restoreStoreSnapshot(initialSnapshot);
+    fs.rmSync(auditLogPath, { force: true });
   };
 
   const onSignal = async (sig) => {
@@ -188,6 +194,8 @@ async function main() {
       process.env.TEST_SESSION_SECRET = strongTestSecret;
       console.log(`Target server ready at ${spawnedServer.baseUrl}`);
     }
+
+    addE2eOrder();
 
     const files = tiers.map((t) => TIER_FILES[t]);
     const testStream = run({

@@ -8,7 +8,6 @@ import { describe, it } from 'node:test';
 import { PHASE_PRODUCTION_BUILD } from 'next/constants';
 import {
   DEFAULT_COUPONS,
-  DEFAULT_ORDERS,
   DEFAULT_SITE_SETTINGS,
   PRODUCTS,
 } from '@/data/products';
@@ -93,6 +92,22 @@ import {
   validateReviewInput,
   validateSiteSettingsInput,
 } from './validation';
+
+const TEST_ORDER = {
+  id: 'ord_test_1',
+  order_number: 'DH-261201-TEST',
+  customer_name: 'Test Buyer',
+  customer_email: 'test.buyer@example.com',
+  whatsapp_number: '01700000000',
+  payment_method: 'bkash',
+  sender_number: '01700000000',
+  transaction_id: 'TESTTRX001',
+  plan_summary: 'Netflix Premium 4K · 1 Month',
+  items: [],
+  total_bdt: 350,
+  status: 'pending',
+  created_at: '2026-12-01T00:00:00Z',
+};
 
 describe('Unit Tests — Authentication & HMAC Session Tokens', () => {
   it('signs and verifies a valid admin session token with exp', async () => {
@@ -1228,7 +1243,7 @@ describe('Unit Tests — Supabase Schema Parity, RLS & Data Layer Compatibility'
     });
     const sampleProd = sanitizeProduct(PRODUCTS[0]);
     const sampleOrd = sanitizeOrder({
-      ...DEFAULT_ORDERS[0],
+      ...TEST_ORDER,
       customer_id: 'cus_schema_check',
     });
     const sampleCpn = sanitizeCoupon({
@@ -1349,7 +1364,7 @@ describe('Unit Tests — Supabase Schema Parity, RLS & Data Layer Compatibility'
       assert.equal(getCmsDataSource(), 'supabase');
 
       // 1. Order insert must use return=minimal (no post-insert SELECT) and force pending/false
-      const seedOrder = sanitizeOrder(DEFAULT_ORDERS[0]);
+      const seedOrder = sanitizeOrder(TEST_ORDER);
       assert.ok(seedOrder);
       const created = await createOrderRecord({
         ...seedOrder,

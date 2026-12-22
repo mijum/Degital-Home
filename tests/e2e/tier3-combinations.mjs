@@ -271,6 +271,106 @@ describe('Tier 3 — Pairwise Combinations: Concurrent Store Mutations', () => {
   });
 });
 
+describe('Tier 3 — Pairwise Combinations: Checkout Idempotency x Admin Activity Log', () => {
+  const CUSTOMERS_PATH = path.join(PROJECT_ROOT, 'backend', 'data', 'customers.json');
+
+  it('T3-19: Double-clicked and retried checkout saves one order; the same TrxID with other details is refused', async () => {
+    const storeBefore = captureStoreSnapshot();
+    const customersBefore = fs.existsSync(CUSTOMERS_PATH) ? fs.readFileSync(CUSTOMERS_PATH) : null;
+    try {
+      const unique = `${process.pid}${Date.now()}`;
+      const signup = await request(BASE_URL, '/api/auth/signup', {
+        method: 'POST',
+        sameOrigin: true,
+        ip: '203.0.113.61',
+        body: {
+          full_name: 'Double Click Buyer',
+          email: `e2e-double-${unique}@example.com`,
+          password: 'BuyerPass2026!',
+          whatsapp_number: '01712345678',
+        },
+      });
+      assert.equal(signup.status, 201);
+      const cookie = signup.setCookies.map((c) => `${c.name}=${c.value}`).join('; ');
+
+      const product = readStoreJsonSafe().products[0];
+      const transactionId = `E2EDBL${unique.slice(-12)}`;
+      const submit = (over = {}) =>
+        request(BASE_URL, '/api/orders', {
+          method: 'POST',
+          sameOrigin: true,
+          cookie,
+          ip: '203.0.113.62',
+          body: {
+            customer_name: 'Double Click Buyer',
+            whatsapp_number: '01712345678',
+            payment_method: 'bkash',
+            transaction_id: transactionId,
+            items: [{ product_id: product.id, variant_id: product.variants[0].id, quantity: 1 }],
+            ...over,
+          },
+        });
+
+      const clicks = await Promise.all([submit(), submit(), submit()]);
+      const retry = await submit({ transaction_id: transactionId.toLowerCase() });
+      for (const res of [...clicks, retry]) {
+        assert.equal(res.status, 201);
+        assert.deepEqual(res.json, clicks[0].json);
+      }
+      assert.equal(retry.headers.get('idempotency-replayed'), 'true');
+      assert.deepEqual(Object.keys(retry.json).sort(), [
+        'createdAt', 'ok', 'orderId', 'referenceCode', 'status', 'totalBdt', 'verificationCode',
+      ]);
+      const saved = readStoreJsonSafe().orders.filter((o) => o.transaction_id === transactionId);
+      assert.equal(saved.length, 1);
+
+      const changed = await submit({ customer_name: 'Someone Else' });
+      assert.equal(changed.status, 409);
+    } finally {
+      restoreStoreSnapshot(storeBefore);
+      if (customersBefore) fs.writeFileSync(CUSTOMERS_PATH, customersBefore);
+      else fs.rmSync(CUSTOMERS_PATH, { force: true });
+    }
+  });
+
+  it('T3-20: Admin changes are written to the activity log with before/after values; refused ones are not', async (t) => {
+    const logPath = process.env.AUDIT_LOG_PATH;
+    if (!logPath) return t.skip('The server under test does not share its activity log path.');
+    assert.ok(adminSession, 'Admin login required');
+    const storeBefore = captureStoreSnapshot();
+    const readLog = () =>
+      fs.existsSync(logPath)
+        ? fs.readFileSync(logPath, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line))
+        : [];
+    try {
+      const order = readStoreJsonSafe().orders.find((o) => o.status === 'pending') ?? readStoreJsonSafe().orders[0];
+      const nextStatus = order.status === 'delivered' ? 'cancelled' : 'delivered';
+      const start = readLog().length;
+      const patch = (cookie, body) =>
+        request(BASE_URL, `/api/admin/orders/${order.id}`, { method: 'PATCH', sameOrigin: true, cookie, body });
+
+      assert.equal((await patch('', { status: nextStatus })).status, 401);
+      assert.equal((await patch(adminSession.cookieHeader, { status: 'not-a-status' })).status, 400);
+      assert.equal(readLog().length, start, 'refused requests must not be logged');
+
+      const note = 'login: someone@example.com / hunter2';
+      assert.equal((await patch(adminSession.cookieHeader, { status: nextStatus, admin_note: note })).status, 200);
+      const [event, ...rest] = readLog().slice(start);
+      assert.equal(rest.length, 0);
+      assert.equal(event.table_name, 'orders');
+      assert.equal(event.record_id, order.id);
+      assert.ok(event.actor_id);
+      assert.deepEqual(event.before_state, { status: order.status });
+      assert.deepEqual(event.after_state, { status: nextStatus, admin_note: '[changed]' });
+      const raw = fs.readFileSync(logPath, 'utf8');
+      assert.equal(raw.includes('hunter2'), false, 'note text must not be logged');
+      assert.equal(raw.includes(order.whatsapp_number), false, 'customer details must not be logged');
+    } finally {
+      restoreStoreSnapshot(storeBefore);
+    }
+  });
+});
+
 describe('Tier 3 — Pairwise Combinations: Production Env Matrix & Cookie Secure Flag', () => {
   const STRONG_SECRET = 'prod-matrix-session-secret-more-than-40-chars-12345';
   const STRONG_PASS = 'MatrixStrongPass!2026';

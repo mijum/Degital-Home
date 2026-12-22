@@ -28,7 +28,7 @@ import type { FaqItem, Product, SiteSettings } from '@/types/store';
 export const metadata: Metadata = {
   title: 'Why Choose Digital Home | Instant BD Subscriptions & Warranty',
   description:
-    'Discover why 50,000+ Bangladeshi subscribers trust Digital Home for Netflix, ChatGPT Plus, Claude Pro, Gemini Advanced, and Spotify with bKash & Nagad.',
+    'Netflix, ChatGPT Plus, Claude Pro, Gemini Advanced, and Spotify in Bangladesh: pay with bKash & Nagad, delivered in 2–10 minutes, with full-term replacement warranty.',
   alternates: {
     canonical: '/why-us',
   },
@@ -37,7 +37,7 @@ export const metadata: Metadata = {
     siteName: 'Digital Home Bangladesh',
     title: 'Why Choose Digital Home | Instant BD Subscriptions & Warranty',
     description:
-      'Discover why 50,000+ Bangladeshi subscribers trust Digital Home for Netflix, ChatGPT Plus, Claude Pro, Gemini Advanced, and Spotify with bKash & Nagad.',
+      'Netflix, ChatGPT Plus, Claude Pro, Gemini Advanced, and Spotify in Bangladesh: pay with bKash & Nagad, delivered in 2–10 minutes, with full-term replacement warranty.',
     url: '/why-us',
     locale: 'en_BD',
   },
@@ -45,7 +45,7 @@ export const metadata: Metadata = {
     card: 'summary_large_image',
     title: 'Why Choose Digital Home | Instant BD Subscriptions & Warranty',
     description:
-      'Discover why 50,000+ Bangladeshi subscribers trust Digital Home for Netflix, ChatGPT Plus, Claude Pro, Gemini Advanced, and Spotify with bKash & Nagad.',
+      'Netflix, ChatGPT Plus, Claude Pro, Gemini Advanced, and Spotify in Bangladesh: pay with bKash & Nagad, delivered in 2–10 minutes, with full-term replacement warranty.',
   },
 };
 
@@ -80,10 +80,12 @@ function WhyUsPageView({
   products = PRODUCTS,
   faqs = DEFAULT_FAQS,
   siteSettings = DEFAULT_SITE_SETTINGS,
+  hasReviews = false,
 }: {
   products?: Product[];
   faqs?: FaqItem[];
   siteSettings?: SiteSettings;
+  hasReviews?: boolean;
 }) {
   return (
     <div className="pb-20">
@@ -116,7 +118,7 @@ function WhyUsPageView({
               <div className="flex flex-wrap items-center gap-2">
                 <span className="glass-sm theme-text-accent inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold">
                   <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                  Why 50,000+ Subscribers Choose Us
+                  Why Customers Choose Us
                 </span>
                 <span className="glass-sm theme-text-emerald inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold">
                   <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />
@@ -150,13 +152,15 @@ function WhyUsPageView({
                     aria-hidden="true"
                   />
                 </Link>
-                <Link
-                  href="/reviews"
-                  prefetch={true}
-                  className="glass-sm theme-text-primary inline-flex items-center gap-2 rounded-full px-5 py-3 text-sm font-bold transition-transform duration-200 ease-out hover:-translate-y-0.5 active:scale-[0.97]"
-                >
-                  Read Customer Reviews
-                </Link>
+                {hasReviews && (
+                  <Link
+                    href="/reviews"
+                    prefetch={true}
+                    className="glass-sm theme-text-primary inline-flex items-center gap-2 rounded-full px-5 py-3 text-sm font-bold transition-transform duration-200 ease-out hover:-translate-y-0.5 active:scale-[0.97]"
+                  >
+                    Read Customer Reviews
+                  </Link>
+                )}
               </div>
             </div>
 
@@ -384,12 +388,13 @@ function WhyUsPageView({
 }
 
 async function WhyUsLoader() {
-  const { products, faqs, siteSettings } = await getStorefrontData();
+  const { products, faqs, reviews, siteSettings } = await getStorefrontData();
   return (
     <WhyUsPageView
       products={products}
       faqs={faqs}
       siteSettings={siteSettings}
+      hasReviews={reviews.length > 0}
     />
   );
 }

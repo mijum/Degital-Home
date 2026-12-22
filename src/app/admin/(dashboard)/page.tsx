@@ -338,6 +338,16 @@ async function AdminDashboardContent() {
                   </td>
                 </tr>
               ))}
+              {data.orders.length === 0 && (
+                <tr>
+                  <td
+                    colSpan={6}
+                    className="theme-text-muted py-10 text-center text-xs font-semibold"
+                  >
+                    No orders yet. New orders will appear here.
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>

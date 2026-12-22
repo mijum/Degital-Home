@@ -1,34 +1,26 @@
 import 'server-only';
 import { NextResponse } from 'next/server';
-import {
-  CmsRepositoryError,
-  computeVerifiedCouponDiscountBdt,
-  createOrderRecord,
-  readPublicCmsSnapshot,
-} from '@backend/lib/cms-store';
+import { CmsRepositoryError } from '@backend/lib/cms-store';
 import { verifySameOrigin } from '@backend/lib/csrf';
 import { getCustomerSession } from '@backend/lib/customer-auth';
-import {
-  computeOrderVerificationSeal,
-  generateUniqueInvoiceId,
-  generateUniqueOrderId,
-} from '@backend/lib/order-verification';
+import { IdempotencyConflictError } from '@backend/lib/idempotency';
 import { consumeRateLimit, extractClientIp } from '@backend/lib/rate-limit';
-import { isPlainObject, sanitizeOrder, sanitizePlainText, validateRecordId } from '@backend/lib/validation';
+import { isPlainObject, sanitizePlainText, validateRecordId } from '@backend/lib/validation';
 import {
-  applyVerifiedDiscount,
-  buildPlanSummary,
-  verifyOrderItems,
-} from '@backend/services/order-pricing';
+  OrderRejectedError,
+  placeOrder,
+  placeOrderOnce,
+  type OrderRequest,
+} from '@backend/services/order-placement';
 import { jsonError, readJsonBody, type IdRouteContext } from '@backend/handlers/http';
 import { requireAdminSession } from '@backend/lib/admin-session';
-import type { PaymentMethod, Product } from '@/types/store';
+import type { PaymentMethod } from '@/types/store';
 
 const PHONE_REGEX = /^\+?[0-9][0-9\s-]{6,22}$/;
 const TRX_REGEX = /^[A-Za-z0-9_-]{6,40}$/;
-const CHECKOUT_UNAVAILABLE = 'Checkout is temporarily unavailable. Please try again shortly.';
 const DUPLICATE_ORDER =
   'This order was already submitted, or this transaction ID has already been used for another order.';
+const REUSED_KEY = 'This checkout request was already used for a different order. Please refresh and try again.';
 
 /**
  * GET /api/orders — Strictly restricted to authenticated admins (401 for unauthenticated callers).
@@ -46,6 +38,7 @@ export async function blockOrderListing() {
  * - Ignores ALL client-submitted price, total, discount, status, id, role, or admin_note fields.
  * - Recomputes exact BDT totals strictly from server-side CMS product & coupon records.
  * - Forces status = 'pending'.
+ * - Submitting the same order again (double-click, retry) returns the first order's confirmation.
  * - Returns ONLY minimal confirmation metadata: { ok: true, orderId, referenceCode, status: 'pending', totalBdt, createdAt }.
  */
 export async function submitOrder(request: Request) {
@@ -105,94 +98,41 @@ export async function submitOrder(request: Request) {
     return jsonError('Order must include between 1 and 20 valid subscription items.', 400);
   }
 
-  // Re-calculate item prices strictly from server-side CMS catalog (ignoring any client price/total/discount)
-  let catalogProducts: Product[];
-  try {
-    catalogProducts = (await readPublicCmsSnapshot()).data.products;
-  } catch {
-    return jsonError(CHECKOUT_UNAVAILABLE, 503);
-  }
-  const pricing = verifyOrderItems(rawBody.items, catalogProducts);
-  if (!pricing.ok) return jsonError(pricing.error, 400);
-  const { items: verifiedItems, subtotalBdt: serverSubtotalBdt } = pricing;
-
-  // Re-calculate optional promo coupon strictly from server-side coupon store
-  const rawCouponCode = rawBody.coupon_code ?? rawBody.couponCode;
-  let verifiedDiscountBdt: number;
-  try {
-    verifiedDiscountBdt = await computeVerifiedCouponDiscountBdt(
-      rawCouponCode,
-      serverSubtotalBdt
-    );
-  } catch {
-    return jsonError(CHECKOUT_UNAVAILABLE, 503);
-  }
-  const serverTotalBdt = applyVerifiedDiscount(serverSubtotalBdt, verifiedDiscountBdt);
-
-  const createdAt = new Date().toISOString();
-  const orderId = generateUniqueOrderId();
-  const referenceCode = generateUniqueInvoiceId(createdAt);
-
-  const customerEmail =
-    typeof rawBody.customer_email === 'string' && rawBody.customer_email.trim()
-      ? sanitizePlainText(rawBody.customer_email, 254)
-      : customerSession.email;
-  const senderNumber =
-    typeof rawBody.sender_number === 'string' && PHONE_REGEX.test(rawBody.sender_number.trim())
-      ? rawBody.sender_number.trim()
-      : whatsappNumber;
-
-  const cleanOrder = sanitizeOrder({
-    id: orderId,
-    order_number: referenceCode,
-    customer_id: customerSession.sub,
-    customer_name: customerName,
-    customer_email: customerEmail,
-    whatsapp_number: whatsappNumber,
-    payment_method: paymentMethod,
-    sender_number: senderNumber,
-    transaction_id: transactionId,
-    plan_summary: buildPlanSummary(verifiedItems),
-    items: verifiedItems,
-    total_bdt: serverTotalBdt,
-    status: 'pending',
-    n8n_webhook_dispatched: false,
-    created_at: createdAt,
-  });
-
-  if (!cleanOrder) return jsonError('Invalid order record.', 400);
+  const order: OrderRequest = {
+    customerName,
+    customerEmail:
+      typeof rawBody.customer_email === 'string' && rawBody.customer_email.trim()
+        ? sanitizePlainText(rawBody.customer_email, 254)
+        : customerSession.email,
+    whatsappNumber,
+    paymentMethod,
+    senderNumber:
+      typeof rawBody.sender_number === 'string' && PHONE_REGEX.test(rawBody.sender_number.trim())
+        ? rawBody.sender_number.trim()
+        : whatsappNumber,
+    transactionId,
+    items: rawBody.items,
+    couponCode: rawBody.coupon_code ?? rawBody.couponCode,
+  };
 
   try {
-    const saved = await createOrderRecord(cleanOrder, {
+    const { result, replayed } = await placeOrderOnce({
       customerId: customerSession.sub,
-      customerAccessToken: customerSession.supabaseAccessToken,
-      ...(typeof rawCouponCode === 'string' && rawCouponCode.trim()
-        ? { couponCode: rawCouponCode.trim() }
-        : {}),
-      subtotalBdt: serverSubtotalBdt,
+      clientKey: request.headers.get('idempotency-key'),
+      order,
+      execute: () =>
+        placeOrder(order, {
+          id: customerSession.sub,
+          accessToken: customerSession.supabaseAccessToken,
+        }),
     });
-    const verificationCode = computeOrderVerificationSeal({
-      orderId: saved.id,
-      referenceCode: saved.order_number,
-      totalBdt: saved.total_bdt,
-      paymentMethod: saved.payment_method,
-      transactionId: saved.transaction_id,
-      whatsappNumber: saved.whatsapp_number,
+    return NextResponse.json(result, {
+      status: 201,
+      ...(replayed ? { headers: { 'Idempotency-Replayed': 'true' } } : {}),
     });
-    // Minimal safe confirmation payload — zero PII echo, zero admin notes, zero internal metadata
-    return NextResponse.json(
-      {
-        ok: true,
-        orderId: saved.id,
-        referenceCode: saved.order_number,
-        verificationCode,
-        status: 'pending',
-        totalBdt: saved.total_bdt,
-        createdAt: saved.created_at,
-      },
-      { status: 201 }
-    );
   } catch (err) {
+    if (err instanceof OrderRejectedError) return jsonError(err.message, err.status);
+    if (err instanceof IdempotencyConflictError) return jsonError(REUSED_KEY, 409);
     if (err instanceof CmsRepositoryError && err.code === 'COUPON_EXHAUSTED') {
       return jsonError(err.message, 409);
     }

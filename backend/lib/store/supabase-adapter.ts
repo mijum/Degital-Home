@@ -152,7 +152,8 @@ export class SupabaseCmsRepository implements CmsRepository {
         : fallback.site_settings,
       products: remoteProducts.length > 0 ? remoteProducts : fallback.products,
       orders: [],
-      reviews: remoteReviews.length > 0 ? remoteReviews : fallback.reviews,
+      // An empty table means no reviews: never show the built-in sample reviews as real ones
+      reviews: remoteReviews,
       faqs: remoteFaqs.length > 0 ? remoteFaqs : fallback.faqs,
       coupons: [],
     };

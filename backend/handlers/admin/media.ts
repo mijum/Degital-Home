@@ -9,6 +9,7 @@ import {
 import { listAllMediaAssets } from '@backend/services/media-library';
 import { jsonError, type FilenameRouteContext } from '@backend/handlers/http';
 import { requireAdminSession } from '@backend/lib/admin-session';
+import { recordAdminActivity } from '@backend/services/activity-log';
 
 /** GET /api/admin/media */
 export async function listMedia() {
@@ -20,8 +21,21 @@ export async function listMedia() {
 }
 
 /** POST /api/admin/media and POST /api/admin/upload (CSRF, admin session and file checks live in upload-security). */
-export function uploadMedia(request: Request) {
-  return handleProtectedMediaUpload(request);
+export async function uploadMedia(request: Request) {
+  const response = await handleProtectedMediaUpload(request);
+  if (response.ok) {
+    const { session } = await requireAdminSession();
+    const { filename, sizeBytes } = await response.clone().json();
+    if (session) {
+      await recordAdminActivity(request, session, {
+        action: 'INSERT',
+        table: 'media',
+        recordId: filename,
+        after: { filename, sizeBytes },
+      });
+    }
+  }
+  return response;
 }
 
 /** DELETE /api/admin/media/[filename]: only files inside the uploads folder. */
@@ -29,7 +43,7 @@ export async function deleteMedia(request: Request, { params }: FilenameRouteCon
   const csrfError = verifySameOrigin(request);
   if (csrfError) return csrfError;
 
-  const { errorResponse } = await requireAdminSession();
+  const { session, errorResponse } = await requireAdminSession();
   if (errorResponse) return errorResponse;
 
   const { filename } = await params;
@@ -38,6 +52,11 @@ export async function deleteMedia(request: Request, { params }: FilenameRouteCon
 
   try {
     await fs.unlink(targetPath);
+    await recordAdminActivity(request, session, {
+      action: 'DELETE',
+      table: 'media',
+      recordId: filename,
+    });
     return NextResponse.json({ ok: true });
   } catch {
     return jsonError('File not found.', 404);

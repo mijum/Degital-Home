@@ -8,6 +8,7 @@ import { WhyChooseUs } from '@/components/home/WhyChooseUs';
 import { BundleRunway } from '@/components/showcase/BundleRunway';
 import { DEFAULT_FAQS } from '@/data/products';
 import { getStorefrontData } from '@/lib/cms';
+import { getReviewStats } from '@/lib/review-stats';
 import type { FaqItem } from '@/types/store';
 
 function buildFaqJsonLd(faqs: FaqItem[]) {
@@ -38,7 +39,11 @@ async function HomeContent() {
           __html: JSON.stringify(faqSchema).replace(/</g, '\\u003c'),
         }}
       />
-      <HeroSection products={products} siteSettings={siteSettings} />
+      <HeroSection
+        products={products}
+        siteSettings={siteSettings}
+        reviewStats={getReviewStats(reviews)}
+      />
       <BundleRunway products={products} />
       {siteSettings.show_why_choose_us !== false && (
         <WhyChooseUs siteSettings={siteSettings} />

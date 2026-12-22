@@ -2,23 +2,32 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { ArrowRight, Star, Users } from 'lucide-react';
+import { ArrowRight, LayoutGrid, ShieldCheck, Star } from 'lucide-react';
 import { HeroCarouselBox } from '@/components/home/HeroCarouselBox';
 import { ProductIconImage } from '@/components/ui/BrandIcon';
 import { GlassCard } from '@/components/ui/GlassCard';
 import { DEFAULT_SITE_SETTINGS, PRODUCTS } from '@/data/products';
+import {
+  countPlans,
+  formatReviewCount,
+  type ReviewStats,
+} from '@/lib/review-stats';
 import type { Product, SiteSettings } from '@/types/store';
 
 interface HeroSectionProps {
   products?: Product[];
   siteSettings?: SiteSettings;
+  /** Computed from the CMS reviews; without any, the warranty is shown instead of a rating. */
+  reviewStats?: ReviewStats;
 }
 
 export function HeroSection({
   products = PRODUCTS,
   siteSettings = DEFAULT_SITE_SETTINGS,
+  reviewStats,
 }: HeroSectionProps) {
-  const brandShowcase = (products.length > 0 ? products : PRODUCTS).slice(0, 7);
+  const catalog = products.length > 0 ? products : PRODUCTS;
+  const brandShowcase = catalog.slice(0, 7);
 
   const handleHowItWorksClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
     const el = document.getElementById('how-it-works');
@@ -152,31 +161,39 @@ export function HeroSection({
             <div className="theme-divider relative z-10 mt-9 grid grid-cols-1 gap-3 border-t pt-6 sm:grid-cols-2">
               <div className="glass-inset group flex items-center gap-3.5 rounded-2xl px-4 py-3 transition-transform duration-200 ease-out hover:-translate-y-0.5">
                 <div className="theme-chip float-gentle flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-transform duration-300 group-hover:scale-105">
-                  <Users className="h-5 w-5" aria-hidden="true" />
+                  <LayoutGrid className="h-5 w-5" aria-hidden="true" />
                 </div>
                 <div>
                   <p className="theme-text-primary text-base font-extrabold tabular-nums">
-                    50k+ Happy Customers
+                    {catalog.length} Subscriptions, {countPlans(catalog)} Plans
                   </p>
                   <p className="theme-text-muted text-xs font-medium">
-                    Trusted across all 64 districts in BD
+                    Shared and private, priced in BDT ৳
                   </p>
                 </div>
               </div>
 
               <div className="glass-inset group flex items-center gap-3.5 rounded-2xl px-4 py-3 transition-transform duration-200 ease-out hover:-translate-y-0.5">
                 <div className="float-gentle glass-float-delay-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-500 transition-transform duration-300 group-hover:scale-105">
-                  <Star
-                    className="h-5 w-5 fill-amber-400 text-amber-400"
-                    aria-hidden="true"
-                  />
+                  {reviewStats?.average ? (
+                    <Star
+                      className="h-5 w-5 fill-amber-400 text-amber-400"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+                  )}
                 </div>
                 <div>
                   <p className="theme-text-primary text-base font-extrabold tabular-nums">
-                    4.9/5 Star Rating
+                    {reviewStats?.average
+                      ? `${reviewStats.average}/5 from ${formatReviewCount(reviewStats.count)}`
+                      : 'Full-Term Warranty'}
                   </p>
                   <p className="theme-text-muted text-xs font-medium">
-                    Verified bKash &amp; Nagad buyers
+                    {reviewStats?.average
+                      ? 'Average of all customer reviews'
+                      : 'Replacement for your whole plan'}
                   </p>
                 </div>
               </div>
