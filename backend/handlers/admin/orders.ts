@@ -1,16 +1,16 @@
 import 'server-only';
 import { NextResponse } from 'next/server';
-import { bulkUpdateOrdersStatus, updateOrderRecord } from '../../lib/cms-store';
-import { verifySameOrigin } from '../../lib/csrf';
+import { bulkUpdateOrdersStatus, updateOrderRecord } from '@backend/lib/cms-store';
+import { verifySameOrigin } from '@backend/lib/csrf';
 import {
   isPlainObject,
   validateOrderPatchInput,
   validateOrderStatusInput,
   validateRecordId,
-} from '../../lib/validation';
-import { revalidateAdminOrders } from '../../services/cms-revalidation';
-import { jsonError, readJsonBody, type IdRouteContext } from '../http';
-import { requireAdminSession } from '@/lib/cms';
+} from '@backend/lib/validation';
+import { revalidateAdminOrders } from '@backend/services/cms-revalidation';
+import { jsonError, readJsonBody, type IdRouteContext } from '@backend/handlers/http';
+import { requireAdminSession } from '@backend/lib/admin-session';
 
 /** PATCH /api/admin/orders/[id] */
 export async function patchOrder(request: Request, { params }: IdRouteContext) {

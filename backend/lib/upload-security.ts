@@ -4,7 +4,7 @@ import path from 'node:path';
 import { NextResponse } from 'next/server';
 import { verifySameOrigin } from './csrf';
 import { consumeRateLimit, extractClientIp } from './rate-limit';
-import { requireAdminSession } from '@/lib/cms';
+import { requireAdminSession } from './admin-session';
 
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MB strict ceiling
 export const UPLOADS_DIR = path.resolve(

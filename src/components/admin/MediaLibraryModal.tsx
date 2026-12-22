@@ -8,7 +8,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import type { MediaAssetItem } from '@/app/api/admin/media/route';
+import type { MediaAssetItem } from '@backend/services/media-library';
 
 interface MediaLibraryModalProps {
   isOpen: boolean;

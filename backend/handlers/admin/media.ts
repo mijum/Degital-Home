@@ -1,14 +1,14 @@
 import 'server-only';
 import { promises as fs } from 'node:fs';
 import { NextResponse } from 'next/server';
-import { verifySameOrigin } from '../../lib/csrf';
+import { verifySameOrigin } from '@backend/lib/csrf';
 import {
   handleProtectedMediaUpload,
   resolveContainedUploadPath,
-} from '../../lib/upload-security';
-import { listAllMediaAssets } from '../../services/media-library';
-import { jsonError, type FilenameRouteContext } from '../http';
-import { requireAdminSession } from '@/lib/cms';
+} from '@backend/lib/upload-security';
+import { listAllMediaAssets } from '@backend/services/media-library';
+import { jsonError, type FilenameRouteContext } from '@backend/handlers/http';
+import { requireAdminSession } from '@backend/lib/admin-session';
 
 /** GET /api/admin/media */
 export async function listMedia() {

@@ -1,7 +1,7 @@
 import 'server-only';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { UPLOADS_DIR } from '../lib/upload-security';
+import { UPLOADS_DIR } from '@backend/lib/upload-security';
 
 /** One picture in the admin media library: an upload, or an artwork file shipped in `public/`. */
 export interface MediaAssetItem {

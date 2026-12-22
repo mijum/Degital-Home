@@ -1,5 +1,5 @@
-import { blockOrderDelete, blockOrderLookup, blockOrderPatch } from '../../../../../backend/handlers/orders';
-import type { IdRouteContext } from '../../../../../backend/handlers/http';
+import { blockOrderDelete, blockOrderLookup, blockOrderPatch } from '@backend/handlers/orders';
+import type { IdRouteContext } from '@backend/handlers/http';
 
 export async function GET(request: Request, context: IdRouteContext) {
   return blockOrderLookup(request, context);

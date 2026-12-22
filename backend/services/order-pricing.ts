@@ -1,5 +1,5 @@
 import 'server-only';
-import { isPlainObject } from '../lib/validation';
+import { isPlainObject } from '@backend/lib/validation';
 import type { CartItem, Product } from '@/types/store';
 
 /**

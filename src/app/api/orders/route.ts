@@ -1,4 +1,4 @@
-import { blockOrderListing, submitOrder } from '../../../../backend/handlers/orders';
+import { blockOrderListing, submitOrder } from '@backend/handlers/orders';
 
 export async function GET() {
   return blockOrderListing();

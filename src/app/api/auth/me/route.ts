@@ -1,4 +1,4 @@
-import { deleteCurrentCustomerSession, getCurrentCustomer } from '../../../../../backend/handlers/auth/customer';
+import { deleteCurrentCustomerSession, getCurrentCustomer } from '@backend/handlers/auth/customer';
 
 export async function GET() {
   return getCurrentCustomer();

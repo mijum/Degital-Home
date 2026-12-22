@@ -1,4 +1,4 @@
-import { listAdminProducts, saveProduct } from '../../../../../backend/handlers/admin/products';
+import { listAdminProducts, saveProduct } from '@backend/handlers/admin/products';
 
 export async function GET() {
   return listAdminProducts();

@@ -5,7 +5,7 @@ import {
   getCustomerCookieOptions,
   signCustomerSession,
   type CustomerSessionPayload,
-} from '../lib/customer-auth';
+} from '@backend/lib/customer-auth';
 
 type SessionClaims = Parameters<typeof signCustomerSession>[0];
 

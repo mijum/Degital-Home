@@ -12,23 +12,23 @@ import {
   revokeAdminSessionToken,
   signAdminSession,
   updateLocalAdminPassword,
-} from '../../lib/auth';
-import { verifySameOrigin } from '../../lib/csrf';
+} from '@backend/lib/auth';
+import { verifySameOrigin } from '@backend/lib/csrf';
 import {
   checkLoginRateLimit,
   clearLoginFailures,
   consumeRateLimit,
   extractClientIp,
   recordLoginFailure,
-} from '../../lib/rate-limit';
+} from '@backend/lib/rate-limit';
 import {
   getConfiguredTotpSecret,
   isAdminTotpEnabled,
   verifyTotpCode,
-} from '../../lib/totp';
-import { isPlainObject } from '../../lib/validation';
-import { jsonError, readJsonBody } from '../http';
-import { requireAdminSession } from '@/lib/cms';
+} from '@backend/lib/totp';
+import { isPlainObject } from '@backend/lib/validation';
+import { jsonError, readJsonBody } from '@backend/handlers/http';
+import { requireAdminSession } from '@backend/lib/admin-session';
 
 /**
  * POST /api/admin/auth/login: per-IP lockout, credential check (Supabase Auth or the local

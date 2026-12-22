@@ -1,29 +1,25 @@
 import 'server-only';
 import { cacheLife, cacheTag } from 'next/cache';
-import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { connection, NextResponse } from 'next/server';
-import {
-  ADMIN_COOKIE_NAME,
-  HOST_ADMIN_COOKIE_NAME,
-  type AdminSessionPayload,
-  verifyAdminSession,
-} from '../../backend/lib/auth';
+import { connection } from 'next/server';
+import { getAdminSession } from '@backend/lib/admin-session';
+import type { AdminSessionPayload } from '@backend/lib/auth';
+import { CMS_CACHE_TAGS } from '@backend/lib/cms-cache-tags';
 import {
   getCmsDataSource,
   readAdminCmsSnapshot,
   readPublicCmsSnapshot,
-} from '../../backend/lib/cms-store';
+} from '@backend/lib/cms-store';
 import { findProductBySlug } from '@/data/products';
 import type { CmsSnapshot, FaqItem, Product, Review, SiteSettings } from '@/types/store';
 
-export const CMS_CACHE_TAGS = {
-  all: 'cms-storefront',
-  products: 'cms-products',
-  reviews: 'cms-reviews',
-  faqs: 'cms-faqs',
-  settings: 'cms-settings',
-} as const;
+// Defined in backend/; re-exported so existing `@/lib/cms` imports keep working.
+export { CMS_CACHE_TAGS };
+export {
+  getAdminSession,
+  requireAdminSession,
+  type RequireAdminSessionResult,
+} from '@backend/lib/admin-session';
 
 export interface StorefrontData {
   source: 'supabase' | 'local';
@@ -59,31 +55,6 @@ export async function getProductBySlugFromCms(
 ): Promise<Product | undefined> {
   const { products } = await getStorefrontData();
   return findProductBySlug(slug, products);
-}
-
-export async function getAdminSession(): Promise<AdminSessionPayload | null> {
-  const cookieStore = await cookies();
-  const token =
-    cookieStore.get(HOST_ADMIN_COOKIE_NAME)?.value ??
-    cookieStore.get(ADMIN_COOKIE_NAME)?.value;
-  return verifyAdminSession(token);
-}
-
-export type RequireAdminSessionResult =
-  | { session: AdminSessionPayload; errorResponse?: never }
-  | { session?: never; errorResponse: NextResponse };
-
-export async function requireAdminSession(): Promise<RequireAdminSessionResult> {
-  const session = await getAdminSession();
-  if (!session) {
-    return {
-      errorResponse: NextResponse.json(
-        { error: 'Unauthorized' },
-        { status: 401 }
-      ),
-    };
-  }
-  return { session };
 }
 
 export async function getAdminCmsData(): Promise<{

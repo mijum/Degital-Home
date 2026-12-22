@@ -34,8 +34,12 @@ export async function resolve(specifier, context, nextResolve) {
       'server-only',
       'empty.js'
     );
+    // The package is a guard with an empty module for server code. When it is not installed
+    // (it is declared in package.json; Next.js bundles its own copy), use an empty module.
     return {
-      url: pathToFileURL(emptyPath).href,
+      url: existsSync(emptyPath)
+        ? pathToFileURL(emptyPath).href
+        : 'data:text/javascript,export%20%7B%7D%3B',
       shortCircuit: true,
     };
   }
@@ -47,6 +51,17 @@ export async function resolve(specifier, context, nextResolve) {
     if (resolvedNext) {
       return {
         url: resolvedNext,
+        shortCircuit: true,
+      };
+    }
+  }
+
+  if (specifier.startsWith('@backend/')) {
+    const rel = specifier.slice('@backend/'.length);
+    const resolved = tryResolveFile(path.join(ROOT_DIR, 'backend', rel));
+    if (resolved) {
+      return {
+        url: resolved,
         shortCircuit: true,
       };
     }

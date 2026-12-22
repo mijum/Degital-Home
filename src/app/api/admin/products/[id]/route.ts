@@ -1,5 +1,5 @@
-import { deleteProduct, patchProduct } from '../../../../../../backend/handlers/admin/products';
-import type { IdRouteContext } from '../../../../../../backend/handlers/http';
+import { deleteProduct, patchProduct } from '@backend/handlers/admin/products';
+import type { IdRouteContext } from '@backend/handlers/http';
 
 export async function PATCH(request: Request, context: IdRouteContext) {
   return patchProduct(request, context);

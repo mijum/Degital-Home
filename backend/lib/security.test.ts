@@ -1295,7 +1295,9 @@ describe('Unit Tests — Supabase Schema Parity, RLS & Data Layer Compatibility'
       const mutableEnv = process.env as Record<string, string | undefined>;
       mutableEnv.NODE_ENV = 'production';
       mutableEnv.NEXT_PUBLIC_SUPABASE_URL = 'https://unit-test-proj.supabase.co';
-      mutableEnv.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon-unit-key-placeholder';
+      // JWT-shaped (legacy anon key): sent as both `apikey` and `Authorization: Bearer`.
+      // Non-JWT `sb_publishable_` keys go in `apikey` only (see buildSupabaseHeaders).
+      mutableEnv.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiJ9.anon-unit.key-placeholder';
       delete mutableEnv.SUPABASE_SERVICE_ROLE_KEY;
       mutableEnv.SESSION_SECRET = testSecret;
       delete mutableEnv.ALLOW_LOCAL_ADMIN_FALLBACK;
@@ -1362,7 +1364,11 @@ describe('Unit Tests — Supabase Schema Parity, RLS & Data Layer Compatibility'
       const orderCall = captured.find((c) => c.url.includes('/rest/v1/orders'));
       assert.ok(orderCall);
       assert.equal(orderCall.headers.Prefer, 'return=minimal');
-      assert.equal(orderCall.headers.Authorization, 'Bearer anon-unit-key-placeholder');
+      assert.equal(orderCall.headers.apikey, 'eyJhbGciOiJIUzI1NiJ9.anon-unit.key-placeholder');
+      assert.equal(
+        orderCall.headers.Authorization,
+        'Bearer eyJhbGciOiJIUzI1NiJ9.anon-unit.key-placeholder'
+      );
 
       // 2. SiteSettings save must send null for cleared logo_url / favicon_url
       const savedSettings = await saveSiteSettingsRecord(

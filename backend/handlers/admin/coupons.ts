@@ -4,12 +4,12 @@ import {
   deleteCouponRecord,
   readAdminCmsSnapshot,
   upsertCouponRecord,
-} from '../../lib/cms-store';
-import { verifySameOrigin } from '../../lib/csrf';
-import { validateCouponInput, validateRecordId } from '../../lib/validation';
-import { revalidateCoupons } from '../../services/cms-revalidation';
-import { jsonError, readJsonBody, type IdRouteContext } from '../http';
-import { requireAdminSession } from '@/lib/cms';
+} from '@backend/lib/cms-store';
+import { verifySameOrigin } from '@backend/lib/csrf';
+import { validateCouponInput, validateRecordId } from '@backend/lib/validation';
+import { revalidateCoupons } from '@backend/services/cms-revalidation';
+import { jsonError, readJsonBody, type IdRouteContext } from '@backend/handlers/http';
+import { requireAdminSession } from '@backend/lib/admin-session';
 
 /** GET /api/admin/coupons */
 export async function listCoupons() {

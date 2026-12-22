@@ -2,8 +2,8 @@ import 'server-only';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { NextResponse } from 'next/server';
-import { resolveContainedUploadPath } from '../lib/upload-security';
-import { jsonError, type FilenameRouteContext } from './http';
+import { resolveContainedUploadPath } from '@backend/lib/upload-security';
+import { jsonError, type FilenameRouteContext } from '@backend/handlers/http';
 
 const MIME_MAP: Record<string, string> = {
   png: 'image/png',

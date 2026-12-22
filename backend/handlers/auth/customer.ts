@@ -1,7 +1,7 @@
 import 'server-only';
 import { NextResponse } from 'next/server';
-import { listCustomerOrdersRecord } from '../../lib/cms-store';
-import { verifySameOrigin } from '../../lib/csrf';
+import { listCustomerOrdersRecord } from '@backend/lib/cms-store';
+import { verifySameOrigin } from '@backend/lib/csrf';
 import {
   authenticateCustomerCredentials,
   getCustomerSession,
@@ -10,15 +10,15 @@ import {
   updateCustomerPassword,
   verifySupabaseCustomerAccessToken,
   verifySupabaseCustomerOtpTokenHash,
-} from '../../lib/customer-auth';
-import { consumeRateLimit, extractClientIp } from '../../lib/rate-limit';
-import { isPlainObject, sanitizePlainText } from '../../lib/validation';
+} from '@backend/lib/customer-auth';
+import { consumeRateLimit, extractClientIp } from '@backend/lib/rate-limit';
+import { isPlainObject, sanitizePlainText } from '@backend/lib/validation';
 import {
   respondWithClearedCustomerSession,
   respondWithCustomerSession,
   toPublicCustomerUser,
-} from '../../services/customer-session';
-import { jsonError, readJsonBody } from '../http';
+} from '@backend/services/customer-session';
+import { jsonError, readJsonBody } from '@backend/handlers/http';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const PHONE_REGEX = /^\+?[0-9][0-9\s-]{6,22}$/;
@@ -93,10 +93,15 @@ export async function listCurrentCustomerOrders() {
   const session = await getCustomerSession();
   if (!session) return jsonError('Authentication required.', 401);
 
-  const orders = await listCustomerOrdersRecord({
-    customerId: session.sub,
-    customerEmail: session.email,
-  });
+  let orders: Awaited<ReturnType<typeof listCustomerOrdersRecord>>;
+  try {
+    orders = await listCustomerOrdersRecord({
+      customerId: session.sub,
+      customerEmail: session.email,
+    });
+  } catch {
+    return jsonError('Failed to load your orders.', 500);
+  }
   return NextResponse.json({
     ok: true,
     orders: orders.map((o) => ({

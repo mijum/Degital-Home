@@ -278,6 +278,22 @@ export class LocalCmsRepository implements CmsRepository {
         );
       }
 
+      // Same rule as the database's idx_orders_unique_payment_trx: one order per
+      // (payment_method, upper(btrim(transaction_id))), so one payment cannot pay for two orders.
+      const trxKey = cleanOrder.transaction_id.trim().toUpperCase();
+      if (
+        snapshot.orders.some(
+          (o) =>
+            o.payment_method === cleanOrder.payment_method &&
+            o.transaction_id.trim().toUpperCase() === trxKey
+        )
+      ) {
+        throw new CmsRepositoryError(
+          'CONFLICT',
+          'Duplicate payment transaction ID for this payment method.'
+        );
+      }
+
       let finalOrder = cleanOrder;
       const rawCode = options?.couponCode?.trim().toUpperCase();
       if (rawCode && /^[A-Z0-9_-]{2,32}$/.test(rawCode)) {

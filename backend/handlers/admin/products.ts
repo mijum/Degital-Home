@@ -6,17 +6,17 @@ import {
   readAdminCmsSnapshot,
   reorderProducts,
   upsertProductRecord,
-} from '../../lib/cms-store';
-import { verifySameOrigin } from '../../lib/csrf';
+} from '@backend/lib/cms-store';
+import { verifySameOrigin } from '@backend/lib/csrf';
 import {
   isPlainObject,
   validateProductInput,
   validateProductPatchInput,
   validateRecordId,
-} from '../../lib/validation';
-import { revalidateProduct, revalidateProductList } from '../../services/cms-revalidation';
-import { jsonError, readJsonBody, type IdRouteContext } from '../http';
-import { requireAdminSession } from '@/lib/cms';
+} from '@backend/lib/validation';
+import { revalidateProduct, revalidateProductList } from '@backend/services/cms-revalidation';
+import { jsonError, readJsonBody, type IdRouteContext } from '@backend/handlers/http';
+import { requireAdminSession } from '@backend/lib/admin-session';
 import type { Product } from '@/types/store';
 
 /** GET /api/admin/products */

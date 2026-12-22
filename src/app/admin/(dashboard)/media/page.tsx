@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { Suspense } from 'react';
-import { listAllMediaAssets } from '@/app/api/admin/media/route';
+import { listAllMediaAssets } from '@backend/services/media-library';
 import { AdminMediaClient } from '@/components/admin/AdminMediaClient';
 import { requireAdminSession } from '@/lib/cms';
 

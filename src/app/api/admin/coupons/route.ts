@@ -1,4 +1,4 @@
-import { listCoupons, saveCoupon } from '../../../../../backend/handlers/admin/coupons';
+import { listCoupons, saveCoupon } from '@backend/handlers/admin/coupons';
 
 export async function GET() {
   return listCoupons();

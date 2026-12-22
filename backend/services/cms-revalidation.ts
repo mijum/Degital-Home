@@ -1,6 +1,6 @@
 import 'server-only';
 import { revalidatePath, revalidateTag } from 'next/cache';
-import { CMS_CACHE_TAGS } from '@/lib/cms';
+import { CMS_CACHE_TAGS } from '@backend/lib/cms-cache-tags';
 
 /**
  * Cache invalidation after CMS writes. Each function is the exact set of tags and paths the

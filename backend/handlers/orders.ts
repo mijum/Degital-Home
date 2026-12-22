@@ -5,27 +5,30 @@ import {
   computeVerifiedCouponDiscountBdt,
   createOrderRecord,
   readPublicCmsSnapshot,
-} from '../lib/cms-store';
-import { verifySameOrigin } from '../lib/csrf';
-import { getCustomerSession } from '../lib/customer-auth';
+} from '@backend/lib/cms-store';
+import { verifySameOrigin } from '@backend/lib/csrf';
+import { getCustomerSession } from '@backend/lib/customer-auth';
 import {
   computeOrderVerificationSeal,
   generateUniqueInvoiceId,
   generateUniqueOrderId,
-} from '../lib/order-verification';
-import { consumeRateLimit, extractClientIp } from '../lib/rate-limit';
-import { isPlainObject, sanitizeOrder, sanitizePlainText, validateRecordId } from '../lib/validation';
+} from '@backend/lib/order-verification';
+import { consumeRateLimit, extractClientIp } from '@backend/lib/rate-limit';
+import { isPlainObject, sanitizeOrder, sanitizePlainText, validateRecordId } from '@backend/lib/validation';
 import {
   applyVerifiedDiscount,
   buildPlanSummary,
   verifyOrderItems,
-} from '../services/order-pricing';
-import { jsonError, readJsonBody, type IdRouteContext } from './http';
-import { requireAdminSession } from '@/lib/cms';
-import type { PaymentMethod } from '@/types/store';
+} from '@backend/services/order-pricing';
+import { jsonError, readJsonBody, type IdRouteContext } from '@backend/handlers/http';
+import { requireAdminSession } from '@backend/lib/admin-session';
+import type { PaymentMethod, Product } from '@/types/store';
 
 const PHONE_REGEX = /^\+?[0-9][0-9\s-]{6,22}$/;
 const TRX_REGEX = /^[A-Za-z0-9_-]{6,40}$/;
+const CHECKOUT_UNAVAILABLE = 'Checkout is temporarily unavailable. Please try again shortly.';
+const DUPLICATE_ORDER =
+  'This order was already submitted, or this transaction ID has already been used for another order.';
 
 /**
  * GET /api/orders — Strictly restricted to authenticated admins (401 for unauthenticated callers).
@@ -103,17 +106,27 @@ export async function submitOrder(request: Request) {
   }
 
   // Re-calculate item prices strictly from server-side CMS catalog (ignoring any client price/total/discount)
-  const { data: catalogSnapshot } = await readPublicCmsSnapshot();
-  const pricing = verifyOrderItems(rawBody.items, catalogSnapshot.products);
+  let catalogProducts: Product[];
+  try {
+    catalogProducts = (await readPublicCmsSnapshot()).data.products;
+  } catch {
+    return jsonError(CHECKOUT_UNAVAILABLE, 503);
+  }
+  const pricing = verifyOrderItems(rawBody.items, catalogProducts);
   if (!pricing.ok) return jsonError(pricing.error, 400);
   const { items: verifiedItems, subtotalBdt: serverSubtotalBdt } = pricing;
 
   // Re-calculate optional promo coupon strictly from server-side coupon store
   const rawCouponCode = rawBody.coupon_code ?? rawBody.couponCode;
-  const verifiedDiscountBdt = await computeVerifiedCouponDiscountBdt(
-    rawCouponCode,
-    serverSubtotalBdt
-  );
+  let verifiedDiscountBdt: number;
+  try {
+    verifiedDiscountBdt = await computeVerifiedCouponDiscountBdt(
+      rawCouponCode,
+      serverSubtotalBdt
+    );
+  } catch {
+    return jsonError(CHECKOUT_UNAVAILABLE, 503);
+  }
   const serverTotalBdt = applyVerifiedDiscount(serverSubtotalBdt, verifiedDiscountBdt);
 
   const createdAt = new Date().toISOString();
@@ -182,6 +195,11 @@ export async function submitOrder(request: Request) {
   } catch (err) {
     if (err instanceof CmsRepositoryError && err.code === 'COUPON_EXHAUSTED') {
       return jsonError(err.message, 409);
+    }
+    // Duplicate order, or a bKash/Nagad transaction ID already used for another order.
+    // The repository's message is internal (it names tables and statuses), so it is not echoed.
+    if (err instanceof CmsRepositoryError && err.code === 'CONFLICT') {
+      return jsonError(DUPLICATE_ORDER, 409);
     }
     return jsonError('Unable to save order right now.', 500);
   }

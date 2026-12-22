@@ -9,8 +9,8 @@ import {
   saveSiteSettingsRecord,
   upsertFaqRecord,
   upsertReviewRecord,
-} from '../../lib/cms-store';
-import { verifySameOrigin } from '../../lib/csrf';
+} from '@backend/lib/cms-store';
+import { verifySameOrigin } from '@backend/lib/csrf';
 import {
   isPlainObject,
   stripPrototypePollutionKeys,
@@ -18,17 +18,17 @@ import {
   validateRecordId,
   validateReviewInput,
   validateSiteSettingsInput,
-} from '../../lib/validation';
+} from '@backend/lib/validation';
 import {
   purgeStorefrontCache,
   revalidateAfterSnapshotReplace,
   revalidateFaqs,
   revalidateReviews,
   revalidateSiteSettings,
-} from '../../services/cms-revalidation';
-import { jsonError, readJsonBody, type IdRouteContext } from '../http';
+} from '@backend/services/cms-revalidation';
+import { jsonError, readJsonBody, type IdRouteContext } from '@backend/handlers/http';
 import { DEFAULT_SITE_SETTINGS } from '@/data/products';
-import { requireAdminSession } from '@/lib/cms';
+import { requireAdminSession } from '@backend/lib/admin-session';
 import type { CmsSnapshot } from '@/types/store';
 
 /** POST /api/admin/cache */
