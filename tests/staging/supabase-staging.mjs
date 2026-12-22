@@ -410,7 +410,7 @@ describe('Live Supabase Staging Integration (Milestone 4)', () => {
     assert.ok(createdOrderId);
     cleanupIds.orderIds.push(createdOrderId);
 
-    // Direct anon PostgREST insert forcing status='delivered' must be blocked by RLS WITH CHECK
+    // Direct inserts with the public key must be refused, even for a normal pending order
     const maliciousAnonOrder = await postgrest('orders', {
       method: 'POST',
       prefer: 'return=minimal',
@@ -423,13 +423,13 @@ describe('Live Supabase Staging Integration (Milestone 4)', () => {
         transaction_id: 'MALTRX',
         items: [],
         total_bdt: 100,
-        status: 'delivered',
-        n8n_webhook_dispatched: true,
+        status: 'pending',
+        n8n_webhook_dispatched: false,
       },
     });
     assert.ok(
       maliciousAnonOrder.status === 401 || maliciousAnonOrder.status === 403,
-      `Expected RLS denial for non-pending anon order insert, got ${maliciousAnonOrder.status}`
+      `Expected denial for a direct anon order insert, got ${maliciousAnonOrder.status}`
     );
 
     // Admin PATCH order & bulk status update

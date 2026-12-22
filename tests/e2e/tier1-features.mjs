@@ -357,7 +357,7 @@ describe('Tier 1 — F4: Session Cookie Flags (dh_admin_session)', () => {
   });
 });
 
-describe('Tier 1 — F5: Login IP Rate Limiting', () => {
+describe('Tier 1 — F5: Admin Login Waits', () => {
   const rateIp = nextRunIp();
 
   it('T1-F5-01: First failed login attempt from isolated IP returns 401', async () => {
@@ -370,8 +370,8 @@ describe('Tier 1 — F5: Login IP Rate Limiting', () => {
     assert.equal(res.status, 401);
   });
 
-  it('T1-F5-02: Attempts 2 through 5 from isolated IP return 401', async () => {
-    for (let i = 2; i <= 5; i++) {
+  it('T1-F5-02: Attempts 2 and 3 return 401; after the 3rd a wait begins', async () => {
+    for (let i = 2; i <= 3; i++) {
       const res = await request(BASE_URL, '/api/admin/auth/login', {
         method: 'POST',
         sameOrigin: true,
@@ -379,29 +379,30 @@ describe('Tier 1 — F5: Login IP Rate Limiting', () => {
         body: { email: 'admin@digitalhome.local', password: `bad-password-attempt-${i}` },
       });
       assert.equal(res.status, 401, `Attempt ${i} should return 401, got ${res.status}`);
+      assert.equal(res.json.retryAfterSeconds, i === 3 ? 2 : 0);
     }
   });
 
-  it('T1-F5-03: 6th consecutive failed login from isolated IP triggers 429 Too Many Requests', async () => {
+  it('T1-F5-03: A 4th login during the wait gets 429 Too Many Requests', async () => {
     const res = await request(BASE_URL, '/api/admin/auth/login', {
       method: 'POST',
       sameOrigin: true,
       ip: rateIp,
-      body: { email: 'admin@digitalhome.local', password: 'bad-password-attempt-6' },
+      body: { email: 'admin@digitalhome.local', password: 'bad-password-attempt-4' },
     });
     assert.equal(res.status, 429);
   });
 
-  it('T1-F5-04: 429 response includes valid Retry-After header >= 1', async () => {
+  it('T1-F5-04: 429 response says in Retry-After how short the wait is', async () => {
     const res = await request(BASE_URL, '/api/admin/auth/login', {
       method: 'POST',
       sameOrigin: true,
       ip: rateIp,
-      body: { email: 'admin@digitalhome.local', password: 'bad-password-attempt-7' },
+      body: { email: 'admin@digitalhome.local', password: 'bad-password-attempt-5' },
     });
     assert.equal(res.status, 429);
     const retryAfter = Number(res.headers.get('retry-after'));
-    assert.ok(Number.isFinite(retryAfter) && retryAfter >= 1, `Expected Retry-After >= 1, got ${res.headers.get('retry-after')}`);
+    assert.ok(retryAfter >= 1 && retryAfter <= 2, `Expected Retry-After 1 or 2, got ${res.headers.get('retry-after')}`);
   });
 
   it('T1-F5-05: 429 response returns JSON error and sets no session cookie', async () => {
@@ -409,7 +410,7 @@ describe('Tier 1 — F5: Login IP Rate Limiting', () => {
       method: 'POST',
       sameOrigin: true,
       ip: rateIp,
-      body: { email: 'admin@digitalhome.local', password: 'bad-password-attempt-8' },
+      body: { email: 'admin@digitalhome.local', password: 'bad-password-attempt-6' },
     });
     assert.equal(res.status, 429);
     assert.equal(typeof res.json?.error, 'string');
@@ -441,9 +442,11 @@ describe('Tier 1 — F6: Supabase RLS Hardening', () => {
     assert.match(canonicalSchema, /revoke\s+all\s+on\s+function\s+public\.create_order_with_coupon_atomic[\s\S]*?from\s+public,\s*anon,\s*authenticated/i);
   });
 
-  it('T1-F6-05: Canonical schema allows public INSERT only on orders and no public SELECT/UPDATE/DELETE', () => {
-    assert.match(canonicalSchema, /on\s+(?:public\.)?orders[\s\S]*?for\s+insert\s+to\s+(?:anon,\s*authenticated|public|anon)/i, 'backend/supabase/schema.sql missing public insert on orders');
-    assert.doesNotMatch(canonicalSchema, /on\s+(?:public\.)?orders\s+for\s+(?:select|update|delete)\s+to\s+(?:anon|public)\b/i, 'backend/supabase/schema.sql exposes public read/write on orders');
+  it('T1-F6-05: Canonical schema gives the public no access to orders at all; only the server writes them', () => {
+    assert.doesNotMatch(canonicalSchema, /create\s+policy[^;]*?on\s+public\.orders\s+for\s+\w+\s+to\s+(?:anon|public)\b/i);
+    assert.doesNotMatch(canonicalSchema, /create\s+policy[^;]*?on\s+public\.orders\s+for\s+insert/i);
+    assert.match(canonicalSchema, /drop policy if exists "Public insert orders" on public\.orders;/i);
+    assert.match(canonicalSchema, /revoke insert on public\.orders from anon, authenticated;/i);
   });
 
   it('T1-F6-06: Canonical schema enforces explicit auth.jwt() admin identity check on admin policies', () => {

@@ -1,7 +1,5 @@
 import 'server-only';
-import { promises as fs } from 'node:fs';
-import path from 'node:path';
-import { UPLOADS_DIR } from '@backend/lib/upload-security';
+import { listUploads } from '@backend/lib/media-storage';
 
 /** One picture in the admin media library: an upload, or an artwork file shipped in `public/`. */
 export interface MediaAssetItem {
@@ -34,27 +32,11 @@ const BUILTIN_PRODUCT_BANNERS = [
 
 /** Uploads (newest first), then the built-in banners, then the built-in brand logos. */
 export async function listAllMediaAssets(): Promise<MediaAssetItem[]> {
-  const uploaded: MediaAssetItem[] = [];
-  try {
-    const entries = await fs.readdir(UPLOADS_DIR, { withFileTypes: true });
-    for (const entry of entries) {
-      if (!entry.isFile()) continue;
-      if (!/^[a-zA-Z0-9_-]{1,90}\.(png|jpg|webp|gif|svg)$/.test(entry.name)) {
-        continue;
-      }
-      const stat = await fs.stat(path.join(UPLOADS_DIR, entry.name));
-      uploaded.push({
-        filename: entry.name,
-        url: `/api/uploads/${entry.name}`,
-        sizeBytes: stat.size,
-        createdAt: stat.mtime.toISOString(),
-        source: 'upload',
-      });
-    }
-    uploaded.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  } catch {
-    // Directory not created yet
-  }
+  const uploaded: MediaAssetItem[] = (await listUploads()).map((upload) => ({
+    ...upload,
+    url: `/api/uploads/${upload.filename}`,
+    source: 'upload',
+  }));
 
   const builtinBanners: MediaAssetItem[] = BUILTIN_PRODUCT_BANNERS.map(
     (name) => ({

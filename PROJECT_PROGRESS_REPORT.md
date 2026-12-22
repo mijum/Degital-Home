@@ -13,7 +13,7 @@
 | **Overall Completion** | **~85%** (Core storefront, Admin CMS, assets, 4-pillar security, startup/auth hardening, immediate Next.js 16 cache invalidation, and all 180 E2E + 24 security tests passing cleanly; cloud DB provisioning, SEO crawl files, CI/CD, and deployment pending) |
 | **Build & Lint Status** | `npx tsc --noEmit` (`0` errors), `npm run lint` (`0` errors, `0` warnings), `npm run build` (`43/43` routes + `instrumentation` built with `0` warnings on 2026-12-04) |
 | **Security & E2E Test Status** | `tests/e2e/run-all.mjs`: **180/180** tests passed across **34/34** suites (**81/81** Tier 1, **71/71** Tier 2, **21/21** Tier 3, **7/7** Tier 4; `0` failed, `0` skipped). `backend/lib/security.test.ts`: **24/24** tests passed across **8/8** suites (`0` failed, `0` skipped against live `next start`) |
-| **Critical Security Vulnerabilities** | **0** code-level critical flaws; **0** leaked secrets in Git history/working tree; **2** operational items before production deploy (replace 8-char `ADMIN_PASSWORD` in `.env.local`, and connect Supabase/durable storage before serverless deployment) |
+| **Critical Security Vulnerabilities** | **0** code-level critical flaws; **0** leaked secrets in Git history/working tree; **1** operational item before production deploy (connect Supabase/durable storage before serverless deployment) |
 | **Deployment Readiness** | **Ready for Staging Configuration** — `src/instrumentation.ts` startup validation, auth/TOTP/override hardening, `<Suspense>` + `connection()` guards, immediate `revalidateTag(..., { expire: 0 })`, and **180/180** E2E tests verified; pending commit approval and hosting environment setup |
 
 ---
@@ -54,7 +54,7 @@
 - **Missing tasks:**
   - Optional `"test"` npm script in `package.json`.
   - User review/approval before staging and committing the clean workspace changes.
-- **Issues and risks:** `.env.local` locally sets an 8-character `ADMIN_PASSWORD`; must use a >= 12-char strong password in production (`isWeakPasswordLiteral` blocks weak passwords automatically when `NODE_ENV=production`).
+- **Issues and risks:** Production needs an `ADMIN_PASSWORD` of at least 12 characters (`isWeakPasswordLiteral` blocks weak ones when `NODE_ENV=production`).
 
 ### 5. Frontend Development — **Complete**
 - **Evidence found:**
@@ -71,8 +71,8 @@
   - Public/protected endpoints: `src/app/api/orders/route.ts`, `src/app/api/orders/[id]/route.ts`, `src/app/api/uploads/[filename]/route.ts`.
   - WordPress-style `/admin` dashboard pages: `/admin`, `/admin/products`, `/admin/media`, `/admin/pages`, `/admin/content`, `/admin/appearance`, `/admin/orders`, `/admin/coupons`, `/admin/users`, `/admin/tools`, `/admin/settings`.
   - `POST /api/orders` recomputes item prices and promo coupon discounts (`computeVerifiedCouponDiscountBdt`) strictly server-side and returns minimal confirmation fields (`{ ok, orderId, referenceCode, status: 'pending', totalBdt, createdAt }`).
-- **Missing tasks:** `POST /api/orders` has no frontend caller wired yet; media storage uses local filesystem (`backend/data/uploads/`) rather than cloud object storage.
-- **Issues and risks:** Local disk uploads (`backend/data/uploads/`) and in-memory rate limits (`backend/lib/rate-limit.ts`) do not persist across ephemeral serverless deployments or multiple container replicas.
+- **Missing tasks:** `POST /api/orders` has no frontend caller wired yet.
+- **Issues and risks:** None known. With Supabase, uploads are in Supabase Storage and limits in the database (since 2026-12-22).
 
 ### 7. Database — **Complete (Schema, RLS, DAL & Migration Prep)** / **Blocked (Awaiting Dedicated Staging Project)**
 - **Evidence found:**
@@ -89,7 +89,7 @@
     - `tests/staging/supabase-staging.mjs` — non-mocked Supabase staging integration suite (`DB-STG-01`–`DB-STG-06`) gated behind `STAGING_SUPABASE_APPROVED=true` and dedicated staging configuration.
 - **Missing tasks (Live Staging Integration Blocked — Missing `.env.staging.local`):**
   - `node --test tests/staging/supabase-staging.mjs` was executed and exited with code `2` (`BLOCKED`) because `.env.staging.local` does not exist in the workspace root and staging environment variables (`STAGING_SUPABASE_APPROVED`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `STAGING_ADMIN_EMAIL`, `STAGING_ADMIN_PASSWORD`) are not set in `process.env`. Live staging tests (`DB-STG-01`–`DB-STG-06`) have **not** run.
-  - Application upload endpoints (`/api/admin/upload`, `/api/admin/media`) still read/write local `backend/data/uploads/` rather than persisting metadata into `public.media` + Supabase Storage (`public.media` table + RLS are verified directly via PostgREST in `DB-STG-05`).
+  - Uploads go to the private Supabase Storage bucket `uploads` (since 2026-12-22); `public.media` is not used by the app.
 - **Issues and risks:**
   - **Mocked vs. Live Separation:** Milestone 3/4 DAL & Auth tests (`backend/lib/security.test.ts`) used stubbed `fetch` and cannot serve as proof of live PostgreSQL/PostgREST/Supabase Auth behavior until `tests/staging/supabase-staging.mjs` runs against the dedicated staging project.
   - **Resolved — JWT TTL Alignment (`backend/lib/auth.ts`, `src/app/api/admin/auth/login/route.ts`):** Added `extractJwtExpirationSeconds()` and `getSessionTtlSeconds()` so `dh_admin_session` cookie `Max-Age` and `exp` are clamped to the embedded Supabase JWT `exp` (e.g. `<= 3600s` instead of `28800s`), `verifyAdminSession()` rejects sessions whose embedded Supabase `access_token` JWT has expired, and `shouldRefreshRollingSession()` returns `false` for `supabase` sessions.
@@ -104,16 +104,17 @@
   - Server-side `requireAdminSession()` enforced in `src/lib/cms.ts`, `src/app/admin/(dashboard)/layout.tsx`, `src/proxy.ts`, and every `/api/admin/*` and `/api/orders` route.
   - Supabase RLS policies restrict admin mutations strictly to `((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin'`.
 - **Missing tasks:** None in application code; `ADMIN_TOTP_SECRET` is optional and unset in `.env.local`.
-- **Issues and risks:** `.env.local` currently uses an 8-character `ADMIN_PASSWORD` (local development only; automatically rejected in `NODE_ENV=production`). All 9 legacy startup-validation E2E cases + 5 additional negative/exclusivity E2E checks in `tests/e2e/` (`T1-F2-04`, `T1-F2-05`, `T1-F3-04`, `T1-F3-06`, `T2-F3-04`–`06`, `T3-13`–`T3-16D`) pass against live `next start`.
+- **Issues and risks:** All 9 legacy startup-validation E2E cases + 5 additional negative/exclusivity E2E checks in `tests/e2e/` (`T1-F2-04`, `T1-F2-05`, `T1-F3-04`, `T1-F3-06`, `T2-F3-04`–`06`, `T3-13`–`T3-16D`) pass against live `next start`.
 
 ### 9. Security Implementation — **Complete**
 - **Evidence found:**
   - **Path & Host Hardening:** `backend/lib/url-canonical.ts` + `src/proxy.ts` canonicalize single/double-encoded paths before auth, block `..`, `%2e%2e`, `%2f`, `%5c`, `\`, `//`, `\0`, `X-Original-URL`, `X-Rewrite-URL`, and enforce allowed `Host` domains in production.
-  - **Upload Security:** `backend/lib/upload-security.ts` enforces 5 MB max size, strict MIME + magic-byte checks (`PNG`, `JPEG`, `WebP`, `GIF`, sanitized `SVG` blocking XXE/scripts/event handlers), double-extension/dangerous-extension blocking, and `path.resolve` containment.
+  - **Upload Security:** `backend/lib/upload-security.ts` enforces 4 MB max size, strict MIME + magic-byte checks (`PNG`, `JPEG`, `WebP`, `GIF`, sanitized `SVG` blocking XXE/scripts/event handlers), double-extension/dangerous-extension blocking, and `path.resolve` containment.
   - **SSRF & XSS:** `backend/lib/ssrf.ts` enforces `https:` port `443` and blocks loopback, RFC 1918, `169.254.169.254`, and internal IPv6 hosts; `backend/lib/validation.ts` enforces strict `#RRGGBB` theme hexes and strips `<script` / `javascript:` / `data:` URLs.
   - **CSRF, CORS, Rate Limiting, Webhooks & Redaction:** `backend/lib/csrf.ts`, `next.config.ts` (`Cross-Origin-Resource-Policy: same-origin`, CSP, `productionBrowserSourceMaps: false`), `backend/lib/rate-limit.ts` (login, orders, media upload, password update), `backend/lib/webhook-security.ts` (HMAC-SHA256 `X-Signature-256` + 300s replay window), and `backend/lib/logger.ts` (sensitive field redaction).
+  - **Login protection (2026-12-22):** growing waits and a bot check instead of lockouts, sessions that end at once everywhere, confirmation before an email link signs somebody in, and a login log. See `backend/README.md`, "Login protection".
 - **Missing tasks:** No external webhook endpoint is currently wired to invoke `webhook-security.ts` (ready as a reusable helper).
-- **Issues and risks:** In-memory rate limiting (`globalThis` Map) does not coordinate across multiple serverless instances.
+- **Issues and risks:** Limits are shared between servers only with Supabase; local mode counts in memory. The login settings in `backend/supabase/DEPLOYMENT_GUIDE.md`, step 6, have to be made by hand.
 
 ### 10. Testing & QA — **Complete (Automated Security & E2E)** / **Partial (npm script / live Supabase)**
 - **Evidence found:**
@@ -149,16 +150,16 @@
 - **Missing tasks:**
   - Production environment variables (`APP_URL`, `SESSION_SECRET`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, optional `ADMIN_TOTP_SECRET`, `CSP_UPGRADE_INSECURE=true`) must be populated in the hosting platform.
   - No `/api/health` readiness endpoint exists yet.
-- **Issues and risks:** `.env.local` has an 8-character `ADMIN_PASSWORD` (local dev only; automatically rejected in `NODE_ENV=production`). Next.js `phase-production-build` skips `registerInstrumentation` during static builds, and `src/instrumentation.ts` additionally guards `NEXT_PHASE !== PHASE_PRODUCTION_BUILD`.
+- **Issues and risks:** Next.js `phase-production-build` skips `registerInstrumentation` during static builds, and `src/instrumentation.ts` additionally guards `NEXT_PHASE !== PHASE_PRODUCTION_BUILD`.
 
-### 13. Deployment & Domain — **Not Started**
+### 13. Deployment & Domain — **Prepared, Not Live**
 - **Evidence found:**
   - Local `next start -p 3006` runs cleanly in production mode; GitHub remote (`origin`) is configured.
+  - `deploy/` builds a small bundle for the server at tawhidvps.site, uploads it, starts it as a systemd service and goes back to the previous version if the new one does not answer. Guide: `backend/supabase/DEPLOYMENT_GUIDE.md`, step 5.
 - **Missing tasks:**
-  - No `vercel.json`, `Dockerfile`, `docker-compose.yml`, `.github/workflows/`, or hosting deployment configuration exists.
-  - No live production URL or custom domain (`digitalhome.bd` is only a fallback string in `env.ts` / `layout.tsx`) is provisioned or verified.
+  - The first upload, and connecting tawhidvps.site to port 30230 in the host's panel.
   - `100` uncommitted files need review and commit before CI/CD or platform deployment.
-- **Issues and risks:** Deploying directly to serverless without externalizing `backend/data/uploads/` and `cms-store.json` to Supabase will lose runtime mutations.
+- **Issues and risks:** The server has 512 MB of memory: enough for testing, tight for real traffic. It needs Supabase; the local mode is for development.
 
 ### 14. HTTPS & DNS — **Not Started**
 - **Evidence found:**
@@ -179,11 +180,11 @@
 ## Overall Completion & Top 5 Priorities
 
 - **Estimated Completion:** **~88%** (Milestones 1, 2, 2B, 2C, 2C-Final & 3 complete; application features, UI/UX, Admin CMS, 4-pillar security, startup validation, Supabase schema/RLS/DAL parity + migration + deployment guide, all 180 E2E tests, and all 27 security/schema tests passing with 0 failures and 0 skips; Milestone 4 cloud Supabase provisioning, media object storage, SEO crawl files, CI/CD, and production deployment remain).
-- **Critical Security Vulnerabilities:** **0** code-level critical flaws and **0** secrets found in Git history or working tree. Operational items before production: replace the 8-char `ADMIN_PASSWORD` in `.env.local`, connect Supabase (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`), and assign `app_metadata.role = 'admin'`.
+- **Critical Security Vulnerabilities:** **0** code-level critical flaws and **0** secrets found in Git history or working tree. Operational items before production: connect Supabase (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`), and assign `app_metadata.role = 'admin'`.
 
 ### Top 5 Remaining Priorities
 1. **Approve & Commit Clean Workspace:** Review `git status` / `git diff` and commit the verified codebase once approved (runtime secrets/uploads are safely gitignored).
-2. **Execute Milestone 4 — Provision Supabase & Persistent Media:** Follow `backend/supabase/DEPLOYMENT_GUIDE.md` to apply `supabase/migrations/20261204000001_initial_schema.sql`, assign `app_metadata.role = 'admin'`, configure `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY`, import local backup via `/admin/tools` / `/api/admin/backup`, run live `DB-INT-01`–`DB-INT-09` tests, and move uploaded media binaries to Supabase Storage.
+2. **Execute Milestone 4 — Provision Supabase & Persistent Media:** Follow `backend/supabase/DEPLOYMENT_GUIDE.md` to apply `supabase/migrations/20261204000001_initial_schema.sql`, assign `app_metadata.role = 'admin'`, configure `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY`, import local backup via `/admin/tools` / `/api/admin/backup`, run live `DB-INT-01`–`DB-INT-09` tests, and upload the pictures again.
 3. **Wire Storefront Order Form (Optional/Non-Gateway) & Complete Admin Browser QA:** Connect the Cart Drawer / checkout submission flow to `POST /api/orders` if DB-backed order logging is desired on checkout, and complete authenticated browser QA on `/admin/products` and `/admin/media`.
 4. **Add SEO Crawl & Ops Endpoints:** Implement `src/app/sitemap.ts`, `src/app/robots.ts`, and `src/app/api/health/route.ts`, plus `"test"` in `package.json` and CI workflow (`.github/workflows/ci.yml`).
-5. **Configure Production Hosting, Domain, TLS & Monitoring:** Set strong 32+ char `SESSION_SECRET`, `APP_URL`, `CSP_UPGRADE_INSECURE=true`, HSTS, DNS/HTTPS on Vercel (or target host), and uptime/error monitoring.
+5. **Configure Production Hosting, Domain, TLS & Monitoring:** Set strong 32+ char `SESSION_SECRET`, `APP_URL`, `CSP_UPGRADE_INSECURE=true`, HSTS, DNS/HTTPS on tawhidvps.site, and uptime/error monitoring.

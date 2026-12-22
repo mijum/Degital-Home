@@ -36,20 +36,35 @@ import {
 } from './auth';
 import { verifySameOrigin } from './csrf';
 import {
+  authenticateCustomerCredentials,
+  startedFromEmailLink,
+  verifyCustomerLink,
+  verifyCustomerSession,
+} from './customer-auth';
+import {
   assertProductionEnvReady,
+  getCustomerPasswordError,
   getPasswordPolicyError,
   getValidatedServerEnv,
   validateProductionEnv,
 } from './env';
 import { redactSensitiveData } from './logger';
 import {
-  checkLoginRateLimit,
+  deleteUpload,
+  listUploads,
+  readUpload,
+  resolveContainedUploadPath,
+  saveUpload,
+} from './media-storage';
+import {
+  beginLogin,
   clearLoginFailures,
   consumeRateLimit,
   extractClientIp,
-  recordLoginFailure,
-  resetRateLimitBucket,
+  resetRateLimit,
 } from './rate-limit';
+import { checkPassword, hashPassword } from './password-hash';
+import { sealSessionToken } from './session-token';
 import { isSafeExternalHttpsUrl } from './ssrf';
 import { supabaseQuery } from './supabase-rest';
 import {
@@ -60,7 +75,6 @@ import {
 } from './totp';
 import {
   detectAndVerifyImageBytes,
-  resolveContainedUploadPath,
   validateUploadFilename,
 } from './upload-security';
 import {
@@ -69,6 +83,7 @@ import {
 } from './webhook-security';
 import {
   canonicalizeRequestPath,
+  getAllowedHostsForEnv,
   validateRequestHostAndHeaders,
 } from './url-canonical';
 import {
@@ -109,6 +124,12 @@ const TEST_ORDER = {
   created_at: '2026-12-01T00:00:00Z',
 };
 
+function verifiedVersion(adminToken: string): number {
+  return (
+    JSON.parse(Buffer.from(adminToken.split('.')[0], 'base64url').toString('utf8')) as { ver: number }
+  ).ver;
+}
+
 describe('Unit Tests — Authentication & HMAC Session Tokens', () => {
   it('signs and verifies a valid admin session token with exp', async () => {
     const token = await signAdminSession({
@@ -131,25 +152,89 @@ describe('Unit Tests — Authentication & HMAC Session Tokens', () => {
     const flipped = `${payload}.${sig[0] === 'A' ? 'B' : 'A'}${sig.slice(1)}`;
     assert.equal(await verifyAdminSession(flipped), null);
 
-    // Construct genuinely expired (exp = now - 5) and boundary (exp = now) tokens signed with the same secret
-    const secret =
-      process.env.SESSION_SECRET ||
-      process.env.ADMIN_SESSION_SECRET ||
-      'digital-home-local-dev-secret-2026';
+    // Correctly signed, but expired (exp = now - 5) or expiring this second (exp = now)
+    const { sessionSecret } = getValidatedServerEnv();
     const now = Math.floor(Date.now() / 1000);
+    const claims = { sub: 'admin@digitalhome.local', provider: 'local', ver: verifiedVersion(token) };
+    const valid = sealSessionToken('admin', { ...claims, exp: now + 60 }, sessionSecret);
+    assert.ok(await verifyAdminSession(valid), 'The same token with a future exp must work');
     for (const exp of [now - 5, now]) {
-      const encodedPayload = Buffer.from(
-        JSON.stringify({
-          sub: 'admin@digitalhome.local',
-          provider: 'local',
-          exp,
-        }),
-        'utf8'
-      ).toString('base64url');
-      const sigHex = createHmac('sha256', secret)
-        .update(encodedPayload)
-        .digest('base64url');
-      assert.equal(await verifyAdminSession(`${encodedPayload}.${sigHex}`), null);
+      assert.equal(
+        await verifyAdminSession(sealSessionToken('admin', { ...claims, exp }, sessionSecret)),
+        null
+      );
+    }
+    const unversioned = { ...claims, ver: undefined };
+    assert.equal(
+      await verifyAdminSession(sealSessionToken('admin', { ...unversioned, exp: now + 60 }, sessionSecret)),
+      null,
+      'A local admin token must name its session version'
+    );
+  });
+
+  it('never accepts a customer token as an admin session, or the other way round', async () => {
+    const { sessionSecret } = getValidatedServerEnv();
+    const adminToken = await signAdminSession({ sub: 'admin@digitalhome.local', provider: 'local' });
+    const claims = {
+      sid: 'sid-1',
+      sub: 'cus_1',
+      email: 'buyer@example.com',
+      fullName: 'Buyer',
+      provider: 'local',
+      ver: verifiedVersion(adminToken),
+      exp: Math.floor(Date.now() / 1000) + 600,
+    };
+    assert.equal(await verifyAdminSession(sealSessionToken('customer', claims, sessionSecret)), null);
+    assert.equal(await verifyCustomerSession(adminToken), null);
+
+    // The format used before: both kinds signed directly with the session secret
+    const encoded = Buffer.from(JSON.stringify(claims), 'utf8').toString('base64url');
+    const oldSignature = createHmac('sha256', sessionSecret).update(encoded).digest('base64url');
+    assert.equal(await verifyAdminSession(`${encoded}.${oldSignature}`), null);
+
+    // Relabelling the kind breaks the signature
+    const [payload, signature] = sealSessionToken('customer', claims, sessionSecret).split('.');
+    const relabelled = Buffer.from(
+      JSON.stringify({ ...JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')), kind: 'admin' }),
+      'utf8'
+    ).toString('base64url');
+    assert.equal(await verifyAdminSession(`${relabelled}.${signature}`), null);
+  });
+
+  it('refuses customer tokens of accounts that do not exist', async () => {
+    const { sessionSecret } = getValidatedServerEnv();
+    const token = sealSessionToken(
+      'customer',
+      {
+        sid: 'sid-1',
+        sub: 'cus_does_not_exist',
+        email: 'ghost@example.com',
+        fullName: 'Ghost',
+        provider: 'local',
+        ver: 1,
+        exp: Math.floor(Date.now() / 1000) + 600,
+      },
+      sessionSecret
+    );
+    assert.equal(await verifyCustomerSession(token), null);
+  });
+
+  it('recognises logins that came from an emailed link, and nothing else', () => {
+    const jwt = (claims: object) =>
+      `x.${Buffer.from(JSON.stringify(claims), 'utf8').toString('base64url')}.y`;
+    assert.equal(startedFromEmailLink(jwt({ amr: [{ method: 'otp', timestamp: 1 }] })), true);
+    assert.equal(startedFromEmailLink(jwt({ amr: [{ method: 'recovery', timestamp: 1 }] })), true);
+    assert.equal(startedFromEmailLink(jwt({ amr: [{ method: 'password', timestamp: 1 }] })), false);
+    assert.equal(startedFromEmailLink(jwt({})), false);
+    assert.equal(startedFromEmailLink('not-a-token'), false);
+  });
+
+  it('refuses customer passwords that every guessing list contains', () => {
+    for (const weak of ['short', '12345678', 'password123', 'aaaaaaaa', 'iloveyou1', 'karim.ahmed1']) {
+      assert.ok(getCustomerPasswordError(weak, 'karim.ahmed@example.com'), `${weak} must be refused`);
+    }
+    for (const fine of ['BuyerPass2026!', 'nodi-megh-brishti', 'x7Kq2mVt']) {
+      assert.equal(getCustomerPasswordError(fine, 'karim.ahmed@example.com'), null, fine);
     }
   });
 
@@ -210,31 +295,462 @@ describe('Unit Tests — CSRF Same-Origin Verification', () => {
   });
 });
 
-describe('Unit Tests — Login IP Rate Limiting', () => {
-  it('allows 5 failed attempts and blocks on the 6th until cleared', () => {
-    const req = new Request('http://localhost:3000/api/admin/auth/login', {
-      method: 'POST',
-      headers: { 'x-forwarded-for': '203.0.113.77, 10.0.0.1' },
-    });
-    const ip = extractClientIp(req);
-    assert.equal(ip, '203.0.113.77');
-    clearLoginFailures(ip);
+describe('Unit Tests — Login Limits', () => {
+  it('admin login: 3 free tries, then growing waits for that address', async (t) => {
+    t.mock.timers.enable({ apis: ['Date'], now: 1_800_000_000_000 });
+    const ip = '203.0.113.77';
+    const account = 'backoff-test';
 
-    for (let i = 1; i <= 5; i++) {
-      assert.equal(checkLoginRateLimit(ip).allowed, true);
-      recordLoginFailure(ip);
+    const waits: number[] = [];
+    for (let i = 0; i < 11; i++) {
+      const attempt = await beginLogin('admin', ip, account, true);
+      assert.equal(attempt.outcome, 'try');
+      waits.push(attempt.retryAfterSeconds);
+      if (attempt.retryAfterSeconds > 0) {
+        const early = await beginLogin('admin', ip, account, true);
+        assert.equal(early.outcome, 'wait');
+        assert.equal(early.retryAfterSeconds, attempt.retryAfterSeconds);
+      }
+      t.mock.timers.tick(attempt.retryAfterSeconds * 1000);
     }
+    assert.deepEqual(waits, [0, 0, 2, 4, 8, 16, 32, 64, 120, 120, 120]);
 
-    const blocked = checkLoginRateLimit(ip);
-    assert.equal(blocked.allowed, false);
-    assert.ok(
-      typeof blocked.retryAfterSeconds === 'number' &&
-        blocked.retryAfterSeconds >= 1 &&
-        blocked.retryAfterSeconds <= 900
+    // Forgotten 15 minutes after the last failure
+    t.mock.timers.tick(15 * 60 * 1000);
+    assert.deepEqual(await beginLogin('admin', ip, account, false), {
+      outcome: 'try',
+      retryAfterSeconds: 0,
+      botCheckNext: false,
+    });
+    await clearLoginFailures('admin', ip, account);
+  });
+
+  it('an attacked account needs the bot check, but its owner never has to wait', async () => {
+    for (const role of ['admin', 'customer'] as const) {
+      const account = 'lockout-test@example.com';
+      for (let i = 1; i <= 50; i++) {
+        await beginLogin(role, `198.18.0.${i}`, account, true);
+      }
+      const owner = '203.0.113.78';
+      assert.equal((await beginLogin(role, owner, account, false)).outcome, 'bot_check');
+      const attempt = await beginLogin(role, owner, account, true);
+      assert.equal(attempt.outcome, 'try');
+      assert.equal(attempt.retryAfterSeconds, 0);
+
+      await clearLoginFailures(role, owner, account);
+      assert.equal((await beginLogin(role, owner, account, false)).botCheckNext, false);
+      await clearLoginFailures(role, owner, account);
+    }
+  });
+
+  it('customer login without a bot check: guesses from many addresses wait too, at most 10 s', async (t) => {
+    t.mock.timers.enable({ apis: ['Date'], now: 1_800_000_000_000 });
+    const email = 'many-addresses@example.com';
+    const waits: number[] = [];
+    for (let i = 1; i <= 8; i++) {
+      const attempt = await beginLogin('customer', `198.18.1.${i}`, email, true, 10);
+      assert.equal(attempt.outcome, 'try');
+      waits.push(attempt.retryAfterSeconds);
+      t.mock.timers.tick(attempt.retryAfterSeconds * 1000);
+    }
+    assert.deepEqual(waits, [0, 0, 2, 4, 8, 10, 10, 10]);
+    await beginLogin('customer', '198.18.1.9', email, true, 10);
+    const owner = await beginLogin('customer', '203.0.113.80', ' Many-Addresses@example.com', true, 10);
+    assert.deepEqual([owner.outcome, owner.retryAfterSeconds], ['wait', 10]);
+    await clearLoginFailures('customer', '203.0.113.80', email);
+  });
+
+  it('customer login: failures do not slow down other customers behind the same address', async () => {
+    const ip = '203.0.113.81';
+    for (let i = 0; i < 5; i++) await beginLogin('customer', ip, 'a@example.com', true);
+    assert.equal((await beginLogin('customer', ip, 'a@example.com', true)).outcome, 'wait');
+    const neighbour = await beginLogin('customer', ip, 'b@example.com', false);
+    assert.deepEqual([neighbour.outcome, neighbour.retryAfterSeconds], ['try', 0]);
+    for (const email of ['a@example.com', 'b@example.com']) {
+      await clearLoginFailures('customer', ip, email);
+    }
+  });
+
+  it('guesses sent at the same moment do not slip through', async () => {
+    const results = await Promise.all(
+      Array.from({ length: 30 }, () => beginLogin('admin', '203.0.113.79', 'parallel', true))
     );
+    assert.equal(results.filter((r) => r.outcome === 'try').length, 3);
+  });
 
-    clearLoginFailures(ip);
-    assert.equal(checkLoginRateLimit(ip).allowed, true);
+  it('a used 2FA code (one request per two minutes) is accepted once, and the next code at once', async (t) => {
+    t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+    const use = async (step: number) =>
+      (await consumeRateLimit('test-2fa-code', `admin:${step}`, 1, 120_000)).allowed;
+    assert.equal(await use(100), true);
+    assert.equal(await use(100), false);
+    assert.equal(await use(101), true);
+    // A code is valid for 90 seconds at most
+    t.mock.timers.tick(90_000);
+    assert.equal(await use(100), false);
+  });
+
+  it('request limits refill one by one, without a moment that gives a full new set', async (t) => {
+    t.mock.timers.enable({ apis: ['Date'], now: 1_800_000_000_000 });
+    const hits = async (count: number) => {
+      const allowed = [];
+      for (let i = 0; i < count; i++) {
+        allowed.push((await consumeRateLimit('test-refill', '203.0.113.82', 7, 900_000)).allowed);
+      }
+      return allowed.filter(Boolean).length;
+    };
+    assert.equal(await hits(12), 7);
+    const blocked = await consumeRateLimit('test-refill', '203.0.113.82', 7, 900_000);
+    assert.deepEqual(blocked, { allowed: false, remaining: 0, retryAfterSeconds: 129 });
+    t.mock.timers.tick(129_000);
+    assert.equal(await hits(5), 1);
+    t.mock.timers.tick(24 * 60 * 60 * 1000);
+    assert.equal(await hits(12), 7);
+  });
+
+  it('takes the address from the proxy, never from what the visitor typed', () => {
+    const from = (headers: Record<string, string>, env: Record<string, string> = {}) =>
+      extractClientIp(new Request('http://localhost:3000/', { headers }), env as NodeJS.ProcessEnv);
+
+    assert.equal(from({ 'x-forwarded-for': '1.1.1.1, 2.2.2.2, 203.0.113.9' }), '203.0.113.9');
+    assert.equal(
+      from({ 'x-forwarded-for': '1.1.1.1, 203.0.113.9, 10.0.0.1' }, { TRUSTED_PROXY_HOPS: '2' }),
+      '203.0.113.9'
+    );
+    assert.equal(from({ 'x-real-ip': '1.1.1.1', 'cf-connecting-ip': '1.1.1.1' }), 'unknown');
+    assert.equal(
+      from(
+        { 'cf-connecting-ip': '203.0.113.9', 'x-forwarded-for': '1.1.1.1' },
+        { CLIENT_IP_HEADER: 'cf-connecting-ip' }
+      ),
+      '203.0.113.9'
+    );
+    assert.equal(from({ 'x-forwarded-for': 'not-an-ip' }), 'unknown');
+    // Vercel replaces the header with one address and repeats it in two others
+    assert.equal(
+      from({
+        'x-forwarded-for': '203.0.113.9',
+        'x-real-ip': '203.0.113.9',
+        'x-vercel-forwarded-for': '203.0.113.9',
+      }),
+      '203.0.113.9'
+    );
+  });
+
+});
+
+describe('Unit Tests — Password Hashes', () => {
+  it('keeps old hashes working and replaces them with stronger ones', async () => {
+    const salt = '00112233445566778899aabbccddeeff';
+    for (const encoding of ['hex', 'text'] as const) {
+      const old = {
+        salt,
+        hash: scryptSync('Old-Passw0rd', encoding === 'hex' ? Buffer.from(salt, 'hex') : salt, 64).toString('hex'),
+      };
+      assert.deepEqual(await checkPassword('wrong', old, encoding), { ok: false });
+      const { ok, upgrade } = await checkPassword('Old-Passw0rd', old, encoding);
+      assert.ok(ok && upgrade);
+      assert.equal(upgrade.kdf, 'scrypt:32768:8:3');
+      assert.notEqual(upgrade.salt, salt);
+      assert.deepEqual(await checkPassword('Old-Passw0rd', upgrade, encoding), { ok: true });
+      assert.deepEqual(await checkPassword('wrong', upgrade, encoding), { ok: false });
+    }
+    const [a, b] = await Promise.all([hashPassword('same', 'hex'), hashPassword('same', 'hex')]);
+    assert.notEqual(a.hash, b.hash);
+  });
+});
+
+/** Runs `run` in Supabase mode, with every request answered by `respond`. */
+async function withFakeSupabase(
+  respond: (url: string, init: RequestInit) => Response,
+  run: () => Promise<void>
+) {
+  const names = [
+    'NEXT_PUBLIC_SUPABASE_URL',
+    'NEXT_PUBLIC_SUPABASE_ANON_KEY',
+    'SUPABASE_SERVICE_ROLE_KEY',
+  ];
+  const savedEnv = names.map((name) => process.env[name]);
+  const savedFetch = globalThis.fetch;
+  const savedError = console.error;
+  const values = ['https://project.supabase.test', 'sb_publishable_test', 'sb_secret_test'];
+  names.forEach((name, i) => (process.env[name] = values[i]));
+  globalThis.fetch = async (url, init) => respond(String(url), init ?? {});
+  console.error = () => {};
+  try {
+    await run();
+  } finally {
+    globalThis.fetch = savedFetch;
+    console.error = savedError;
+    names.forEach((name, i) => {
+      if (savedEnv[i] === undefined) delete process.env[name];
+      else process.env[name] = savedEnv[i];
+    });
+  }
+}
+
+describe('Unit Tests — Supabase Logins', () => {
+  type Call = { url: string; headers: Record<string, string> };
+  const record = (calls: Call[], answer: (path: string) => Response) => (url: string, init: RequestInit) => {
+    calls.push({ url, headers: init.headers as Record<string, string> });
+    return answer(new URL(url).pathname.replace('/auth/v1/', '') + new URL(url).search);
+  };
+  const adminEnv = (allowlist: string) =>
+    ({
+      NODE_ENV: 'production',
+      SESSION_SECRET: 'q8Zr2Lx9Vw4Tn7Yb1Kc6Hd3Mf5Pg0Sj2Aa',
+      NEXT_PUBLIC_SUPABASE_URL: 'https://project.supabase.test',
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: 'sb_publishable_test',
+      SUPABASE_SERVICE_ROLE_KEY: 'sb_secret_test',
+      ADMIN_EMAILS: allowlist,
+    }) as unknown as NodeJS.ProcessEnv;
+
+  it('tells Supabase the visitor address, and its limit is not shown as a wrong password', async () => {
+    const calls: Call[] = [];
+    const login = (clientIp: string) =>
+      authenticateCustomerCredentials({ email: 'a@example.com', password: 'x', clientIp });
+    await withFakeSupabase(
+      record(calls, () => Response.json({ error_code: 'over_request_rate_limit' }, { status: 429 })),
+      async () => {
+        const limited = await login('203.0.113.60');
+        assert.ok(!limited.ok);
+        assert.equal(limited.status, 429);
+        assert.doesNotMatch(limited.error, /password/i);
+
+        await login('unknown');
+        process.env.SUPABASE_SERVICE_ROLE_KEY = 'eyJold.key.sig';
+        await login('203.0.113.60');
+      }
+    );
+    assert.deepEqual(
+      calls.map(({ headers }) => [headers.apikey, headers['Sb-Forwarded-For']]),
+      [
+        ['sb_secret_test', '203.0.113.60'],
+        ['sb_publishable_test', undefined],
+        ['sb_publishable_test', undefined],
+      ]
+    );
+  });
+
+  it('admin login gives nothing away about customers and their passwords', async () => {
+    const calls: Call[] = [];
+    const customer = { id: 'c1', email: 'customer@example.com', app_metadata: {} };
+    await withFakeSupabase(
+      record(calls, (path) =>
+        path.startsWith('logout')
+          ? new Response(null, { status: 204 })
+          : Response.json({ access_token: 'a.b.c', user: customer })
+      ),
+      async () => {
+        const login = (allowlist: string, email: string) =>
+          authenticateAdminCredentials({ email, password: 'right' }, { envMap: adminEnv(allowlist) });
+
+        // On the list of admins or nowhere: Supabase is not even asked
+        const unlisted = await login('owner@example.com', customer.email);
+        assert.equal(calls.length, 0);
+
+        // Without a list, the right password gives the same answer, and its session is ended
+        const noAdmin = await login('', customer.email);
+        assert.deepEqual(noAdmin, unlisted);
+        assert.equal(noAdmin.ok, false);
+        assert.match(calls.at(-1)!.url, /\/logout\?scope=local$/);
+      }
+    );
+  });
+
+  it('a customer cookie ends as soon as Supabase says the session is over', async () => {
+    const { sessionSecret } = getValidatedServerEnv();
+    const cookie = sealSessionToken(
+      'customer',
+      {
+        sid: 's1',
+        sub: 'user-1',
+        email: 'a@example.com',
+        fullName: 'A',
+        provider: 'supabase',
+        supabaseAccessToken: 'a.b.c',
+        exp: Math.floor(Date.now() / 1000) + 600,
+      },
+      sessionSecret
+    );
+    const user = { id: 'user-1', email: 'a@example.com' };
+    for (const [answer, valid] of [
+      [() => Response.json(user), true],
+      [() => Response.json({ ...user, id: 'user-2' }), false],
+      [() => Response.json({ error_code: 'session_not_found' }, { status: 403 }), false],
+      [() => new Response('down', { status: 503 }), false],
+    ] as const) {
+      await withFakeSupabase(answer, async () => {
+        assert.equal((await verifyCustomerSession(cookie)) !== null, valid);
+      });
+    }
+  });
+
+  it('an email link is believed only when Supabase confirms it, and is no session by itself', async () => {
+    await withFakeSupabase(
+      () => Response.json({ msg: 'internal detail' }, { status: 403 }),
+      async () => {
+        const result = await verifyCustomerLink({ accessToken: 'a.b.c' });
+        assert.ok(!result.ok);
+        assert.equal(result.status, 401);
+        assert.doesNotMatch(result.error, /internal detail/);
+        assert.equal((await verifyCustomerLink({ tokenHash: 'x', type: 'invite' })).ok, false);
+      }
+    );
+    const { sessionSecret } = getValidatedServerEnv();
+    const pending = sealSessionToken(
+      'customer-link',
+      { accessToken: 'a.b.c', exp: Math.floor(Date.now() / 1000) + 600 },
+      sessionSecret
+    );
+    assert.equal(await verifyCustomerSession(pending), null);
+    assert.equal(await verifyAdminSession(pending), null);
+  });
+});
+
+describe('Unit Tests — Vercel Settings', () => {
+  it('accepts the addresses Vercel gives a deployment', () => {
+    const hosts = getAllowedHostsForEnv({
+      VERCEL_URL: 'shop-abc123.vercel.app',
+      VERCEL_BRANCH_URL: 'shop-git-main.vercel.app',
+      VERCEL_PROJECT_PRODUCTION_URL: 'digitalhome.bd',
+    } as unknown as NodeJS.ProcessEnv);
+    for (const host of ['shop-abc123.vercel.app', 'shop-git-main.vercel.app', 'digitalhome.bd']) {
+      assert.ok(hosts.has(host), host);
+    }
+    assert.equal(hosts.has('evil.vercel.app'), false);
+  });
+
+  it('warns about a proxy count that is wrong on Vercel and about half-set Turnstile keys', () => {
+    const warningsFor = (env: Record<string, string>) =>
+      validateProductionEnv({
+        NODE_ENV: 'production',
+        SESSION_SECRET: 'q8Zr2Lx9Vw4Tn7Yb1Kc6Hd3Mf5Pg0Sj2Aa',
+        ...env,
+      } as NodeJS.ProcessEnv).warnings.join(' ');
+    assert.match(warningsFor({ VERCEL: '1', TRUSTED_PROXY_HOPS: '2' }), /TRUSTED_PROXY_HOPS/);
+    assert.doesNotMatch(warningsFor({ VERCEL: '1' }), /TRUSTED_PROXY_HOPS/);
+    const supabase = {
+      NEXT_PUBLIC_SUPABASE_URL: 'https://project.supabase.co',
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: 'sb_publishable_test',
+    };
+    const oldKey = /IP address forwarding/;
+    assert.match(warningsFor({ ...supabase, SUPABASE_SERVICE_ROLE_KEY: 'eyJhbGciOi.x.y' }), oldKey);
+    assert.doesNotMatch(warningsFor({ ...supabase, SUPABASE_SERVICE_ROLE_KEY: 'sb_secret_test' }), oldKey);
+    assert.match(warningsFor({}), /Turnstile keys are unset/);
+    assert.match(warningsFor({ TURNSTILE_SECRET_KEY: 'x' }), /Only one of/);
+    assert.doesNotMatch(
+      warningsFor({ TURNSTILE_SECRET_KEY: 'x', NEXT_PUBLIC_TURNSTILE_SITE_KEY: 'y' }),
+      /Turnstile|TURNSTILE/
+    );
+  });
+});
+
+describe('Unit Tests — Shared Limits & Uploads in Supabase', () => {
+  it('counts in the shared table, without storing the address or email', async () => {
+    const calls: Array<{ url: string; init: RequestInit }> = [];
+    await withFakeSupabase(
+      (url, init) => {
+        calls.push({ url, init });
+        if (init.method === 'DELETE') return new Response(null, { status: 204 });
+        return Response.json([{ allowed: false, remaining: 0, retry_after: 42 }]);
+      },
+      async () => {
+        assert.deepEqual(await consumeRateLimit('test-shared', '203.0.113.50', 5, 60_000), {
+          allowed: false,
+          remaining: 0,
+          retryAfterSeconds: 42,
+        });
+        await clearLoginFailures('admin', '203.0.113.50', 'owner@example.com');
+      }
+    );
+    assert.equal(calls[0].url, 'https://project.supabase.test/rest/v1/rpc/rate_limit_hit');
+    const body = JSON.parse(String(calls[0].init.body));
+    assert.match(body.p_key, /^test-shared-[0-9a-f]{64}$/);
+    assert.deepEqual([body.p_max, body.p_window_seconds], [5, 60]);
+    assert.equal((calls[0].init.headers as Record<string, string>).apikey, 'sb_secret_test');
+    assert.match(
+      decodeURIComponent(calls[1].url),
+      /\/rate_limits\?key=in\.\(admin-address-[0-9a-f]{64},admin-account-[0-9a-f]{64}\)$/
+    );
+    assert.doesNotMatch(JSON.stringify(calls), /203\.0\.113\.50|owner@example/);
+  });
+
+  it('keeps limiting in memory while the shared table cannot be reached', async () => {
+    await withFakeSupabase(
+      () => new Response('{"message":"function not found"}', { status: 404 }),
+      async () => {
+        await resetRateLimit('test-outage', '203.0.113.51');
+        const results = [];
+        for (let i = 0; i < 3; i++) {
+          results.push((await consumeRateLimit('test-outage', '203.0.113.51', 2, 60_000)).allowed);
+        }
+        assert.deepEqual(results, [true, true, false]);
+      }
+    );
+  });
+
+  it('stores, lists, reads and deletes pictures in the private bucket', async () => {
+    const files = new Map<string, { data: Uint8Array<ArrayBuffer>; type: string }>();
+    const base = 'https://project.supabase.test/storage/v1/object/';
+    await withFakeSupabase(
+      (url, init) => {
+        const headers = init.headers as Record<string, string>;
+        assert.equal(headers.apikey, 'sb_secret_test');
+        // New secret keys are refused as a bearer token
+        assert.equal(headers.Authorization, undefined);
+        const target = url.slice(base.length);
+        if (init.method === 'POST' && target === 'list/uploads') {
+          return Response.json(
+            [...files].map(([name, file]) => ({
+              name,
+              created_at: '2026-12-22T10:00:00.000Z',
+              metadata: { size: file.data.length },
+            }))
+          );
+        }
+        if (init.method === 'DELETE' && target === 'uploads') {
+          const { prefixes } = JSON.parse(String(init.body)) as { prefixes: string[] };
+          return Response.json(prefixes.filter((name) => files.delete(name)));
+        }
+        const name = target.replace('uploads/', '');
+        if (init.method === 'POST') {
+          files.set(name, {
+            data: init.body as Uint8Array<ArrayBuffer>,
+            type: headers['Content-Type'],
+          });
+          return Response.json({ Key: target });
+        }
+        const file = files.get(name);
+        return file
+          ? new Response(file.data)
+          : Response.json({ statusCode: '404', error: 'not_found' }, { status: 400 });
+      },
+      async () => {
+        const name = 'icon-test_1.png';
+        await saveUpload(name, Buffer.from([1, 2, 3]), 'image/png');
+        assert.equal(files.get(name)?.type, 'image/png');
+        assert.deepEqual(await listUploads(), [
+          { filename: name, sizeBytes: 3, createdAt: '2026-12-22T10:00:00.000Z' },
+        ]);
+        assert.deepEqual([...((await readUpload(name)) ?? [])], [1, 2, 3]);
+        assert.equal(await deleteUpload(name), true);
+        assert.equal(await deleteUpload(name), false);
+        assert.equal(await readUpload(name), null);
+        await assert.rejects(saveUpload('../evil.png', Buffer.from([1]), 'image/png'));
+      }
+    );
+  });
+
+  it('reports a storage outage instead of pretending there are no pictures', async () => {
+    await withFakeSupabase(
+      () => Response.json({ message: 'down' }, { status: 503 }),
+      async () => {
+        await assert.rejects(listUploads(), /503/);
+        await assert.rejects(readUpload('icon-a.png'), /503/);
+        await assert.rejects(saveUpload('icon-a.png', Buffer.from([1]), 'image/png'), /503/);
+      }
+    );
   });
 });
 
@@ -420,10 +936,19 @@ describe('Unit Tests — SSRF, Upload Security, Query Builder, TOTP, Webhooks & 
       'products?id=eq.prod_netflix'
     );
     assert.throws(() => supabaseQuery('users; DROP TABLE products--'));
-    assert.throws(() => supabaseQuery('products').eq('id', '1 OR 1=1'));
+    for (const bad of ['1 OR 1=1', "x'--", 'a,b', 'a)&select=*', "a'@b.c&or=(id.gt.0)"]) {
+      assert.throws(() => supabaseQuery('products').eq('id', bad), bad);
+    }
+    // Emails may contain such characters: they must reach the database as one plain value
+    for (const email of ["o'brien@example.com", 'a&b=c@example.com', 'x/y!z@example.com', 'a+b%c@example.com']) {
+      const query = new URLSearchParams(
+        supabaseQuery('orders').eq('customer_email', email).build().split('?')[1]
+      );
+      assert.deepEqual([...query], [['customer_email', `eq.${email}`]]);
+    }
   });
 
-  it('verifies scrypt bootstrap passwords, TOTP RFC 6238 codes, rate buckets, webhooks, and redaction', () => {
+  it('verifies scrypt bootstrap passwords, TOTP RFC 6238 codes, rate buckets, webhooks, and redaction', async () => {
     assert.equal(
       verifyBootstrapPasswordWithScrypt('CorrectHorseBattery!9', 'CorrectHorseBattery!9'),
       true
@@ -440,10 +965,12 @@ describe('Unit Tests — SSRF, Upload Security, Query Builder, TOTP, Webhooks & 
     assert.equal(verifyTotpCode(totpSecret, code, 1, fixedNow), true);
     assert.equal(verifyTotpCode(totpSecret, '000000', 0, fixedNow + 90_000), false);
 
-    resetRateLimitBucket('test-bucket', '198.51.100.9');
-    assert.equal(consumeRateLimit('test-bucket', '198.51.100.9', 2, 60_000).allowed, true);
-    assert.equal(consumeRateLimit('test-bucket', '198.51.100.9', 2, 60_000).allowed, true);
-    assert.equal(consumeRateLimit('test-bucket', '198.51.100.9', 2, 60_000).allowed, false);
+    await resetRateLimit('test-bucket', '198.51.100.9');
+    const results = [];
+    for (let i = 0; i < 3; i++) {
+      results.push((await consumeRateLimit('test-bucket', '198.51.100.9', 2, 60_000)).allowed);
+    }
+    assert.deepEqual(results, [true, true, false]);
 
     const whSecret = 'whsec_super_secret_signing_key_2026';
     const ts = Math.floor(fixedNow / 1000);
@@ -685,7 +1212,7 @@ describe('Unit Tests — Production Environment Configuration & Validation', () 
     assert.equal(readyLocal.admin.authConflict, false);
   });
 
-  it('enforces authentication exclusivity and rejects conflicting or empty-email bypasses in production', async () => {
+  it('enforces authentication exclusivity and rejects conflicting or empty-email bypasses in production', async (t) => {
     const conflictReport = validateProductionEnv({
       NODE_ENV: 'production',
       SESSION_SECRET: strongSecret,
@@ -842,6 +1369,14 @@ describe('Unit Tests — Production Environment Configuration & Validation', () 
     assert.ok(alignedTtl > 3500 && alignedTtl <= 3600, `Expected TTL <= 3600s, got ${alignedTtl}`);
 
     const signedSupaCookie = await signAdminSession(supaSession, alignedTtl, { envMap: supaOnlyEnv });
+    let userAnswer = () =>
+      Response.json({
+        id: 'admin-1',
+        email: 'ops-admin@digitalhome.bd',
+        app_metadata: { role: 'admin' },
+      });
+    t.mock.method(globalThis, 'fetch', async () => userAnswer());
+    t.mock.method(console, 'error', () => {});
     const verifiedSupa = await verifyAdminSession(signedSupaCookie, { envMap: supaOnlyEnv });
     assert.ok(verifiedSupa);
     assert.equal(shouldRefreshRollingSession(verifiedSupa), false);
@@ -855,18 +1390,38 @@ describe('Unit Tests — Production Environment Configuration & Validation', () 
     ).catch(() => null);
     assert.equal(expiredJwtCookie, null);
 
-    const payloadB64 = Buffer.from(
-      JSON.stringify({
-        sub: 'ops-admin@digitalhome.bd',
-        provider: 'supabase',
-        supabaseAccessToken: `${jwtHeader}.${jwtPayloadExpired}.sig`,
-        exp: nowSec + 3600,
+    const sealWithJwt = (jwt: string) =>
+      sealSessionToken(
+        'admin',
+        {
+          sub: 'ops-admin@digitalhome.bd',
+          provider: 'supabase',
+          supabaseAccessToken: jwt,
+          exp: nowSec + 3600,
+        },
+        strongSecret
+      );
+    assert.ok(await verifyAdminSession(sealWithJwt(supaJwt1h), { envMap: supaOnlyEnv }));
+
+    // Supabase has the last word: signed out elsewhere, no longer an admin, another user, or no answer
+    for (const answer of [
+      () => Response.json({ error_code: 'session_not_found' }, { status: 403 }),
+      () => Response.json({ id: 'admin-1', email: 'ops-admin@digitalhome.bd', app_metadata: {} }),
+      () => Response.json({ id: 'x', email: 'other@digitalhome.bd', app_metadata: { role: 'admin' } }),
+      () => new Response('down', { status: 503 }),
+      () => {
+        throw new TypeError('fetch failed');
+      },
+    ]) {
+      userAnswer = answer;
+      assert.equal(await verifyAdminSession(signedSupaCookie, { envMap: supaOnlyEnv }), null);
+    }
+    assert.equal(
+      await verifyAdminSession(sealWithJwt(`${jwtHeader}.${jwtPayloadExpired}.sig`), {
+        envMap: supaOnlyEnv,
       }),
-      'utf8'
-    ).toString('base64url');
-    const forgedExpiredJwtSig = createHmac('sha256', strongSecret).update(payloadB64).digest('base64url');
-    const rejectedExpiredJwt = await verifyAdminSession(`${payloadB64}.${forgedExpiredJwtSig}`, { envMap: supaOnlyEnv });
-    assert.equal(rejectedExpiredJwt, null);
+      null
+    );
 
     // Local password updates are rejected when Supabase Auth is active
     const updateDenied = await updateLocalAdminPassword(
@@ -1286,7 +1841,7 @@ describe('Unit Tests — Supabase Schema Parity, RLS & Data Layer Compatibility'
     }
   });
 
-  it('uses return=minimal on anon checkout createOrderRecord and nullable clearing on Supabase upserts', async () => {
+  it('creates orders only through the service-role function, and clears nullable fields on Supabase upserts', async () => {
     const envKeys = [
       'NODE_ENV',
       'NEXT_PUBLIC_SUPABASE_URL',
@@ -1340,8 +1895,19 @@ describe('Unit Tests — Supabase Schema Parity, RLS & Data Layer Compatibility'
           body: parsedBody,
         });
 
-        if (url.includes('/rest/v1/orders') && init?.method === 'POST') {
-          return new Response('', { status: 201 });
+        if (url.includes('/rest/v1/rpc/create_order_with_coupon_atomic')) {
+          const p = parsedBody as Record<string, unknown>;
+          return new Response(
+            JSON.stringify({
+              ...TEST_ORDER,
+              id: p.p_id,
+              order_number: p.p_order_number,
+              total_bdt: p.p_subtotal_bdt,
+              status: 'pending',
+              n8n_webhook_dispatched: false,
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
         }
         if (url.includes('/rest/v1/site_settings') && init?.method === 'POST') {
           return new Response(JSON.stringify(parsedBody), {
@@ -1363,27 +1929,31 @@ describe('Unit Tests — Supabase Schema Parity, RLS & Data Layer Compatibility'
 
       assert.equal(getCmsDataSource(), 'supabase');
 
-      // 1. Order insert must use return=minimal (no post-insert SELECT) and force pending/false
+      // 1. Without the service key no order can be saved: there is no fallback to the public key
       const seedOrder = sanitizeOrder(TEST_ORDER);
       assert.ok(seedOrder);
-      const created = await createOrderRecord({
+      const order = {
         ...seedOrder,
         id: 'ord_supa_test_1',
         order_number: 'DH-261204-TEST01',
-        status: 'delivered',
+        status: 'delivered' as const,
         n8n_webhook_dispatched: true,
-      });
+      };
+      await assert.rejects(() => createOrderRecord(order), /SUPABASE_SERVICE_ROLE_KEY/);
+      assert.equal(captured.length, 0);
+
+      mutableEnv.SUPABASE_SERVICE_ROLE_KEY = 'eyJhbGciOiJIUzI1NiJ9.service-unit.key-placeholder';
+      const created = await createOrderRecord(order);
       assert.equal(created.status, 'pending');
       assert.equal(created.n8n_webhook_dispatched, false);
 
-      const orderCall = captured.find((c) => c.url.includes('/rest/v1/orders'));
+      assert.equal(captured.some((c) => /\/rest\/v1\/orders\b/.test(c.url)), false);
+      const orderCall = captured.find((c) => c.url.includes('/rpc/create_order_with_coupon_atomic'));
       assert.ok(orderCall);
-      assert.equal(orderCall.headers.Prefer, 'return=minimal');
-      assert.equal(orderCall.headers.apikey, 'eyJhbGciOiJIUzI1NiJ9.anon-unit.key-placeholder');
-      assert.equal(
-        orderCall.headers.Authorization,
-        'Bearer eyJhbGciOiJIUzI1NiJ9.anon-unit.key-placeholder'
-      );
+      assert.equal(orderCall.headers.apikey, 'eyJhbGciOiJIUzI1NiJ9.service-unit.key-placeholder');
+      assert.equal((orderCall.body as Record<string, unknown>).p_coupon_code, null);
+      assert.equal((orderCall.body as Record<string, unknown>).p_subtotal_bdt, TEST_ORDER.total_bdt);
+      delete mutableEnv.SUPABASE_SERVICE_ROLE_KEY;
 
       // 2. SiteSettings save must send null for cleared logo_url / favicon_url
       const savedSettings = await saveSiteSettingsRecord(

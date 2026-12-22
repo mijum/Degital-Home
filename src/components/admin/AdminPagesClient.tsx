@@ -12,6 +12,8 @@ import {
   Palette,
   Save,
 } from 'lucide-react';
+import { BundleRunwayEditor } from '@/components/admin/BundleRunwayEditor';
+import { DEFAULT_BUNDLE_RUNWAY } from '@/data/bundle-runway';
 import { DEFAULT_SITE_SETTINGS } from '@/data/products';
 import {
   BUILTIN_THEMES,
@@ -20,18 +22,24 @@ import {
   resolveActiveTheme,
 } from '@/lib/themes';
 import type {
+  BundleRunwaySettings,
   HowItWorksStepCopy,
+  Product,
   SiteSettings,
   WhyChooseCardCopy,
 } from '@/types/store';
 
 interface AdminPagesClientProps {
   initialSettings: SiteSettings;
+  products: Product[];
 }
 
-export function AdminPagesClient({ initialSettings }: AdminPagesClientProps) {
+export function AdminPagesClient({
+  initialSettings,
+  products,
+}: AdminPagesClientProps) {
   const router = useRouter();
-  const [tab, setTab] = useState<'hero' | 'why' | 'how' | 'footer'>('hero');
+  const [tab, setTab] = useState<'hero' | 'runway' | 'why' | 'how' | 'footer'>('hero');
   const [saving, setSaving] = useState(false);
   const [switchingTheme, setSwitchingTheme] = useState(false);
   const [status, setStatus] = useState('');
@@ -97,6 +105,11 @@ export function AdminPagesClient({ initialSettings }: AdminPagesClientProps) {
   );
   const [showFaq, setShowFaq] = useState(initialSettings.show_faq ?? true);
 
+  // Bundle Runway (home page device setups)
+  const [runway, setRunway] = useState<BundleRunwaySettings>(
+    initialSettings.bundle_runway ?? DEFAULT_BUNDLE_RUNWAY
+  );
+
   // Why Choose Us (3 cards)
   const [whyCards, setWhyCards] = useState<WhyChooseCardCopy[]>(
     initialSettings.why_choose_cards?.length
@@ -138,6 +151,7 @@ export function AdminPagesClient({ initialSettings }: AdminPagesClientProps) {
           hero_badge_payments: badgePayments,
           hero_cta_primary: ctaPrimary,
           hero_cta_secondary: ctaSecondary,
+          bundle_runway: runway,
           show_popular_strip: showPopular,
           show_why_choose_us: showWhy,
           show_how_it_works: showHow,
@@ -291,6 +305,7 @@ export function AdminPagesClient({ initialSettings }: AdminPagesClientProps) {
         {(
           [
             { id: 'hero', label: 'Hero & Visibility' },
+            { id: 'runway', label: `Bundle Runway (${runway.setups.length})` },
             { id: 'why', label: 'Why Choose Us (3)' },
             { id: 'how', label: 'How It Works (3)' },
             { id: 'footer', label: 'Footer Copy' },
@@ -449,6 +464,12 @@ export function AdminPagesClient({ initialSettings }: AdminPagesClientProps) {
             {(
               [
                 {
+                  label: 'Bundle Runway (Device Setups)',
+                  value: runway.enabled,
+                  setter: (enabled: boolean) =>
+                    setRunway((prev) => ({ ...prev, enabled })),
+                },
+                {
                   label: 'Popular Subscriptions Strip',
                   value: showPopular,
                   setter: setShowPopular,
@@ -491,6 +512,14 @@ export function AdminPagesClient({ initialSettings }: AdminPagesClientProps) {
             ))}
           </div>
         </div>
+      )}
+
+      {tab === 'runway' && (
+        <BundleRunwayEditor
+          value={runway}
+          onChange={setRunway}
+          products={products}
+        />
       )}
 
       {tab === 'why' && (

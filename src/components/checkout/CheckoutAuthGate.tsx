@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useId, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
+import Link from 'next/link';
 import {
   Loader2,
   Lock,
@@ -8,6 +9,7 @@ import {
   ShieldCheck,
   UserPlus,
 } from 'lucide-react';
+import { isBotCheckOn, TurnstileWidget } from '@/components/ui/TurnstileWidget';
 
 export interface AuthenticatedCustomer {
   id: string;
@@ -30,6 +32,19 @@ export function CheckoutAuthGate({ onAuthenticated }: CheckoutAuthGateProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
+  const [botToken, setBotToken] = useState('');
+  const [botCheckRound, setBotCheckRound] = useState(0);
+  // Signing in needs the check only after a few failures; the server says when
+  const [loginNeedsBotCheck, setLoginNeedsBotCheck] = useState(false);
+  const [waitSeconds, setWaitSeconds] = useState(0);
+  const showBotCheck = isBotCheckOn && (mode === 'signup' || loginNeedsBotCheck);
+  const isWaiting = mode === 'login' && waitSeconds > 0;
+
+  useEffect(() => {
+    if (waitSeconds <= 0) return;
+    const timer = setTimeout(() => setWaitSeconds(waitSeconds - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [waitSeconds]);
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -49,10 +64,12 @@ export function CheckoutAuthGate({ onAuthenticated }: CheckoutAuthGateProps) {
               email: email.trim(),
               whatsapp_number: whatsappNumber.trim() || undefined,
               password,
+              ...(showBotCheck ? { turnstile_token: botToken } : {}),
             }
           : {
               email: email.trim(),
               password,
+              ...(showBotCheck ? { turnstile_token: botToken } : {}),
             };
 
       const res = await fetch(endpoint, {
@@ -67,9 +84,17 @@ export function CheckoutAuthGate({ onAuthenticated }: CheckoutAuthGateProps) {
         requiresEmailConfirmation?: boolean;
         message?: string;
         error?: string;
+        botCheckRequired?: boolean;
+        retryAfterSeconds?: number;
       } | null;
 
       if (!res.ok || !payload?.ok) {
+        if (mode === 'login') {
+          setWaitSeconds(payload?.retryAfterSeconds ?? 0);
+          if (payload?.botCheckRequired !== undefined) {
+            setLoginNeedsBotCheck(payload.botCheckRequired);
+          }
+        }
         setError(
           payload?.error ||
             (mode === 'signup'
@@ -93,6 +118,36 @@ export function CheckoutAuthGate({ onAuthenticated }: CheckoutAuthGateProps) {
       }
     } catch {
       setError('Network error while authenticating. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+      setBotToken('');
+      setBotCheckRound((round) => round + 1);
+    }
+  };
+
+  const handleForgotPassword = async () => {
+    if (isSubmitting) return;
+    setError(null);
+    setInfoMessage(null);
+    if (!email.trim()) {
+      setError('Enter your email address above first, then press "Forgot password?" again.');
+      return;
+    }
+    setIsSubmitting(true);
+    try {
+      const res = await fetch('/api/auth/forgot-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email.trim() }),
+      });
+      const payload = (await res.json().catch(() => null)) as {
+        message?: string;
+        error?: string;
+      } | null;
+      if (res.ok && payload?.message) setInfoMessage(payload.message);
+      else setError(payload?.error || 'Could not send a reset link. Please try again.');
+    } catch {
+      setError('Network error. Please try again.');
     } finally {
       setIsSubmitting(false);
     }
@@ -255,6 +310,21 @@ export function CheckoutAuthGate({ onAuthenticated }: CheckoutAuthGateProps) {
           />
         </div>
 
+        {mode === 'login' && (
+          <button
+            type="button"
+            onClick={handleForgotPassword}
+            disabled={isSubmitting}
+            className="theme-text-accent -mt-1 inline-flex min-h-8 items-center text-xs font-bold hover:underline"
+          >
+            Forgot password?
+          </button>
+        )}
+
+        {showBotCheck && (
+          <TurnstileWidget key={botCheckRound} onToken={setBotToken} />
+        )}
+
         {error && (
           <div
             role="alert"
@@ -275,7 +345,7 @@ export function CheckoutAuthGate({ onAuthenticated }: CheckoutAuthGateProps) {
 
         <button
           type="submit"
-          disabled={isSubmitting}
+          disabled={isSubmitting || isWaiting}
           className="brand-cta flex min-h-12 w-full items-center justify-center gap-2 rounded-full px-6 text-sm font-bold text-white shadow-lg ring-1 ring-white/20 transition-transform duration-200 ease-out hover:-translate-y-0.5 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-70"
         >
           {isSubmitting ? (
@@ -293,10 +363,26 @@ export function CheckoutAuthGate({ onAuthenticated }: CheckoutAuthGateProps) {
           ) : (
             <>
               <LogIn className="h-4 w-4" aria-hidden="true" />
-              <span>Sign In &amp; Proceed to Order</span>
+              <span>
+                {isWaiting ? `Try again in ${waitSeconds} s` : 'Sign In & Proceed to Order'}
+              </span>
             </>
           )}
         </button>
+
+        {mode === 'signup' && (
+          <p className="theme-text-muted text-center text-xs font-medium">
+            By creating an account you accept our{' '}
+            <Link href="/terms" className="underline hover:text-indigo-500">
+              Terms
+            </Link>{' '}
+            and{' '}
+            <Link href="/privacy" className="underline hover:text-indigo-500">
+              Privacy Policy
+            </Link>
+            .
+          </p>
+        )}
 
         <p className="theme-text-muted flex items-center justify-center gap-1.5 text-center text-xs font-medium">
           <ShieldCheck

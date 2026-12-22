@@ -8,6 +8,8 @@ export interface SupabaseRestOptions {
   authMode?: SupabaseAuthMode;
   authToken?: string;
   prefer?: string;
+  /** Gives up after this long. Default: no limit of our own. */
+  timeoutMs?: number;
 }
 
 const ALLOWED_TABLES = new Set([
@@ -18,12 +20,20 @@ const ALLOWED_TABLES = new Set([
   'faqs',
   'coupons',
   'media',
+  'rate_limits',
 ]);
 
-const ALLOWED_RPCS = new Set(['create_order_with_coupon_atomic']);
+const ALLOWED_RPCS = new Set([
+  'create_order_with_coupon_atomic',
+  'rate_limit_hit',
+  'login_attempt',
+  'log_auth_event',
+]);
 
 const SAFE_IDENTIFIER_REGEX = /^[a-zA-Z_][a-zA-Z0-9_]{0,60}$/;
 const SAFE_SCALAR_VALUE_REGEX = /^[A-Za-z0-9._:@+-]{1,160}$/;
+/** The addresses Supabase Auth accepts. They may contain characters like ' & / that no id has. */
+const EMAIL_VALUE_REGEX = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[A-Za-z0-9.-]{1,190}$/;
 
 function assertValidTable(table: string): string {
   const clean = table.trim();
@@ -70,7 +80,10 @@ export class SupabaseQueryBuilder {
 
   eq(column: string, value: string | number | boolean): this {
     const col = assertValidColumn(column);
-    const safeVal = assertSafeFilterScalar(value);
+    // Everything after `eq.` is one plain value, and URLSearchParams encodes it
+    const safeVal = EMAIL_VALUE_REGEX.test(String(value))
+      ? String(value)
+      : assertSafeFilterScalar(value);
     this.params.append(col, `eq.${safeVal}`);
     return this;
   }
@@ -126,18 +139,23 @@ function isJwtToken(token: string): boolean {
   return token.trim().startsWith('eyJ');
 }
 
+/** New `sb_…` keys go in `apikey` only; older JWT keys and user tokens also in `Authorization`. */
+export function supabaseKeyHeaders(apiKey: string, bearer = apiKey): Record<string, string> {
+  return {
+    apikey: apiKey,
+    ...(isJwtToken(bearer) ? { Authorization: `Bearer ${bearer}` } : {}),
+  };
+}
+
 function buildSupabaseHeaders(
   apiKey: string,
   bearer: string,
   prefer?: string
 ): Record<string, string> {
   const headers: Record<string, string> = {
-    apikey: apiKey,
+    ...supabaseKeyHeaders(apiKey, bearer),
     'Content-Type': 'application/json',
   };
-  if (isJwtToken(bearer)) {
-    headers.Authorization = `Bearer ${bearer}`;
-  }
   if (prefer) {
     headers.Prefer = prefer;
   }
@@ -237,6 +255,7 @@ export async function supabaseRest<T>(
       headers,
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
       cache: 'no-store',
+      signal: options.timeoutMs ? AbortSignal.timeout(options.timeoutMs) : undefined,
     });
 
     if (!res.ok) {
@@ -329,6 +348,7 @@ export async function supabaseRpc<T>(
       headers: buildSupabaseHeaders(apiKey, bearer, options.prefer),
       body: JSON.stringify(params),
       cache: 'no-store',
+      signal: options.timeoutMs ? AbortSignal.timeout(options.timeoutMs) : undefined,
     });
 
     const text = await res.text();

@@ -26,6 +26,8 @@ import {
 import {
   buildSeedSnapshot,
   calculateCouponDiscount,
+  CLEARED_CUSTOMER_FIELDS,
+  COUPON_ALREADY_USED_MESSAGE,
   CmsRepositoryError,
   matchesCustomerOrderOwner,
   sanitizeSnapshot,
@@ -66,22 +68,14 @@ function toSupabaseProductRow(product: Product) {
   };
 }
 
+/** Without `used_count`: only orders may change it, so editing a coupon cannot restart its limit. */
 function toSupabaseCouponRow(coupon: Coupon) {
+  const row: Partial<Coupon> = { ...coupon };
+  delete row.used_count;
   return {
-    ...coupon,
+    ...row,
     expires_at: coupon.expires_at ?? null,
     max_uses: coupon.max_uses ?? null,
-    used_count: coupon.used_count ?? 0,
-  };
-}
-
-function toSupabaseOrderInsertRow(order: Order) {
-  return {
-    ...order,
-    customer_id: order.customer_id ?? null,
-    status: 'pending' as const,
-    n8n_webhook_dispatched: false,
-    admin_note: order.admin_note ?? null,
   };
 }
 
@@ -419,90 +413,63 @@ export class SupabaseCmsRepository implements CmsRepository {
 
     const rawCode = options?.couponCode?.trim().toUpperCase();
     const hasCoupon = Boolean(rawCode && /^[A-Z0-9_-]{2,32}$/.test(rawCode));
-    const env = getSupabaseEnv();
 
-    if (hasCoupon) {
-      if (!env.serviceKey) {
-        throw new CmsRepositoryError(
-          'PERSISTENCE_DISABLED',
-          'SUPABASE_SERVICE_ROLE_KEY is required for atomic coupon order redemption.'
-        );
-      }
-      const subtotal = options?.subtotalBdt ?? cleanOrder.total_bdt;
-      const rpcRes = await supabaseRpc<Order>(
-        'create_order_with_coupon_atomic',
-        {
-          p_id: cleanOrder.id,
-          p_order_number: cleanOrder.order_number,
-          p_customer_id: cleanOrder.customer_id ?? null,
-          p_customer_name: cleanOrder.customer_name,
-          p_customer_email: cleanOrder.customer_email,
-          p_whatsapp_number: cleanOrder.whatsapp_number,
-          p_payment_method: cleanOrder.payment_method,
-          p_sender_number: cleanOrder.sender_number,
-          p_transaction_id: cleanOrder.transaction_id,
-          p_plan_summary: cleanOrder.plan_summary,
-          p_items: cleanOrder.items,
-          p_subtotal_bdt: Math.round(subtotal),
-          p_coupon_code: rawCode ?? null,
-          p_admin_note: cleanOrder.admin_note ?? null,
-        },
-        { authMode: 'service' }
+    // Orders are written by the server only. The database has no public insert policy, because one
+    // would let anybody with the public key skip the price, coupon and login checks.
+    if (!getSupabaseEnv().serviceKey) {
+      throw new CmsRepositoryError(
+        'PERSISTENCE_DISABLED',
+        'SUPABASE_SERVICE_ROLE_KEY is required to save orders.'
       );
-
-      if (!rpcRes.ok) {
-        if (rpcRes.error?.includes('COUPON_EXHAUSTED')) {
-          throw new CmsRepositoryError(
-            'COUPON_EXHAUSTED',
-            `Coupon "${rawCode}" has reached its maximum usage limit.`
-          );
-        }
-        if (rpcRes.status === 409 || rpcRes.error?.includes('23505')) {
-          throw new CmsRepositoryError(
-            'CONFLICT',
-            'Supabase order conflict: duplicate order ID or order_number (status=409).'
-          );
-        }
-        throw new CmsRepositoryError(
-          'UPSTREAM_ERROR',
-          `Supabase atomic order create failed (status=${rpcRes.status}).`
-        );
-      }
-
-      const persisted = rpcRes.data ? sanitizeOrder(rpcRes.data) : cleanOrder;
-      if (!persisted) {
-        throw new CmsRepositoryError(
-          'UPSTREAM_ERROR',
-          'Supabase persisted malformed order record.'
-        );
-      }
-      return persisted;
     }
+    // With a coupon the function works out the discount itself; without one the total is final
+    const amount = hasCoupon
+      ? (options?.subtotalBdt ?? cleanOrder.total_bdt)
+      : cleanOrder.total_bdt;
+    const rpcRes = await supabaseRpc<Order>(
+      'create_order_with_coupon_atomic',
+      {
+        p_id: cleanOrder.id,
+        p_order_number: cleanOrder.order_number,
+        p_customer_id: cleanOrder.customer_id ?? null,
+        p_customer_name: cleanOrder.customer_name,
+        p_customer_email: cleanOrder.customer_email,
+        p_whatsapp_number: cleanOrder.whatsapp_number,
+        p_payment_method: cleanOrder.payment_method,
+        p_sender_number: cleanOrder.sender_number,
+        p_transaction_id: cleanOrder.transaction_id,
+        p_plan_summary: cleanOrder.plan_summary,
+        p_items: cleanOrder.items,
+        p_subtotal_bdt: Math.round(amount),
+        p_coupon_code: hasCoupon ? rawCode : null,
+        p_admin_note: cleanOrder.admin_note ?? null,
+      },
+      { authMode: 'service' }
+    );
 
-    const insertRow = toSupabaseOrderInsertRow(cleanOrder);
-    const useUserAuth = Boolean(options?.customerAccessToken?.trim());
-    const res = await supabaseRest<Order[]>(supabaseQuery('orders'), {
-      method: 'POST',
-      authMode: useUserAuth ? 'user' : 'anon',
-      ...(useUserAuth
-        ? { authToken: options?.customerAccessToken?.trim() }
-        : {}),
-      prefer: 'return=minimal',
-      body: [insertRow],
-    });
-    if (!res.ok) {
-      if (res.status === 409) {
+    if (!rpcRes.ok) {
+      if (rpcRes.error?.includes('COUPON_EXHAUSTED')) {
+        throw new CmsRepositoryError(
+          'COUPON_EXHAUSTED',
+          `Coupon "${rawCode}" has reached its maximum usage limit.`
+        );
+      }
+      if (rpcRes.error?.includes('COUPON_ALREADY_USED')) {
+        throw new CmsRepositoryError('COUPON_ALREADY_USED', COUPON_ALREADY_USED_MESSAGE);
+      }
+      if (rpcRes.status === 409 || rpcRes.error?.includes('23505')) {
         throw new CmsRepositoryError(
           'CONFLICT',
-          'Supabase order conflict: duplicate order ID or order_number (status=409).'
+          'Supabase order conflict: duplicate order ID, order_number or transaction ID (status=409).'
         );
       }
       throw new CmsRepositoryError(
         'UPSTREAM_ERROR',
-        `Supabase order create failed (status=${res.status}).`
+        `Supabase order create failed (status=${rpcRes.status}).`
       );
     }
-    const persisted = sanitizeOrder(insertRow);
+
+    const persisted = sanitizeOrder(rpcRes.data);
     if (!persisted) {
       throw new CmsRepositoryError(
         'UPSTREAM_ERROR',
@@ -589,6 +556,22 @@ export class SupabaseCmsRepository implements CmsRepository {
 
     combined.sort((a, b) => b.created_at.localeCompare(a.created_at));
     return combined.slice(0, 50);
+  }
+
+  async clearCustomerFromOrders(customerId: string): Promise<void> {
+    if (!customerId.trim()) return;
+    const res = await supabaseRest(supabaseQuery('orders').eq('customer_id', customerId.trim()), {
+      method: 'PATCH',
+      authMode: 'service',
+      prefer: 'return=minimal',
+      body: { ...CLEARED_CUSTOMER_FIELDS, customer_id: null, admin_note: null },
+    });
+    if (!res.ok) {
+      throw new CmsRepositoryError(
+        'UPSTREAM_ERROR',
+        `Supabase could not clear customer details (status=${res.status}).`
+      );
+    }
   }
 
   async updateOrder(

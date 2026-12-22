@@ -27,6 +27,7 @@ import type {
   Product,
   ProductCategory,
 } from '@/types/store';
+import { uploadImage } from '@/lib/image-upload';
 
 const ICON_PRESETS: Record<
   BrandIconKey,
@@ -205,31 +206,13 @@ export function AdminProductsClient({
     setUploadingField(kind);
 
     try {
-      const formData = new FormData();
-      formData.append('kind', kind);
-      formData.append('file', file);
-
-      const res = await fetch('/api/admin/upload', {
-        method: 'POST',
-        body: formData,
-      });
-      const json = (await res.json().catch(() => ({}))) as {
-        url?: string;
-        error?: string;
-      };
-      if (!res.ok || !json.url) {
-        setErrorMessage(json.error || `Failed to upload ${kind} image.`);
-        return;
-      }
-
+      const url = await uploadImage(kind, file);
       setEditing((prev) => {
         if (!prev) return prev;
-        return kind === 'icon'
-          ? { ...prev, icon_url: json.url }
-          : { ...prev, thumbnail_url: json.url };
+        return kind === 'icon' ? { ...prev, icon_url: url } : { ...prev, thumbnail_url: url };
       });
-    } catch {
-      setErrorMessage(`Network error while uploading ${kind} image.`);
+    } catch (err) {
+      setErrorMessage((err as Error).message);
     } finally {
       setUploadingField(null);
     }
@@ -1030,7 +1013,7 @@ export function AdminProductsClient({
                       Product Icon
                     </p>
                     <p className="theme-text-muted text-[11px]">
-                      PNG, JPG, WebP, GIF, or SVG (max 5 MB)
+                      PNG, JPG, WebP, GIF, or SVG (max 4 MB)
                     </p>
                   </div>
                   <div

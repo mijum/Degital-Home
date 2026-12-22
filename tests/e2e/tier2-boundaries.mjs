@@ -141,6 +141,22 @@ describe('Tier 2 — F2 Boundaries: Token Expiry, Tampering & Signature Integrit
     assert.equal(res.status, 401);
   });
 
+  it('T2-F2-01B: The same token is accepted when it is not expired, and refused when signed as a customer', async () => {
+    const secret = getTestSessionSecret();
+    assert.ok(adminSession?.token);
+    const { ver } = JSON.parse(Buffer.from(adminSession.token.split('.')[0], 'base64url').toString('utf8'));
+    const claims = {
+      sub: 'admin@digitalhome.local',
+      provider: 'local',
+      ver,
+      exp: Math.floor(Date.now() / 1000) + 600,
+    };
+    const statusFor = async (token) =>
+      (await request(BASE_URL, '/api/admin/products', { cookie: `dh_admin_session=${token}` })).status;
+    assert.equal(await statusFor(mintSessionToken(claims, secret)), 200);
+    assert.equal(await statusFor(mintSessionToken(claims, secret, 'customer')), 401);
+  });
+
   it('T2-F2-02: Token with exp = 0 or non-numeric string exp is rejected with 401', async () => {
     const secret = getTestSessionSecret();
     assert.ok(secret);
@@ -335,57 +351,50 @@ describe('Tier 2 — F4 Boundaries: Cookie Parsing & Edge Values', () => {
   });
 });
 
-describe('Tier 2 — F5 Boundaries: Rate Limit Exact 5-Attempt Threshold', () => {
+describe('Tier 2 — F5 Boundaries: Admin Login Waits', () => {
   const ipA = '198.51.100.102';
   const ipB = '198.51.100.103';
+  const login = (password, ip = ipA) =>
+    request(BASE_URL, '/api/admin/auth/login', {
+      method: 'POST',
+      sameOrigin: true,
+      ip,
+      body: { email: 'admin@digitalhome.local', password },
+    });
+  const wait = (seconds) => new Promise((resolve) => setTimeout(resolve, seconds * 1000 + 100));
 
-  it('T2-F5-01: Exactly 5 failed logins on fresh IP all return 401 (never 429)', async () => {
-    for (let i = 1; i <= 5; i++) {
-      const res = await request(BASE_URL, '/api/admin/auth/login', {
-        method: 'POST',
-        sameOrigin: true,
-        ip: ipA,
-        body: { email: 'admin@digitalhome.local', password: `wrong-attempt-${i}` },
-      });
-      assert.equal(res.status, 401, `Attempt ${i}/5 must be 401, got ${res.status}`);
+  it('T2-F5-01: 3 failed logins on a fresh IP all return 401, and only the 3rd starts a wait', async () => {
+    const waits = [];
+    for (let i = 1; i <= 3; i++) {
+      const res = await login(`wrong-attempt-${i}`);
+      assert.equal(res.status, 401, `Attempt ${i}/3 must be 401, got ${res.status}`);
+      waits.push(res.json.retryAfterSeconds);
     }
+    assert.deepEqual(waits, [0, 0, 2]);
   });
 
-  it('T2-F5-02: 6th attempt on same IP crosses threshold and returns 429', async () => {
-    const res = await request(BASE_URL, '/api/admin/auth/login', {
-      method: 'POST',
-      sameOrigin: true,
-      ip: ipA,
-      body: { email: 'admin@digitalhome.local', password: 'wrong-attempt-6' },
-    });
-    assert.equal(res.status, 429);
-  });
-
-  it('T2-F5-03: 429 Retry-After header is between 1 and 900 seconds', async () => {
-    const res = await request(BASE_URL, '/api/admin/auth/login', {
-      method: 'POST',
-      sameOrigin: true,
-      ip: ipA,
-      body: { email: 'admin@digitalhome.local', password: 'wrong-attempt-7' },
-    });
+  it('T2-F5-02: During the wait even the valid password gets 429, with the seconds left', async () => {
+    const res = await login(getTestAdminPassword());
     assert.equal(res.status, 429);
     const retryAfter = Number(res.headers.get('retry-after'));
-    assert.ok(Number.isFinite(retryAfter) && retryAfter >= 1 && retryAfter <= 900);
+    assert.ok(retryAfter >= 1 && retryAfter <= 2);
+    assert.equal(res.json.retryAfterSeconds, retryAfter);
   });
 
-  it('T2-F5-04: Valid password on locked IP still returns 429 while window is active', async () => {
-    const res = await request(BASE_URL, '/api/admin/auth/login', {
-      method: 'POST',
-      sameOrigin: true,
-      ip: ipA,
-      body: { email: 'admin@digitalhome.local', password: getTestAdminPassword() },
-    });
-    assert.equal(res.status, 429);
+  it('T2-F5-03: Another failure after the wait doubles it', async () => {
+    await wait(2);
+    const res = await login('wrong-attempt-4');
+    assert.equal(res.status, 401);
+    assert.equal(res.json.retryAfterSeconds, 4);
   });
 
-  it('T2-F5-05: Fresh distinct IP is unaffected while ipA is locked out', async () => {
-    const res = await loginAsAdmin(BASE_URL, { ip: ipB });
-    assert.equal(res.response.status, 200);
+  it('T2-F5-04: The owner on another IP is never made to wait', async () => {
+    assert.equal((await loginAsAdmin(BASE_URL, { ip: ipB })).response.status, 200);
+  });
+
+  it('T2-F5-05: The valid password works as soon as the wait is over', async () => {
+    await wait(4);
+    assert.equal((await login(getTestAdminPassword())).status, 200);
   });
 });
 
@@ -408,11 +417,14 @@ describe('Tier 2 — F6 Boundaries: SQL RLS Policy Boundaries', () => {
     }
   });
 
-  it('T2-F6-04: Public orders INSERT policy restricts status to pending (no arbitrary status insert)', () => {
-    const insertPolicies = canonicalSql.match(/create\s+policy[\s\S]*?on\s+(?:public\.)?orders[\s\S]*?for\s+insert[\s\S]*?;/gi) || [];
-    assert.ok(insertPolicies.length > 0, 'Expected orders INSERT policy');
-    const hasPendingCheck = insertPolicies.some((p) => /status\s*=\s*'pending'/i.test(p));
-    assert.equal(hasPendingCheck, true, 'Public orders INSERT policy must enforce status = pending');
+  it('T2-F6-04: The latest migration removes the public order insert for existing databases', () => {
+    const migration = fs.readFileSync(
+      path.join(PROJECT_ROOT, 'supabase', 'migrations', '20261222000002_orders_server_only.sql'),
+      'utf8'
+    );
+    assert.match(migration, /drop policy if exists "Public insert orders" on public\.orders;/i);
+    assert.match(migration, /revoke insert on public\.orders from anon, authenticated;/i);
+    assert.doesNotMatch(migration, /create\s+policy/i);
   });
 
   it('T2-F6-05: Canonical schema defines RLS policies across all 7 tables', () => {

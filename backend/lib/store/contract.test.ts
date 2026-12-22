@@ -357,6 +357,69 @@ function registerContractSuite(
       );
     });
 
+    it('allows a coupon once per customer, keeps its count when edited, and clears deleted customers', async (t) => {
+      if (!harness) {
+        t.skip(`${adapterLabel} environment not configured`);
+        return;
+      }
+      const { repo, adminToken } = harness;
+      const ctx = { authToken: adminToken };
+      const tag = randomUUID().slice(0, 8);
+      const customerId = `cus_once_${tag}`;
+      const coupon: Coupon = {
+        id: `cpn_once_${tag}`,
+        code: `ONCE_${tag.toUpperCase()}`,
+        discount_type: 'fixed_bdt',
+        discount_value: 100,
+        min_order_bdt: 200,
+        max_uses: 10,
+        is_active: true,
+        created_at: new Date().toISOString(),
+      };
+      createdCouponIds.push(coupon.id);
+      await repo.upsertCoupon(coupon, ctx);
+
+      const orderWithCoupon = (suffix: string, id = customerId) =>
+        repo.createOrder(makeTestOrder(`once${suffix}_${tag}`), {
+          customerId: id,
+          couponCode: coupon.code,
+          subtotalBdt: 500,
+        });
+
+      // Sent at the same moment, still only one gets the discount
+      const attempts = await Promise.allSettled([1, 2, 3].map((n) => orderWithCoupon(String(n))));
+      const accepted = attempts.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+      const refused = attempts.filter(
+        (r) =>
+          r.status === 'rejected' &&
+          r.reason instanceof CmsRepositoryError &&
+          r.reason.code === 'COUPON_ALREADY_USED'
+      );
+      assert.equal(accepted.length, 1);
+      assert.equal(refused.length, 2);
+      assert.equal(accepted[0].coupon_code, coupon.code);
+      assert.equal((await orderWithCoupon('4', `cus_other_${tag}`)).total_bdt, 400);
+
+      // The admin form does not send the count
+      await repo.upsertCoupon({ ...coupon, discount_value: 90 }, ctx);
+      assert.equal((await repo.findActiveCouponByCode(coupon.code))?.used_count, 2);
+
+      await repo.updateOrder(accepted[0].id, { status: 'cancelled' }, ctx);
+      assert.equal((await orderWithCoupon('5')).total_bdt, 410, 'A cancelled order frees the coupon');
+
+      await repo.clearCustomerFromOrders(customerId);
+      assert.deepEqual(await repo.listCustomerOrders({ customerId }), []);
+      const kept = (await repo.readAdminSnapshot(ctx)).orders.filter((o) => o.coupon_code === coupon.code);
+      assert.equal(kept.length, 3);
+      const cleared = kept.filter((o) => o.customer_name === 'Deleted customer');
+      assert.equal(cleared.length, 2);
+      for (const order of cleared) {
+        assert.equal(order.customer_email + order.whatsapp_number + order.sender_number, '');
+        assert.equal(order.customer_id, undefined);
+        assert.ok(order.transaction_id && order.total_bdt);
+      }
+    });
+
     it('strictly isolates customer order lookups by customer_id and strips admin_note', async (t) => {
       if (!harness) {
         t.skip(`${adapterLabel} environment not configured`);

@@ -1,0 +1,31 @@
+[Unit]
+Description=Digital Home shop
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=digitalhome
+WorkingDirectory=/opt/digital-home/current
+EnvironmentFile=/etc/digital-home.env
+Environment=NODE_ENV=production HOSTNAME=0.0.0.0
+# Keeps the image library from holding on to freed memory
+Environment=MALLOC_ARENA_MAX=2
+# Measured: about 190 MB with 5 pages loading at once, about 300 MB with 20. Do not lower the 192: with 128,
+# the shop crashes under that load.
+ExecStart=/opt/digital-home/node --max-old-space-size=192 --max-semi-space-size=4 --import ./server/guard.mjs server.js
+Restart=always
+RestartSec=3
+# About 330 of the server's 512 MB are free. If the shop ever needs more than this, it is restarted
+# instead of freezing the whole server. On a bigger server, raise this and --max-old-space-size.
+MemoryMax=320M
+
+# The program files belong to root; the shop can write only to its own cache. Options that need mount
+# namespaces (ProtectSystem, PrivateTmp) are left out: they fail on many container-based servers.
+NoNewPrivileges=true
+CapabilityBoundingSet=
+RestrictSUIDSGID=true
+LockPersonality=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

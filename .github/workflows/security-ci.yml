@@ -112,9 +112,11 @@ jobs:
           backend/lib/store/contract.test.ts
           backend/lib/phase6-pentest.test.ts
           backend/lib/security.test.ts
+          backend/lib/schemas/runway.test.ts
           backend/services/order-and-activity.test.ts
           src/lib/review-stats.test.ts
           src/lib/liquid-glass.test.ts
+          deploy/deploy.test.mjs
 
       - name: Production Build & Bundle Secret Leak Scan
         env:

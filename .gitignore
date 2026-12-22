@@ -58,3 +58,9 @@ backend/data/*.tmp
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# security audit notes: list open weaknesses, never publish
+/AUDIT.md
+
+# project archives can contain customer data from backend/data
+*.zip

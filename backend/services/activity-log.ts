@@ -104,7 +104,7 @@ export async function readActivityLog(
 ): Promise<{ events: AuditEventRecord[]; valid: boolean; brokenAtIndex?: number }> {
   let raw = '';
   try {
-    raw = await fs.readFile(filePath, 'utf8');
+    raw = await fs.readFile(/* turbopackIgnore: true */ filePath, 'utf8');
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
   }
@@ -152,10 +152,13 @@ export function savedAs(before: object | null | undefined): 'INSERT' | 'UPDATE' 
   return before === null ? 'INSERT' : 'UPDATE';
 }
 
-/** Records one successful admin change. Call it after the change was saved. */
+/**
+ * Records one successful admin change; call it after the change was saved. Logins and password changes
+ * go through `recordAuthEvent` (auth-log.ts).
+ */
 export async function recordAdminActivity(
   request: Request,
-  session: AdminSessionPayload,
+  session: Pick<AdminSessionPayload, 'sub'>,
   activity: AdminActivity
 ): Promise<void> {
   try {

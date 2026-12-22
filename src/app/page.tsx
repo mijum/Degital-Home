@@ -44,7 +44,9 @@ async function HomeContent() {
         siteSettings={siteSettings}
         reviewStats={getReviewStats(reviews)}
       />
-      <BundleRunway products={products} />
+      {siteSettings.bundle_runway?.enabled !== false && (
+        <BundleRunway products={products} config={siteSettings.bundle_runway} />
+      )}
       {siteSettings.show_why_choose_us !== false && (
         <WhyChooseUs siteSettings={siteSettings} />
       )}
@@ -73,7 +75,8 @@ function HomeFallback() {
         }}
       />
       <HeroSection />
-      <BundleRunway />
+      {/* Bundle Runway: only its space, so edited or hidden setups never flash the default ones */}
+      <div aria-hidden="true" className="h-[860px]" />
       <WhyChooseUs />
       <HowItWorks />
       <CustomerReviews />

@@ -202,6 +202,7 @@ export function getAllowedHostsForEnv(
     env.APP_URL,
     env.NEXT_PUBLIC_APP_URL,
     env.VERCEL_URL ? `https://${env.VERCEL_URL}` : undefined,
+    env.VERCEL_BRANCH_URL ? `https://${env.VERCEL_BRANCH_URL}` : undefined,
     env.VERCEL_PROJECT_PRODUCTION_URL
       ? `https://${env.VERCEL_PROJECT_PRODUCTION_URL}`
       : undefined,

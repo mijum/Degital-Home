@@ -7,7 +7,6 @@ import {
   ArrowRight,
   CheckCircle2,
   Home,
-  KeyRound,
   LogOut,
   PackageCheck,
   ShoppingBag,
@@ -17,9 +16,11 @@ import {
   CheckoutAuthGate,
   type AuthenticatedCustomer,
 } from '@/components/checkout/CheckoutAuthGate';
+import { AccountSecurity } from '@/components/account/AccountSecurity';
 import { GlassCard } from '@/components/ui/GlassCard';
 import { useCart } from '@/context/CartContext';
 import { formatBDT } from '@/data/products';
+import { getAuthErrorMessage } from '@/lib/auth-messages';
 
 interface CustomerOrderSummary {
   id: string;
@@ -43,8 +44,6 @@ export function AccountPageClient() {
     text: string;
   } | null>(null);
   const [showRecoveryForm, setShowRecoveryForm] = useState(false);
-  const [newPassword, setNewPassword] = useState('');
-  const [updatingPassword, setUpdatingPassword] = useState(false);
 
   const loadOrders = useCallback(async () => {
     setLoadingOrders(true);
@@ -87,14 +86,14 @@ export function AccountPageClient() {
             setShowRecoveryForm(true);
             setStatusBanner({
               type: 'success',
-              text: 'Identity verified. Set your new password below.',
+              text: 'Set your new password below.',
             });
           } else {
             const authErr = params.get('auth_error');
             if (authErr) {
               setStatusBanner({
                 type: 'error',
-                text: authErr.slice(0, 180),
+                text: getAuthErrorMessage(authErr),
               });
             }
           }
@@ -117,8 +116,13 @@ export function AccountPageClient() {
     };
   }, [loadOrders]);
 
-  const handleSignOut = async () => {
-    await fetch('/api/auth/logout', { method: 'POST' }).catch(() => undefined);
+  const showMessage = (type: 'success' | 'error', text: string) => {
+    setStatusBanner({ type, text });
+    // The banner is at the top of the page, the forms are at the bottom
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const clearSession = () => {
     setUser(null);
     setOrders([]);
     setShowRecoveryForm(false);
@@ -126,42 +130,9 @@ export function AccountPageClient() {
     window.dispatchEvent(new Event('digital-home-auth-updated'));
   };
 
-  const handleUpdatePassword = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    if (updatingPassword) return;
-    setUpdatingPassword(true);
-    setStatusBanner(null);
-    try {
-      const res = await fetch('/api/auth/password', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password: newPassword }),
-      });
-      const payload = (await res.json().catch(() => null)) as {
-        ok?: boolean;
-        error?: string;
-      } | null;
-      if (!res.ok || !payload?.ok) {
-        setStatusBanner({
-          type: 'error',
-          text: payload?.error || 'Could not update password.',
-        });
-        return;
-      }
-      setShowRecoveryForm(false);
-      setNewPassword('');
-      setStatusBanner({
-        type: 'success',
-        text: 'Your password has been updated successfully.',
-      });
-    } catch {
-      setStatusBanner({
-        type: 'error',
-        text: 'Network error while updating password.',
-      });
-    } finally {
-      setUpdatingPassword(false);
-    }
+  const handleSignOut = async () => {
+    await fetch('/api/auth/logout', { method: 'POST' }).catch(() => undefined);
+    clearSession();
   };
 
   return (
@@ -256,44 +227,6 @@ export function AccountPageClient() {
                 </div>
               </div>
 
-              {/* Password Recovery Reset Form (when arriving via Reset Password email) */}
-              {showRecoveryForm && (
-                <form
-                  onSubmit={handleUpdatePassword}
-                  className="glass-inset space-y-3 rounded-2xl p-4"
-                >
-                  <div className="flex items-center gap-2">
-                    <KeyRound
-                      className="h-4 w-4 text-indigo-500"
-                      aria-hidden="true"
-                    />
-                    <h2 className="theme-text-primary text-xs font-extrabold uppercase tracking-wider">
-                      Set New Password
-                    </h2>
-                  </div>
-                  <div className="flex flex-col gap-2.5 sm:flex-row">
-                    <input
-                      type="password"
-                      required
-                      minLength={8}
-                      maxLength={128}
-                      autoComplete="new-password"
-                      value={newPassword}
-                      onChange={(e) => setNewPassword(e.target.value)}
-                      placeholder="Enter new password (8+ chars)"
-                      className="glass-sm theme-text-primary min-h-11 flex-1 rounded-xl px-3.5 text-sm font-medium placeholder:text-slate-400"
-                    />
-                    <button
-                      type="submit"
-                      disabled={updatingPassword}
-                      className="brand-cta min-h-11 rounded-full px-5 text-xs font-bold text-white disabled:opacity-70"
-                    >
-                      {updatingPassword ? 'Updating...' : 'Update Password'}
-                    </button>
-                  </div>
-                </form>
-              )}
-
               {/* Order History */}
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
@@ -365,6 +298,16 @@ export function AccountPageClient() {
                   </ul>
                 )}
               </div>
+
+              <AccountSecurity
+                recovery={showRecoveryForm}
+                onRecoveryEnd={() => setShowRecoveryForm(false)}
+                onMessage={showMessage}
+                onDeleted={() => {
+                  clearSession();
+                  showMessage('success', 'Your account has been deleted.');
+                }}
+              />
             </div>
           )}
         </div>

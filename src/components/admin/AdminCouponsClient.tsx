@@ -30,6 +30,7 @@ export function AdminCouponsClient({
   const [discountValue, setDiscountValue] = useState<number>(10);
   const [minOrderBdt, setMinOrderBdt] = useState<number>(300);
   const [expiresAt, setExpiresAt] = useState('');
+  const [maxUses, setMaxUses] = useState('');
   const [isActive, setIsActive] = useState(true);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState('');
@@ -42,6 +43,7 @@ export function AdminCouponsClient({
     setDiscountValue(10);
     setMinOrderBdt(300);
     setExpiresAt('');
+    setMaxUses('');
     setIsActive(true);
   };
 
@@ -61,6 +63,7 @@ export function AdminCouponsClient({
           discount_value: Number(discountValue),
           min_order_bdt: Number(minOrderBdt) || 0,
           expires_at: expiresAt.trim() || undefined,
+          max_uses: maxUses ? Number(maxUses) : undefined,
           is_active: isActive,
         }),
       });
@@ -284,6 +287,29 @@ export function AdminCouponsClient({
             </div>
           </div>
 
+          <div>
+            <label
+              htmlFor="cpn-max-uses"
+              className="theme-text-primary block text-xs font-bold"
+            >
+              Total Uses Allowed
+            </label>
+            <input
+              id="cpn-max-uses"
+              type="number"
+              min={1}
+              max={1000000}
+              step={1}
+              value={maxUses}
+              onChange={(e) => setMaxUses(e.target.value)}
+              placeholder="No limit"
+              className="glass-inset theme-text-primary mt-1 h-10 w-full rounded-xl px-3 text-xs font-bold"
+            />
+            <p className="theme-text-muted mt-1 text-[11px] font-medium">
+              Across all customers. Each customer can use a code once.
+            </p>
+          </div>
+
           <label className="theme-text-primary flex items-center gap-2 text-xs font-bold">
             <input
               type="checkbox"
@@ -349,6 +375,7 @@ export function AdminCouponsClient({
                 <p className="theme-text-muted text-xs font-medium">
                   Min order: {formatBDT(cpn.min_order_bdt)}
                   {cpn.expires_at ? ` · Expires ${cpn.expires_at}` : ' · No expiry'}
+                  {` · Used ${cpn.used_count ?? 0}${cpn.max_uses ? ` of ${cpn.max_uses}` : ''}`}
                 </p>
               </div>
 
@@ -363,6 +390,7 @@ export function AdminCouponsClient({
                     setDiscountValue(cpn.discount_value);
                     setMinOrderBdt(cpn.min_order_bdt);
                     setExpiresAt(cpn.expires_at ?? '');
+                    setMaxUses(cpn.max_uses ? String(cpn.max_uses) : '');
                     setIsActive(cpn.is_active);
                   }}
                   className="glass-pill theme-text-primary flex h-8 w-8 items-center justify-center rounded-full"

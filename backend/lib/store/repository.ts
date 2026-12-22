@@ -27,6 +27,7 @@ export type CmsErrorCode =
   | 'NOT_FOUND'
   | 'CONFLICT'
   | 'COUPON_EXHAUSTED'
+  | 'COUPON_ALREADY_USED'
   | 'COUPON_INVALID'
   | 'UNAUTHORIZED'
   | 'FORBIDDEN'
@@ -40,6 +41,7 @@ function defaultStatusForCode(code: CmsErrorCode): number {
       return 404;
     case 'CONFLICT':
     case 'COUPON_EXHAUSTED':
+    case 'COUPON_ALREADY_USED':
       return 409;
     case 'COUPON_INVALID':
     case 'VALIDATION_ERROR':
@@ -84,7 +86,6 @@ export interface CustomerOrderQuery {
 
 export interface CreateOrderOptions {
   customerId?: string;
-  customerAccessToken?: string;
   couponCode?: string;
   subtotalBdt?: number;
 }
@@ -123,6 +124,8 @@ export interface CmsRepository {
     query: CustomerOrderQuery
   ): Promise<Order | null>;
   listCustomerOrders(query: CustomerOrderQuery): Promise<Order[]>;
+  /** For account deletion: keeps the sale, drops who bought it. */
+  clearCustomerFromOrders(customerId: string): Promise<void>;
   updateOrder(
     id: string,
     patch: { status?: OrderStatus; admin_note?: string },
@@ -242,6 +245,16 @@ export function calculateCouponDiscount(
 
   return Math.max(0, Math.min(subtotalBdt - 1, rawDiscount));
 }
+
+/** What replaces the personal details on an order when its customer deletes their account. */
+export const CLEARED_CUSTOMER_FIELDS = {
+  customer_name: 'Deleted customer',
+  customer_email: '',
+  whatsapp_number: '',
+  sender_number: '',
+} as const;
+
+export const COUPON_ALREADY_USED_MESSAGE = 'You have already used this coupon.';
 
 export function matchesCustomerOrderOwner(
   order: Order,

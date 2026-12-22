@@ -113,7 +113,7 @@ describe('Tier 3 — Pairwise Combinations: Rate-Limit IP Isolation & Reset', ()
   it('T3-06: IP A rate-limited (429) while IP B succeeds (200) concurrently', async () => {
     const ipA = '198.51.100.120';
     const ipB = '198.51.100.121';
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 3; i++) {
       await request(BASE_URL, '/api/admin/auth/login', {
         method: 'POST',
         sameOrigin: true,
@@ -135,7 +135,7 @@ describe('Tier 3 — Pairwise Combinations: Rate-Limit IP Isolation & Reset', ()
 
   it('T3-07: Valid login on IP C clears prior failures so subsequent failures start fresh', async () => {
     const ipC = '198.51.100.122';
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 2; i++) {
       const r = await request(BASE_URL, '/api/admin/auth/login', {
         method: 'POST',
         sameOrigin: true,
@@ -148,8 +148,8 @@ describe('Tier 3 — Pairwise Combinations: Rate-Limit IP Isolation & Reset', ()
     const ok = await loginAsAdmin(BASE_URL, { ip: ipC });
     assert.equal(ok.response.status, 200);
 
-    // If failures were cleared on success, 4 more failures must all be 401 (not 429)
-    for (let i = 0; i < 4; i++) {
+    // Counting starts anew after a success: 2 more failures still cause no wait
+    for (let i = 0; i < 2; i++) {
       const r = await request(BASE_URL, '/api/admin/auth/login', {
         method: 'POST',
         sameOrigin: true,
@@ -157,6 +157,7 @@ describe('Tier 3 — Pairwise Combinations: Rate-Limit IP Isolation & Reset', ()
         body: { email: 'admin@digitalhome.local', password: `bad-after-${i}` },
       });
       assert.equal(r.status, 401, `Post-reset failure ${i + 1} should be 401, got ${r.status}`);
+      assert.equal(r.json.retryAfterSeconds, 0);
     }
   });
 });
@@ -561,6 +562,257 @@ describe('Tier 3 — Pairwise Combinations: Multi-Vector Injection & Cross-Layer
     assert.equal(loginPage.status, 200);
     for (const secret of secrets) {
       assert.equal(loginPage.text.includes(secret), false);
+    }
+  });
+});
+
+describe('Tier 3 — Pairwise Combinations: Customer Accounts x Admin, Sessions, Passwords & Coupons', () => {
+  const CUSTOMERS_PATH = path.join(PROJECT_ROOT, 'backend', 'data', 'customers.json');
+  const PASSWORD = 'BuyerPass2026!';
+  let storeBefore = null;
+  let customersBefore = null;
+  let visitor = 0;
+
+  before(() => {
+    storeBefore = captureStoreSnapshot();
+    customersBefore = fs.existsSync(CUSTOMERS_PATH) ? fs.readFileSync(CUSTOMERS_PATH) : null;
+  });
+
+  after(() => {
+    restoreStoreSnapshot(storeBefore);
+    if (customersBefore) fs.writeFileSync(CUSTOMERS_PATH, customersBefore);
+    else fs.rmSync(CUSTOMERS_PATH, { force: true });
+  });
+
+  // Every call comes from another address, as an attacker with many addresses would do it
+  const call = (route, { method = 'POST', body, cookie } = {}) => {
+    visitor += 1;
+    return request(BASE_URL, route, {
+      method,
+      sameOrigin: true,
+      ip: `198.18.${Math.floor(visitor / 250)}.${(visitor % 250) + 1}`,
+      ...(cookie ? { cookie } : {}),
+      ...(body ? { body } : {}),
+    });
+  };
+  const cookieOf = (res) => {
+    const found = res.setCookies.find((c) => c.name === 'dh_customer_session' && c.value);
+    return found ? `${found.name}=${found.value}` : '';
+  };
+  const newCustomer = async (label) => {
+    const email = `e2e-${label}-${process.pid}${Date.now()}@example.com`;
+    const res = await call('/api/auth/signup', {
+      body: { full_name: 'Account Buyer', email, password: PASSWORD, whatsapp_number: '01712345678' },
+    });
+    assert.equal(res.status, 201, res.text);
+    assert.ok(cookieOf(res));
+    return { email, id: res.json.user.id, cookie: cookieOf(res) };
+  };
+  const signedIn = async (cookie) =>
+    (await call('/api/auth/me', { method: 'GET', cookie })).json?.authenticated === true;
+  const order = (cookie, over = {}) => {
+    const product = readStoreJsonSafe().products[0];
+    return call('/api/orders', {
+      cookie,
+      body: {
+        customer_name: 'Account Buyer',
+        whatsapp_number: '01712345678',
+        payment_method: 'bkash',
+        sender_number: '01787654321',
+        transaction_id: `E2E${process.pid}${Date.now()}${visitor}`.slice(0, 24),
+        items: [{ product_id: product.id, variant_id: product.variants[0].id, quantity: 1 }],
+        ...over,
+      },
+    });
+  };
+
+  it('T3-21: A customer login never opens the admin', async () => {
+    const { cookie } = await newCustomer('admin');
+    const token = cookie.split('=')[1];
+    for (const name of ['dh_admin_session', '__Host-dh_admin_session']) {
+      for (const route of ['/api/admin/products', '/api/admin/orders', '/api/admin/backup', '/api/admin/settings']) {
+        const res = await call(route, { method: 'GET', cookie: `${name}=${token}` });
+        assert.ok([401, 405].includes(res.status), `${name} on ${route}: ${res.status}`);
+      }
+      const page = await call('/admin/orders', { method: 'GET', cookie: `${name}=${token}` });
+      assert.ok([302, 307].includes(page.status), `Expected a redirect to login, got ${page.status}`);
+      const save = await call('/api/admin/coupons', {
+        cookie: `${name}=${token}`,
+        body: { code: 'HACKED', discount_type: 'percent', discount_value: 90, min_order_bdt: 0, is_active: true },
+      });
+      assert.equal(save.status, 401);
+    }
+  });
+
+  it('T3-22: Signing out ends the session on the server, also for a copied cookie', async () => {
+    const buyer = await newCustomer('logout');
+    const otherDevice = cookieOf(await call('/api/auth/login', { body: { email: buyer.email, password: PASSWORD } }));
+    assert.equal(await signedIn(buyer.cookie), true);
+    assert.equal((await call('/api/auth/logout', { cookie: buyer.cookie })).status, 200);
+    assert.equal(await signedIn(buyer.cookie), false);
+    assert.equal(await signedIn(otherDevice), true, 'Other devices stay signed in');
+  });
+
+  it('T3-23: Changing the password needs the current one and signs out other devices', async () => {
+    const buyer = await newCustomer('password');
+    const thief = cookieOf(await call('/api/auth/login', { body: { email: buyer.email, password: PASSWORD } }));
+    const change = (body) => call('/api/auth/password', { cookie: buyer.cookie, body });
+
+    assert.equal((await change({ password: 'NewBuyerPass2026!' })).status, 400);
+    assert.equal((await change({ password: 'NewBuyerPass2026!', current_password: 'wrong-one' })).status, 400);
+    assert.equal((await change({ password: '12345678', current_password: PASSWORD })).status, 400);
+    assert.equal(await signedIn(thief), true);
+
+    const changed = await change({ password: 'NewBuyerPass2026!', current_password: PASSWORD });
+    assert.equal(changed.status, 200);
+    assert.equal(await signedIn(cookieOf(changed)), true, 'This device stays signed in');
+    assert.equal(await signedIn(thief), false);
+    assert.equal(await signedIn(buyer.cookie), false);
+    const login = (password) => call('/api/auth/login', { body: { email: buyer.email, password } });
+    assert.equal((await login(PASSWORD)).status, 401);
+    assert.equal((await login('NewBuyerPass2026!')).status, 200);
+  });
+
+  it('T3-24: Guessing one account is stopped even when every guess comes from a new address', async () => {
+    const buyer = await newCustomer('guess');
+    const login = (password) => call('/api/auth/login', { body: { email: buyer.email, password } });
+    for (let i = 0; i < 3; i++) assert.equal((await login(`wrong-guess-${i}`)).status, 401);
+    const more = await Promise.all(Array.from({ length: 10 }, (_, i) => login(`more-guesses-${i}`)));
+    assert.deepEqual([...new Set(more.map((r) => r.status))], [429], 'No further guess is checked');
+    assert.equal((await login(PASSWORD)).status, 429, 'Also with the right password, until the short wait is over');
+    const other = await newCustomer('bystander');
+    assert.equal((await call('/api/auth/login', { body: { email: other.email, password: PASSWORD } })).status, 200);
+  });
+
+  it('T3-25: Sign-up and reset do not reveal accounts, and weak passwords are refused', async () => {
+    const buyer = await newCustomer('exists');
+    const signup = (over) =>
+      call('/api/auth/signup', { body: { full_name: 'Someone', email: buyer.email, password: PASSWORD, ...over } });
+    const taken = await signup({});
+    assert.equal(taken.status, 400);
+    assert.doesNotMatch(taken.text, /already exists/i);
+    for (const password of ['12345678', 'password123']) {
+      assert.equal((await signup({ email: `weak-${Date.now()}@example.com`, password })).status, 400);
+    }
+    const reset = (email) => call('/api/auth/forgot-password', { body: { email } });
+    const known = await reset(buyer.email);
+    const unknown = await reset('nobody-here@example.com');
+    assert.equal(known.status, 200);
+    assert.deepEqual(known.json, unknown.json);
+  });
+
+  it('T3-26: Deleting an account needs the password, waits for open orders and clears personal details', async () => {
+    assert.ok(adminSession, 'Admin login required');
+    const buyer = await newCustomer('delete');
+    const placed = await order(buyer.cookie);
+    assert.equal(placed.status, 201, placed.text);
+    const remove = (body) => call('/api/auth/account', { method: 'DELETE', cookie: buyer.cookie, body });
+
+    assert.equal((await call('/api/auth/account', { method: 'DELETE', body: { current_password: PASSWORD } })).status, 401);
+    assert.equal((await remove({})).status, 400);
+    assert.equal((await remove({ current_password: 'wrong-one' })).status, 400);
+    assert.equal((await remove({ current_password: PASSWORD })).status, 409);
+
+    const saved = () => readStoreJsonSafe().orders.find((o) => o.id === placed.json.orderId);
+    assert.equal(saved().customer_id, buyer.id);
+    const delivered = await request(BASE_URL, `/api/admin/orders/${placed.json.orderId}`, {
+      method: 'PATCH',
+      sameOrigin: true,
+      cookie: adminSession.cookieHeader,
+      body: { status: 'delivered' },
+    });
+    assert.equal(delivered.status, 200);
+
+    assert.equal((await remove({ current_password: PASSWORD })).status, 200);
+    assert.equal(await signedIn(buyer.cookie), false);
+    assert.equal((await call('/api/auth/login', { body: { email: buyer.email, password: PASSWORD } })).status, 401);
+    assert.doesNotMatch(fs.readFileSync(CUSTOMERS_PATH, 'utf8'), new RegExp(buyer.email));
+    const kept = saved();
+    assert.equal(kept.customer_name, 'Deleted customer');
+    assert.equal(`${kept.customer_email}${kept.whatsapp_number}${kept.sender_number}`, '');
+    assert.equal(kept.customer_id, undefined);
+    assert.equal(kept.total_bdt, placed.json.totalBdt);
+  });
+
+  it('T3-27: A coupon works once per customer', async () => {
+    assert.ok(adminSession, 'Admin login required');
+    const code = `ONCE${process.pid}`;
+    const created = await request(BASE_URL, '/api/admin/coupons', {
+      method: 'POST',
+      sameOrigin: true,
+      cookie: adminSession.cookieHeader,
+      body: { code, discount_type: 'percent', discount_value: 10, min_order_bdt: 0, max_uses: 50, is_active: true },
+    });
+    assert.equal(created.status, 200, created.text);
+    const buyer = await newCustomer('coupon');
+    const first = await order(buyer.cookie, { coupon_code: code });
+    assert.equal(first.status, 201, first.text);
+    const second = await order(buyer.cookie, { coupon_code: code });
+    assert.equal(second.status, 409, second.text);
+    assert.match(second.json.error, /already used this coupon/i);
+    const saved = readStoreJsonSafe().orders.filter((o) => o.customer_id === buyer.id);
+    assert.deepEqual(saved.map((o) => o.coupon_code), [code]);
+  });
+
+  it('T3-28: Admin logins and failed tries are in the activity log, without what was typed', async (t) => {
+    const logPath = process.env.AUDIT_LOG_PATH;
+    if (!logPath) return t.skip('The server under test does not share its activity log path.');
+    const typed = `typed-${Date.now()}@example.com`;
+    await call('/api/admin/auth/login', { body: { email: typed, password: 'definitely-wrong-1' } });
+    assert.equal((await loginAsAdmin(BASE_URL, { ip: '198.51.100.31', email: typed })).response.status, 200);
+    const log = fs.readFileSync(logPath, 'utf8');
+    const events = log.split('\n').filter(Boolean).map((line) => JSON.parse(line)).slice(-2);
+    assert.deepEqual(events.map((e) => e.action), ['LOGIN_FAILED', 'LOGIN']);
+    assert.equal(events[1].actor_id, 'admin@digitalhome.local');
+    assert.doesNotMatch(log, new RegExp(`${typed}|definitely-wrong-1`));
+  });
+
+  it('T3-30: Wrong customer logins lead to short waits, never to a long lockout', async () => {
+    const buyer = await newCustomer('waits');
+    const { email } = buyer;
+    const password = PASSWORD;
+    const login = (pass, ip) =>
+      request(BASE_URL, '/api/auth/login', {
+        method: 'POST',
+        sameOrigin: true,
+        ip,
+        body: { email, password: pass },
+      });
+    // Each guess from another address: the third one makes the account wait 2 seconds
+    const guesses = [];
+    for (let i = 1; i <= 3; i++) guesses.push(await login('wrong-guess-1', `198.51.100.${200 + i}`));
+    assert.deepEqual(guesses.map((r) => r.status), [401, 401, 401]);
+    assert.deepEqual(guesses.map((r) => r.json.retryAfterSeconds), [0, 0, 2]);
+    const early = await login(password, '198.51.100.210');
+    assert.equal(early.status, 429);
+    assert.ok(Number(early.headers.get('retry-after')) <= 2);
+    await new Promise((resolve) => setTimeout(resolve, 2100));
+    const owner = await login(password, '198.51.100.211');
+    assert.equal(owner.status, 200, owner.text);
+    // The successful login has cleared the failures
+    assert.equal((await login('wrong-guess-1', '198.51.100.212')).json.retryAfterSeconds, 0);
+  });
+
+  it('T3-31: "Forgot password" answers the same for known, unknown and overused emails', async () => {
+    const buyer = await newCustomer('forgot');
+    const answers = new Set();
+    for (const [i, email] of [buyer.email, buyer.email, buyer.email, buyer.email, 'nobody@example.com'].entries()) {
+      const res = await request(BASE_URL, '/api/auth/forgot-password', {
+        method: 'POST',
+        sameOrigin: true,
+        ip: `198.51.100.${220 + i}`,
+        body: { email },
+      });
+      answers.add(`${res.status} ${res.text}`);
+    }
+    assert.equal(answers.size, 1, [...answers].join('\n'));
+  });
+
+  it('T3-29: The legal pages exist and are linked from every page', async () => {
+    const home = await call('/', { method: 'GET' });
+    for (const route of ['/privacy', '/terms', '/refunds']) {
+      assert.equal((await call(route, { method: 'GET' })).status, 200);
+      assert.ok(home.text.includes(`href="${route}"`), `${route} is not linked on the home page`);
     }
   });
 });

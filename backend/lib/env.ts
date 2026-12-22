@@ -128,6 +128,26 @@ export function getPasswordPolicyError(password: string): string | null {
   return null;
 }
 
+/** Rules for customers: length first, and none of the passwords every guessing list starts with. */
+export function getCustomerPasswordError(password: string, email = ''): string | null {
+  if (password.length < 8 || password.length > 128) {
+    return 'Password must be between 8 and 128 characters.';
+  }
+  const lower = password.trim().toLowerCase();
+  const mailbox = email.trim().toLowerCase().split('@')[0];
+  if (
+    WEAK_PASSWORDS.has(lower) ||
+    PREDICTABLE_PASSWORD_REGEX.test(lower) ||
+    /^(.{1,4})\1+$/.test(lower) ||
+    /^(?:iloveyou|bangladesh|abcd1234|1q2w3e4r|football|cricket|sunshine|princess)\d*$/.test(lower) ||
+    (lower.length < 12 && SEQUENTIAL_RUNS.some((run) => lower.includes(run))) ||
+    (mailbox.length >= 4 && lower.startsWith(mailbox))
+  ) {
+    return 'This password is too easy to guess. Please choose a different one.';
+  }
+  return null;
+}
+
 export function isWeakPasswordLiteral(password: string): boolean {
   return getPasswordPolicyError(password) !== null;
 }
@@ -382,7 +402,32 @@ export function validateProductionEnv(
 
   if (config.supabase.enabled && !config.supabase.serviceRoleKey) {
     warnings.push(
-      'SUPABASE_SERVICE_ROLE_KEY is unset; public coupon validation during checkout requires the service-role key on the server.'
+      'SUPABASE_SERVICE_ROLE_KEY is unset: customers cannot place orders, use coupons, see their orders or delete their account, picture uploads fail, and login limits are counted per server instance until it is set on the server.'
+    );
+  }
+
+  const turnstileKeys = [envMap.NEXT_PUBLIC_TURNSTILE_SITE_KEY, envMap.TURNSTILE_SECRET_KEY].filter(
+    (key) => key?.trim()
+  ).length;
+  if (turnstileKeys === 0) {
+    warnings.push(
+      'Turnstile keys are unset: sign-up has no bot check, admin login guesses from many addresses are only slowed down per address, and a stranger who keeps guessing can make a customer wait up to 10 seconds between logins.'
+    );
+  } else if (turnstileKeys === 1) {
+    warnings.push(
+      'Only one of NEXT_PUBLIC_TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY is set: every bot check fails, so nobody can sign up, and logins are refused after 3 failures.'
+    );
+  }
+
+  // Vercel replaces X-Forwarded-For with the single address it saw
+  if (envMap.VERCEL && (envMap.TRUSTED_PROXY_HOPS || '1').trim() !== '1') {
+    warnings.push('TRUSTED_PROXY_HOPS must be 1 on Vercel.');
+  }
+
+  const { serviceRoleKey } = config.supabase;
+  if (config.supabase.enabled && serviceRoleKey && !serviceRoleKey.startsWith('sb_secret_')) {
+    warnings.push(
+      'SUPABASE_SERVICE_ROLE_KEY is an old key: Supabase cannot be told the visitors\' addresses, so all visitors share its login limit and a stranger can use it up. Use a sb_secret_... key and turn on IP address forwarding (Authentication > Rate Limits).'
     );
   }
 
@@ -403,5 +448,6 @@ export function assertProductionEnvReady(
       `Invalid production configuration: ${report.errors.join(' ')}`
     );
   }
+  for (const warning of report.warnings) console.warn('[DigitalHome:config]', warning);
   return report.config;
 }

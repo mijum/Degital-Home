@@ -32,6 +32,7 @@ import {
   resolveActiveTheme,
   slugifyThemeId,
 } from '@/lib/themes';
+import { uploadImage } from '@/lib/image-upload';
 import type {
   SiteSettings,
   StorefrontThemeBaseMode,
@@ -547,25 +548,11 @@ export function AdminAppearanceClient({
     setUploading(target);
     setError('');
     try {
-      const formData = new FormData();
-      formData.append('kind', 'icon');
-      formData.append('file', file);
-      const res = await fetch('/api/admin/upload', {
-        method: 'POST',
-        body: formData,
-      });
-      const json = (await res.json().catch(() => ({}))) as {
-        url?: string;
-        error?: string;
-      };
-      if (!res.ok || !json.url) {
-        setError(json.error || 'Upload failed.');
-        return;
-      }
-      if (target === 'logo') setLogoUrl(json.url);
-      else setFaviconUrl(json.url);
-    } catch {
-      setError('Network error uploading brand asset.');
+      const url = await uploadImage('icon', file);
+      if (target === 'logo') setLogoUrl(url);
+      else setFaviconUrl(url);
+    } catch (err) {
+      setError((err as Error).message);
     } finally {
       setUploading(null);
     }

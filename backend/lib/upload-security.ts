@@ -1,18 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { promises as fs } from 'node:fs';
-import path from 'node:path';
 import { NextResponse } from 'next/server';
+import { MAX_UPLOAD_BYTES, UPLOAD_TOO_LARGE_MESSAGE } from '@/lib/image-upload';
 import { verifySameOrigin } from './csrf';
+import { logRedactedError } from './logger';
+import { saveUpload } from './media-storage';
 import { consumeRateLimit, extractClientIp } from './rate-limit';
 import { requireAdminSession } from './admin-session';
-
-export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MB strict ceiling
-export const UPLOADS_DIR = path.resolve(
-  process.cwd(),
-  'backend',
-  'data',
-  'uploads'
-);
 
 export type AllowedUploadExt = 'png' | 'jpg' | 'webp' | 'gif' | 'svg';
 
@@ -304,23 +297,6 @@ export function detectAndVerifyImageBytes(
   };
 }
 
-export function resolveContainedUploadPath(filename: string): string | null {
-  if (!/^[a-zA-Z0-9_-]{1,90}\.(png|jpg|webp|gif|svg)$/.test(filename)) {
-    return null;
-  }
-  const resolved = path.resolve(UPLOADS_DIR, filename);
-  const relative = path.relative(UPLOADS_DIR, resolved);
-  if (
-    !relative ||
-    relative.startsWith('..') ||
-    path.isAbsolute(relative) ||
-    relative.includes(path.sep)
-  ) {
-    return null;
-  }
-  return resolved;
-}
-
 export async function handleProtectedMediaUpload(
   request: Request
 ): Promise<NextResponse> {
@@ -335,7 +311,7 @@ export async function handleProtectedMediaUpload(
   }
 
   const ip = extractClientIp(request);
-  const rate = consumeRateLimit('admin-media-upload', ip, 20, 10 * 60 * 1000);
+  const rate = await consumeRateLimit('admin-media-upload', ip, 20, 10 * 60 * 1000);
   if (!rate.allowed) {
     return NextResponse.json(
       { error: 'Upload rate limit exceeded. Please wait before uploading more files.' },
@@ -351,7 +327,7 @@ export async function handleProtectedMediaUpload(
     const declaredBytes = Number.parseInt(contentLengthHeader, 10);
     if (Number.isFinite(declaredBytes) && declaredBytes > MAX_UPLOAD_BYTES + 64 * 1024) {
       return NextResponse.json(
-        { error: 'File exceeds the maximum allowed size of 5 MB.' },
+        { error: UPLOAD_TOO_LARGE_MESSAGE },
         { status: 400 }
       );
     }
@@ -387,7 +363,7 @@ export async function handleProtectedMediaUpload(
 
   if (fileEntry.size > MAX_UPLOAD_BYTES) {
     return NextResponse.json(
-      { error: 'Image exceeds the maximum allowed size of 5 MB.' },
+      { error: UPLOAD_TOO_LARGE_MESSAGE },
       { status: 400 }
     );
   }
@@ -395,7 +371,7 @@ export async function handleProtectedMediaUpload(
   const buffer = Buffer.from(await fileEntry.arrayBuffer());
   if (buffer.length > MAX_UPLOAD_BYTES) {
     return NextResponse.json(
-      { error: 'Image exceeds the maximum allowed size of 5 MB.' },
+      { error: UPLOAD_TOO_LARGE_MESSAGE },
       { status: 400 }
     );
   }
@@ -411,26 +387,16 @@ export async function handleProtectedMediaUpload(
   }
 
   const filename = `${kind}-${randomUUID()}.${verified.ext}`;
-  const targetPath = resolveContainedUploadPath(filename);
-  if (!targetPath) {
-    return NextResponse.json(
-      { error: 'Invalid generated upload destination.' },
-      { status: 500 }
-    );
-  }
-
   try {
-    await fs.mkdir(UPLOADS_DIR, { recursive: true, mode: 0o755 });
-    await fs.writeFile(targetPath, verified.cleanBuffer, {
-      mode: 0o644,
-    });
+    await saveUpload(filename, verified.cleanBuffer, verified.mime);
     return NextResponse.json({
       url: `/api/uploads/${filename}`,
       filename,
       mime: verified.mime,
       sizeBytes: verified.cleanBuffer.length,
     });
-  } catch {
+  } catch (err) {
+    logRedactedError('media-upload', err);
     return NextResponse.json(
       { error: 'Failed to store uploaded image.' },
       { status: 500 }

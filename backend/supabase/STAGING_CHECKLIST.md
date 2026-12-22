@@ -9,7 +9,8 @@ Use this checklist **only** with a dedicated, non-production Supabase staging pr
 
 - [ ] **Dedicated Staging Supabase Project Created** (explicitly approved by project owner; completely separate from production and local JSON dev).
 - [ ] **Schema Migration Applied on Empty Staging DB:**
-  - Execute [`supabase/migrations/20261204000001_initial_schema.sql`](../../supabase/migrations/20261204000001_initial_schema.sql) in the staging Supabase SQL Editor (or via `supabase link` + `supabase db push`).
+  - Execute every file in [`supabase/migrations/`](../../supabase/migrations/) in the order of its name in the staging Supabase SQL Editor (or use `supabase link` + `supabase db push`).
+- [ ] **Login Settings Made** as in [`DEPLOYMENT_GUIDE.md`](./DEPLOYMENT_GUIDE.md), step 6 (email service, addresses, "Confirm email", IP address forwarding).
 - [ ] **Read-Only Schema Verification Executed:**
   - Run [`backend/supabase/verify_staging.sql`](./verify_staging.sql) in the staging SQL Editor and confirm every check matches expected counts (`7` tables with `rowsecurity = true`, `34` columns on `site_settings`, `13` indexes, `3` `updated_at` triggers, `0` permissive policies).
 - [ ] **Admin Auth User Created in Staging:**
@@ -32,7 +33,7 @@ Store staging test variables in a gitignored `.env.staging.local` file (`.gitign
 | `ADMIN_SESSION_SECRET` | Optional | Matches `SESSION_SECRET` if legacy var checked | `backend/lib/env.ts` |
 | `NEXT_PUBLIC_SUPABASE_URL` | Yes | `https://<staging-project-ref>.supabase.co` (HTTPS only) | `getValidatedServerEnv()` |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Yes | Staging project `anon` / publishable key | `supabase-rest.ts` |
-| `SUPABASE_SERVICE_ROLE_KEY` | Yes | Staging `service_role` secret (required for checkout `findActiveCouponByCode()`; server-only) | `cms-store.ts`, `validateProductionEnv()` |
+| `SUPABASE_SERVICE_ROLE_KEY` | Yes | Staging secret key, `sb_secret_...` (required for checkout `findActiveCouponByCode()`; server-only) | `cms-store.ts`, `validateProductionEnv()` |
 | `ALLOW_LOCAL_ADMIN_FALLBACK` | Yes (`false`) | **Must be `false` or unset** whenever Supabase is enabled | `assertProductionEnvReady()` |
 | `ADMIN_EMAILS` | Recommended | Comma-separated staging admin email(s) | `auth.ts` |
 | `ADMIN_TOTP_SECRET` | Optional | Omit unless testing 2FA (`>= 16` Base32 chars if set) | `totp.ts` |
@@ -49,9 +50,9 @@ Store staging test variables in a gitignored `.env.staging.local` file (`.gitign
 
 1. **Supabase Access Token Lifetime vs. Session Cookie TTL (`backend/lib/auth.ts:528-535`):**
    - `authenticateAdminCredentials()` embeds Supabase Auth `access_token` inside `dh_admin_session` (`DEFAULT_TTL_SECONDS = 8h`), while Supabase JWTs default to `1h` (`3600s`) without refresh-token renewal. Verify session validity during active testing; plan JWT expiry or refresh-token support before long-lived admin sessions in production.
-2. **Allowlisted Email vs. RLS `app_metadata.role` (`backend/lib/auth.ts:516-519`):**
-   - App login allows `app_metadata.role === 'admin'` OR `ADMIN_EMAILS` membership, whereas database RLS **requires** `app_metadata.role = 'admin'`. Always provision `app_metadata.role = 'admin'` for every Supabase admin account.
-3. **`public.media` Metadata vs. Local Binary Uploads (`src/app/api/admin/media/route.ts`):**
-   - Database table `public.media` and its RLS policies (`Public read media`, `Admin all media`) are provisioned in PostgreSQL, while `/api/admin/upload` & `/api/admin/media` currently read/write local `backend/data/uploads/`. Staging tests verify `public.media` metadata & RLS directly via PostgREST alongside the local upload security checks.
+2. **Admin role and allowlist (`backend/lib/auth.ts`):**
+   - An admin needs `app_metadata.role = 'admin'`, and must be in `ADMIN_EMAILS` if that is set. Every admin request asks Supabase whether the session still exists, so signing out or removing the role works at once.
+3. **Uploaded Pictures:**
+   - `/api/admin/upload` & `/api/admin/media` keep pictures in the private Storage bucket `uploads` (migration `20261222000003_storage_and_limits.sql`). The table `public.media` is not used by the app. Check by hand: upload a picture, redeploy, and see that it is still there.
 4. **Local Data Isolation:**
    - Capture SHA-256 hash of `backend/data/cms-store.json` before and after running `tests/staging/supabase-staging.mjs` to guarantee local JSON data is never read, modified, or migrated.

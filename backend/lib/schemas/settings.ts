@@ -12,6 +12,11 @@ import {
   type ValidationResult,
 } from './primitives';
 import {
+  bundleRunwaySchema,
+  sanitizeBundleRunway,
+  validateBundleRunwayInput,
+} from './runway';
+import {
   sanitizeThemePreset,
   storefrontThemePresetSchema,
   type StorefrontThemePreset,
@@ -67,6 +72,7 @@ export const siteSettingsSchema = z.object({
   show_reviews: z.boolean().optional(),
   show_popular_strip: z.boolean().optional(),
   show_faq: z.boolean().optional(),
+  bundle_runway: bundleRunwaySchema.optional(),
   footer_about: z.string().optional(),
   footer_copyright: z.string().optional(),
   activeThemeId: z.string().optional(),
@@ -277,6 +283,7 @@ export function sanitizeSiteSettings(
       typeof raw.show_faq === 'boolean'
         ? raw.show_faq
         : (defaults.show_faq ?? true),
+    bundle_runway: sanitizeBundleRunway(raw.bundle_runway, defaults.bundle_runway),
     footer_about:
       typeof raw.footer_about === 'string' && raw.footer_about.trim()
         ? raw.footer_about.trim().slice(0, 400)
@@ -405,6 +412,12 @@ export function validateSiteSettingsInput(
           'Announcement link must be a relative /path or valid https:// URL.',
       };
     }
+  }
+
+  // Not sent, or null from a database row saved before this setting existed: the defaults apply
+  if (raw.bundle_runway !== undefined && raw.bundle_runway !== null) {
+    const runway = validateBundleRunwayInput(raw.bundle_runway);
+    if (!runway.ok) return runway;
   }
 
   let validatedCustomThemes: StorefrontThemePreset[] = [];

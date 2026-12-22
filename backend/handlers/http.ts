@@ -41,3 +41,12 @@ export async function readJsonBody(
 export function jsonError(error: string, status: number, init?: ResponseInit) {
   return NextResponse.json({ error }, { ...init, status });
 }
+
+/**
+ * Waits until `ms` have passed since `startedAt`. Supabase Auth answers faster for emails without an
+ * account, so answers about logins and sign-ups are never sent before a time that hides the difference.
+ */
+export async function answerNotBefore(startedAt: number, ms: number): Promise<void> {
+  const left = startedAt + ms - Date.now();
+  if (left > 0) await new Promise((resolve) => setTimeout(resolve, left));
+}

@@ -6,6 +6,7 @@ import { loginAsAdmin, request } from './lib/http.mjs';
 import {
   captureStoreSnapshot,
   findLeftoverTempFiles,
+  readStoreJsonSafe,
   restoreStoreSnapshot,
 } from './lib/snapshot.mjs';
 
@@ -449,6 +450,52 @@ describe('Tier 4 — Real-World End-to-End Scenarios (Headless Chrome/Edge CDP)'
       await browser.waitForFunction(() => (document.body.textContent || '').includes('Order updated to "pending"'));
 
       assertZeroBrowserErrors(browser, 'T4-S6 Order Status');
+    } finally {
+      restoreStoreSnapshot(snap);
+    }
+  });
+
+  it('T4-S8: Bundle Runway editor: change a setup, place a pin, publish, then hide it', async () => {
+    const snap = captureStoreSnapshot();
+    browser.clearErrors();
+    const runwayText = async () => {
+      await browser.goto(`${BASE_URL}/`);
+      await browser.waitForSelector('#bundle-runway h3');
+      return browser.evaluate(() => document.querySelector('#bundle-runway')?.textContent || '');
+    };
+    const publish = async () => {
+      await browser.clickByText('form button[type="submit"]', 'Publish Changes');
+      await browser.waitForFunction(() => (document.body.textContent || '').includes('saved & published!'));
+    };
+    try {
+      await loginInBrowser(browser);
+      await browser.goto(`${BASE_URL}/admin/pages`);
+      await browser.clickByText('button', 'Bundle Runway (');
+      await browser.fill('#rw-heading', 'E2E Setups');
+      await browser.fill('#rw-title', 'E2E Movie Corner');
+      await browser.select('select[aria-label="Tablet plan"]', 'prod_spotify');
+      await browser.evaluate(() => {
+        const preview = document.querySelector('[data-testid="runway-preview"]');
+        const box = preview.getBoundingClientRect();
+        preview.dispatchEvent(
+          new MouseEvent('click', { bubbles: true, clientX: box.left + box.width * 0.2, clientY: box.top + box.height * 0.3 })
+        );
+      });
+      await publish();
+
+      const live = await runwayText();
+      assert.ok(live.includes('E2E Setups') && live.includes('E2E Movie Corner') && live.includes('Spotify Premium'));
+      const saved = readStoreJsonSafe().site_settings.bundle_runway.setups[0];
+      assert.equal(saved.items[1].product_id, 'prod_spotify');
+      assert.ok(Math.abs(saved.items[0].x_pct - 20) < 1 && Math.abs(saved.items[0].y_pct - 30) < 1);
+
+      await browser.goto(`${BASE_URL}/admin/pages`);
+      await browser.clickByText('button', 'Bundle Runway (');
+      await browser.click('button[aria-label="Show E2E Movie Corner on the home page"]');
+      await publish();
+      assert.equal((await runwayText()).includes('E2E Movie Corner'), false);
+
+      assertZeroBrowserErrors(browser, 'T4-S8 Bundle Runway editor');
     } finally {
       restoreStoreSnapshot(snap);
     }

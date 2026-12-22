@@ -139,6 +139,11 @@ export async function listCustomerOrdersRecord(
   return getCmsRepository().listCustomerOrders(query);
 }
 
+/** Account deletion: orders stay for the books, without the customer's personal details. */
+export async function clearCustomerFromOrdersRecord(customerId: string): Promise<void> {
+  await getCmsRepository().clearCustomerFromOrders(customerId);
+}
+
 export async function getCustomerOrderByIdRecord(
   orderId: string,
   query: CustomerOrderQuery
@@ -160,12 +165,8 @@ export async function readCustomerOrdersByEmail(
 
 export async function createOrderRecord(
   order: Order,
-  customerAccessTokenOrOptions?: string | CreateOrderOptions
+  options?: CreateOrderOptions
 ): Promise<Order> {
-  const options: CreateOrderOptions | undefined =
-    typeof customerAccessTokenOrOptions === 'string'
-      ? { customerAccessToken: customerAccessTokenOrOptions }
-      : customerAccessTokenOrOptions;
   return getCmsRepository().createOrder(order, options);
 }
 

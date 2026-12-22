@@ -4,48 +4,38 @@ import { NextResponse } from 'next/server';
 import {
   ADMIN_COOKIE_NAME,
   DEFAULT_TTL_SECONDS,
+  LOCAL_ADMIN_ID,
   HOST_ADMIN_COOKIE_NAME,
   authenticateAdminCredentials,
   getHostSessionCookieOptions,
   getSessionCookieOptions,
   getSessionTtlSeconds,
-  revokeAdminSessionToken,
+  endAdminSession,
   signAdminSession,
   updateLocalAdminPassword,
 } from '@backend/lib/auth';
+import { getValidatedServerEnv } from '@backend/lib/env';
 import { verifySameOrigin } from '@backend/lib/csrf';
-import {
-  checkLoginRateLimit,
-  clearLoginFailures,
-  consumeRateLimit,
-  extractClientIp,
-  recordLoginFailure,
-} from '@backend/lib/rate-limit';
+import { consumeRateLimit, extractClientIp } from '@backend/lib/rate-limit';
 import {
   getConfiguredTotpSecret,
   isAdminTotpEnabled,
-  verifyTotpCode,
+  verifyTotpCodeWithReplayGuard,
 } from '@backend/lib/totp';
 import { isPlainObject } from '@backend/lib/validation';
-import { jsonError, readJsonBody } from '@backend/handlers/http';
+import { answerNotBefore, jsonError, readJsonBody } from '@backend/handlers/http';
 import { requireAdminSession } from '@backend/lib/admin-session';
-import { recordAdminActivity } from '@backend/services/activity-log';
+import { recordAuthEvent } from '@backend/services/auth-log';
+import { guardLogin } from '@backend/services/login-guard';
 
 /**
- * POST /api/admin/auth/login: per-IP lockout, credential check (Supabase Auth or the local
- * fallback), optional TOTP step-up, then the signed admin session cookie.
+ * POST /api/admin/auth/login: credential check (Supabase Auth or the local fallback), optional TOTP
+ * step-up, then the signed admin session cookie. After 3 failures, tries are slowed down and need the
+ * bot check (see `beginLogin`); refusals carry `retryAfterSeconds` and `botCheckRequired`.
  */
 export async function adminLogin(request: Request) {
   const csrfError = verifySameOrigin(request);
   if (csrfError) return csrfError;
-
-  const ip = extractClientIp(request);
-  const rateLimit = checkLoginRateLimit(ip);
-  if (!rateLimit.allowed) {
-    return jsonError('Too many failed login attempts. Please try again later.', 429, {
-      headers: { 'Retry-After': String(rateLimit.retryAfterSeconds ?? 900) },
-    });
-  }
 
   const parsed = await readJsonBody(request);
   if (!parsed.ok) return parsed.response;
@@ -78,16 +68,36 @@ export async function adminLogin(request: Request) {
     return jsonError('Password is too long.', 400);
   }
 
+  // Local login has a single admin; with Supabase each email is its own account
+  const usesSupabase = getValidatedServerEnv().supabase.enabled;
+  const account = usesSupabase ? (email ?? '') : LOCAL_ADMIN_ID;
+  const guard = await guardLogin(request, 'admin', account, body.turnstile_token, email);
+  if (guard.refused) return guard.refused;
+
+  const startedAt = Date.now();
   let result: Awaited<ReturnType<typeof authenticateAdminCredentials>>;
   try {
-    result = await authenticateAdminCredentials({ email, password });
+    result = await authenticateAdminCredentials({
+      email,
+      password,
+      clientIp: extractClientIp(request),
+    });
   } catch {
     return jsonError('Authentication service error.', 500);
   }
 
   if (!result.ok) {
-    recordLoginFailure(ip);
-    return jsonError(result.error, 401);
+    await recordAuthEvent(request, {
+      role: 'admin',
+      action: 'LOGIN_FAILED',
+      account: email,
+      reason: 'credentials',
+    });
+    if (usesSupabase) await answerNotBefore(startedAt, 600);
+    return NextResponse.json(
+      { error: result.error, ...guard.nextTry },
+      { status: result.status ?? 401 }
+    );
   }
 
   // Optional step-up TOTP 2FA verification when ADMIN_TOTP_SECRET is configured
@@ -104,8 +114,20 @@ export async function adminLogin(request: Request) {
 
   if (totpEnabled) {
     const rawTotp = body.totpCode ?? body.otp;
-    if (!verifyTotpCode(totpSecret, rawTotp)) {
-      recordLoginFailure(ip);
+    const code = verifyTotpCodeWithReplayGuard(result.session.sub, totpSecret, rawTotp);
+    // Each code works once. Counted in the shared store too, which outlives a restart: a code is valid
+    // for 90 seconds at most, so it is forgotten after two minutes.
+    const accepted =
+      code.valid &&
+      (await consumeRateLimit('admin-2fa-code', `${result.session.sub}:${code.matchedStep}`, 1, 120_000))
+        .allowed;
+    if (!accepted) {
+      await recordAuthEvent(request, {
+        role: 'admin',
+        action: 'LOGIN_FAILED',
+        account: email,
+        reason: '2fa_code',
+      });
       return NextResponse.json(
         {
           error:
@@ -113,6 +135,7 @@ export async function adminLogin(request: Request) {
               ? 'Invalid 2FA authenticator code.'
               : '2FA authenticator code is required.',
           totpRequired: true,
+          ...guard.nextTry,
         },
         { status: 401 }
       );
@@ -131,7 +154,13 @@ export async function adminLogin(request: Request) {
     return jsonError('Server authentication configuration error.', 500);
   }
 
-  clearLoginFailures(ip);
+  await guard.clear();
+  await recordAuthEvent(request, {
+    role: 'admin',
+    action: 'LOGIN',
+    account: email,
+    actorId: result.session.sub,
+  });
 
   const response = NextResponse.json({
     ok: true,
@@ -144,16 +173,14 @@ export async function adminLogin(request: Request) {
   return response;
 }
 
-/** POST /api/admin/auth/logout: revokes both admin cookies' tokens and clears them. */
+/** POST /api/admin/auth/logout: ends the sessions of both admin cookies and clears them. */
 export async function adminLogout(request: Request) {
   const csrfError = verifySameOrigin(request);
   if (csrfError) return csrfError;
 
   const cookieStore = await cookies();
-  const activeHostToken = cookieStore.get(HOST_ADMIN_COOKIE_NAME)?.value;
-  const activeLegacyToken = cookieStore.get(ADMIN_COOKIE_NAME)?.value;
-  revokeAdminSessionToken(activeHostToken);
-  revokeAdminSessionToken(activeLegacyToken);
+  await endAdminSession(cookieStore.get(HOST_ADMIN_COOKIE_NAME)?.value);
+  await endAdminSession(cookieStore.get(ADMIN_COOKIE_NAME)?.value);
 
   const response = NextResponse.json({ ok: true });
   response.cookies.set(ADMIN_COOKIE_NAME, '', getSessionCookieOptions(0));
@@ -167,7 +194,7 @@ export async function changeAdminPassword(request: Request) {
   if (csrfError) return csrfError;
 
   const ip = extractClientIp(request);
-  const rate = consumeRateLimit('admin-password-change', ip, 5, 15 * 60 * 1000);
+  const rate = await consumeRateLimit('admin-password-change', ip, 5, 15 * 60 * 1000);
   if (!rate.allowed) {
     return jsonError('Too many password update attempts. Please try again later.', 429, {
       headers: { 'Retry-After': String(rate.retryAfterSeconds ?? 900) },
@@ -206,11 +233,10 @@ export async function changeAdminPassword(request: Request) {
     const result = await updateLocalAdminPassword({ currentPassword, newPassword });
     if (!result.ok) return jsonError(result.error, 400);
 
-    await recordAdminActivity(request, session, {
-      action: 'UPDATE',
-      table: 'admin_account',
-      recordId: session.sub,
-      after: { operation: 'password_changed' },
+    await recordAuthEvent(request, {
+      role: 'admin',
+      action: 'PASSWORD_CHANGED',
+      actorId: session.sub,
     });
 
     // Force immediate invalidation of all existing sessions & clear current cookie

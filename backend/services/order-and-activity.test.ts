@@ -14,6 +14,7 @@ import {
   recordAdminActivity,
   savedAs,
 } from '@backend/services/activity-log';
+import { recordAuthEvent, shortenEmail } from '@backend/services/auth-log';
 import {
   OrderRejectedError,
   placeOrderOnce,
@@ -203,6 +204,33 @@ describe('Admin activity log', () => {
     assert.equal(printed.length, 1);
     assert.match(printed[0], /"table":"reviews","record":"rev_1","changed":\["customer_name"\]/);
     assert.equal(printed[0].includes('Someone'), false);
+  });
+
+  it('logs logins with a shortened email, and repeated blocked tries once a minute', async () => {
+    useFile('logins.jsonl');
+    await recordAuthEvent(request, { role: 'customer', action: 'LOGIN_FAILED', account: 'Nadia@example.com' });
+    await recordAuthEvent(request, { role: 'customer', action: 'LOGIN_FAILED', account: 'my-secret-password' });
+    for (let i = 0; i < 20; i++) {
+      await recordAuthEvent(request, { role: 'customer', action: 'LOGIN_BLOCKED', account: 'nadia@example.com' });
+    }
+    await recordAuthEvent(request, { role: 'admin', action: 'LOGIN_FAILED', account: 'typed@example.com' });
+    const { events, valid } = await readActivityLog();
+    assert.equal(valid, true);
+    assert.deepEqual(
+      events.map((e) => [e.table_name, e.action, e.record_id]),
+      [
+        ['customer_account', 'LOGIN_FAILED', 'na***@example.com'],
+        ['customer_account', 'LOGIN_FAILED', 'invalid'],
+        ['customer_account', 'LOGIN_BLOCKED', 'na***@example.com'],
+        ['admin_account', 'LOGIN_FAILED', null],
+      ]
+    );
+    assert.ok(events.every((e) => e.ip_hash));
+    assert.doesNotMatch(await fs.readFile(file, 'utf8'), /nadia|secret|typed/i);
+    assert.deepEqual(
+      ['ab@x.com', 'abc@x.com', 'abcd@x.com', undefined, '  '].map(shortenEmail),
+      ['a***@x.com', 'a***@x.com', 'ab***@x.com', '', '']
+    );
   });
 
   it('names the action from what was stored before', () => {

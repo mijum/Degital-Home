@@ -34,6 +34,11 @@ export type {
   SiteSettings,
 } from '@backend/lib/schemas/settings';
 
+export type {
+  BundleRunwaySettings,
+  BundleSetup,
+} from '@backend/lib/schemas/runway';
+
 export interface CelebrationPayload {
   id: number;
   productName: string;

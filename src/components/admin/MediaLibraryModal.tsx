@@ -9,6 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import type { MediaAssetItem } from '@backend/services/media-library';
+import { uploadImage } from '@/lib/image-upload';
 
 interface MediaLibraryModalProps {
   isOpen: boolean;
@@ -77,22 +78,10 @@ export function MediaLibraryModal({
     setUploading(true);
     setError('');
     try {
-      const formData = new FormData();
-      formData.append('kind', 'thumbnail');
-      formData.append('file', file);
-      const res = await fetch('/api/admin/upload', {
-        method: 'POST',
-        body: formData,
-      });
-      const json = (await res.json()) as { url?: string; error?: string };
-      if (!res.ok || !json.url) {
-        setError(json.error || 'Upload failed.');
-        return;
-      }
-      onSelect(json.url);
+      onSelect(await uploadImage('thumbnail', file));
       onClose();
-    } catch {
-      setError('Network error uploading image.');
+    } catch (err) {
+      setError((err as Error).message);
     } finally {
       setUploading(false);
     }

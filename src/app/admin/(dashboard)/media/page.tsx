@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { Suspense } from 'react';
+import { logRedactedError } from '@backend/lib/logger';
 import { listAllMediaAssets } from '@backend/services/media-library';
 import { AdminMediaClient } from '@/components/admin/AdminMediaClient';
 import { requireAdminSession } from '@/lib/cms';
@@ -11,8 +12,11 @@ async function AdminMediaLoader() {
   if (errorResponse) {
     redirect('/admin/login');
   }
-  const assets = await listAllMediaAssets();
-  return <AdminMediaClient initialAssets={assets} />;
+  const assets = await listAllMediaAssets().catch((err) => {
+    logRedactedError('media-list', err);
+    return null;
+  });
+  return <AdminMediaClient initialAssets={assets ?? []} loadFailed={!assets} />;
 }
 
 export default function AdminMediaPage() {

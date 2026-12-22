@@ -1,21 +1,21 @@
 import {
   createHash,
-  createHmac,
   randomBytes,
-  scrypt as scryptCallback,
   scryptSync,
   timingSafeEqual,
 } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { promisify } from 'node:util';
 import {
   getPasswordPolicyError,
   getValidatedServerEnv,
   isWeakPasswordLiteral,
 } from './env';
+import { logRedactedError } from './logger';
+import { checkPassword, hashPassword, type PasswordRecord } from './password-hash';
+import { openSessionToken, sealSessionToken } from './session-token';
+import { callSupabaseAuth, endSupabaseSessions, getSupabaseUser } from './supabase-auth';
 
-const scryptAsync = promisify(scryptCallback);
 const SCRYPT_KEYLEN = 64;
 const PROCESS_BOOTSTRAP_SALT = randomBytes(16);
 const CREDENTIAL_SALT_HEX_REGEX = /^[0-9a-f]{32,128}$/i;
@@ -34,9 +34,7 @@ export interface AuthRuntimeOptions {
   credentialsPath?: string;
 }
 
-interface StoredLocalCredentials {
-  salt: string;
-  hash: string;
+interface StoredLocalCredentials extends PasswordRecord {
   session_version: number;
   updated_at: string;
   policy_version?: number;
@@ -128,6 +126,9 @@ async function readLocalPasswordOverride(
     ) {
       return null;
     }
+    if (record.kdf !== undefined && typeof record.kdf !== 'string') {
+      return null;
+    }
     if (
       typeof record.session_version !== 'number' ||
       !Number.isInteger(record.session_version) ||
@@ -154,6 +155,7 @@ async function readLocalPasswordOverride(
     return {
       salt: record.salt,
       hash: record.hash,
+      ...(typeof record.kdf === 'string' ? { kdf: record.kdf } : {}),
       session_version: record.session_version,
       updated_at:
         typeof record.updated_at === 'string'
@@ -187,18 +189,29 @@ export async function getCurrentLocalSessionVersion(
   return Math.max(fileVersion, memVersion);
 }
 
-async function verifyPasswordAgainstScrypt(
-  password: string,
-  stored: StoredLocalCredentials
-): Promise<boolean> {
-  const derived = (await scryptAsync(
-    password,
-    stored.salt,
-    SCRYPT_KEYLEN
-  )) as Buffer;
-  const expected = Buffer.from(stored.hash, 'hex');
-  if (derived.length !== expected.length) return false;
-  return timingSafeEqual(derived, expected);
+async function writeLocalCredentials(
+  credentialsPath: string,
+  record: PasswordRecord,
+  sessionVersion: number
+): Promise<void> {
+  await fs.mkdir(/*turbopackIgnore: true*/ path.dirname(credentialsPath), {
+    recursive: true,
+    mode: 0o700,
+  });
+  await fs.writeFile(
+    /*turbopackIgnore: true*/ credentialsPath,
+    JSON.stringify(
+      {
+        ...record,
+        session_version: sessionVersion,
+        policy_version: CURRENT_PASSWORD_POLICY_VERSION,
+        updated_at: new Date().toISOString(),
+      },
+      null,
+      2
+    ),
+    { encoding: 'utf8', mode: 0o600 }
+  );
 }
 
 /**
@@ -256,10 +269,7 @@ export async function updateLocalAdminPassword(
   const stored = await readLocalPasswordOverride(credentialsPath);
   let currentValid = false;
   if (stored) {
-    currentValid = await verifyPasswordAgainstScrypt(
-      params.currentPassword,
-      stored
-    );
+    currentValid = (await checkPassword(params.currentPassword, stored, 'text')).ok;
   } else {
     const envPass = serverEnv.admin.localPassword;
     if (serverEnv.isProduction && isWeakAdminPassword(envPass)) {
@@ -285,36 +295,17 @@ export async function updateLocalAdminPassword(
     globalForAuthVersion.__dhAdminSessionVersion = nextVersion;
   }
 
-  const salt = randomBytes(16).toString('hex');
-  const hash = (
-    (await scryptAsync(params.newPassword, salt, SCRYPT_KEYLEN)) as Buffer
-  ).toString('hex');
-
-  await fs.mkdir(
-    /*turbopackIgnore: true*/ path.dirname(credentialsPath),
-    {
-      recursive: true,
-      mode: 0o700,
-    }
-  );
-  await fs.writeFile(
-    /*turbopackIgnore: true*/ credentialsPath,
-    JSON.stringify(
-      {
-        salt,
-        hash,
-        session_version: nextVersion,
-        policy_version: CURRENT_PASSWORD_POLICY_VERSION,
-        updated_at: new Date().toISOString(),
-      },
-      null,
-      2
-    ),
-    { encoding: 'utf8', mode: 0o600 }
+  await writeLocalCredentials(
+    credentialsPath,
+    await hashPassword(params.newPassword, 'text'),
+    nextVersion
   );
 
   return { ok: true, sessionVersion: nextVersion };
 }
+
+/** Local login has one admin and no email check, so the log must not show whatever email was typed. */
+export const LOCAL_ADMIN_ID = 'admin@digitalhome.local';
 
 export const ADMIN_COOKIE_NAME = 'dh_admin_session';
 export const LEGACY_ADMIN_COOKIE_NAME = ADMIN_COOKIE_NAME;
@@ -454,47 +445,66 @@ export async function signAdminSession(
     exp: nowSeconds + normalizedTtl,
   };
 
-  const encodedPayload = Buffer.from(
-    JSON.stringify(fullPayload),
-    'utf8'
-  ).toString('base64url');
-  const sig = createHmac('sha256', secret)
-    .update(encodedPayload)
-    .digest('base64url');
-
-  return `${encodedPayload}.${sig}`;
+  return sealSessionToken('admin', fullPayload, secret);
 }
 
+/** What the login's own token says is not enough: Supabase is asked whether this is an admin. */
+function isSupabaseAdmin(
+  user: { email?: string; app_metadata?: { role?: unknown } } | undefined,
+  envMap?: NodeJS.ProcessEnv
+): boolean {
+  const allowlist = getAllowlistedAdminEmails(envMap);
+  return (
+    user?.app_metadata?.role === 'admin' &&
+    Boolean(user.email) &&
+    (allowlist.length === 0 || allowlist.includes(user.email!.toLowerCase()))
+  );
+}
+
+/**
+ * The admin session in a cookie, or null. A Supabase login is confirmed with Supabase each time, so it
+ * ends everywhere at once when the admin signs out, changes the password or loses the admin role.
+ */
 export async function verifyAdminSession(
+  token: string | undefined | null,
+  options?: AuthRuntimeOptions
+): Promise<AdminSessionPayload | null> {
+  const session = await readAdminSession(token, options);
+  if (!session?.supabaseAccessToken) return session;
+
+  const user = await getSupabaseUser(session.supabaseAccessToken, options?.envMap);
+  return user &&
+    user.email.toLowerCase() === session.sub.toLowerCase() &&
+    isSupabaseAdmin(user, options?.envMap)
+    ? session
+    : null;
+}
+
+/** Ends the session in a cookie, on this server and in Supabase, so a copied cookie stops working. */
+export async function endAdminSession(token: string | undefined): Promise<void> {
+  const session = await readAdminSession(token);
+  if (!session) return;
+  revokeAdminSessionToken(token, session.exp * 1000 - Date.now());
+  if (session.supabaseAccessToken) {
+    await endSupabaseSessions(session.supabaseAccessToken, 'local');
+  }
+}
+
+/** Signature, expiry and local password version; does not ask Supabase. */
+async function readAdminSession(
   token: string | undefined | null,
   options?: AuthRuntimeOptions
 ): Promise<AdminSessionPayload | null> {
   if (!token || typeof token !== 'string') return null;
   if (isAdminSessionTokenRevoked(token)) return null;
-  const parts = token.split('.');
-  if (parts.length !== 2) return null;
-  const [encodedPayload, encodedSig] = parts;
-  if (!encodedPayload || !encodedSig) return null;
 
   const secret = getSigningSecret(options?.envMap);
   const credentialsPath = options?.credentialsPath ?? CREDENTIALS_PATH;
 
   try {
-    const expectedSig = createHmac('sha256', secret)
-      .update(encodedPayload)
-      .digest('base64url');
+    const candidate = openSessionToken('admin', token, secret);
+    if (!candidate) return null;
 
-    if (!constantTimeEqual(encodedSig, expectedSig)) {
-      return null;
-    }
-
-    const json = Buffer.from(encodedPayload, 'base64url').toString('utf8');
-    const parsed: unknown = JSON.parse(json);
-    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-      return null;
-    }
-
-    const candidate = parsed as Record<string, unknown>;
     if (typeof candidate.sub !== 'string' || candidate.sub.trim().length === 0) {
       return null;
     }
@@ -531,12 +541,8 @@ export async function verifyAdminSession(
 
     // Enforce forced session invalidation when local password version advances
     if (candidate.provider === 'local') {
-      const tokenVer =
-        typeof candidate.ver === 'number' && Number.isInteger(candidate.ver)
-          ? candidate.ver
-          : 1;
       const currentVer = await getCurrentLocalSessionVersion(credentialsPath);
-      if (tokenVer !== currentVer) {
+      if (candidate.ver !== currentVer) {
         return null;
       }
     }
@@ -568,111 +574,81 @@ function getAllowlistedAdminEmails(
   return getValidatedServerEnv(undefined, envMap).admin.allowlistedEmails;
 }
 
+/** Never says why, so that nobody can find out who is an admin or test customers' passwords here. */
+const LOGIN_REFUSED = 'Invalid admin email or password.';
+
 export async function authenticateAdminCredentials(
   params: {
     email?: string;
     password: string;
+    /** The visitor's address, which Supabase needs for its own login limit. */
+    clientIp?: string;
   },
   options?: AuthRuntimeOptions
 ): Promise<
   | { ok: true; session: Omit<AdminSessionPayload, 'exp'> }
-  | { ok: false; error: string }
+  | { ok: false; error: string; status?: number }
 > {
   const { email, password } = params;
   const trimmedEmail = typeof email === 'string' ? email.trim() : '';
   const serverEnv = getValidatedServerEnv(undefined, options?.envMap);
   const credentialsPath = options?.credentialsPath ?? CREDENTIALS_PATH;
-  const supabaseReady = serverEnv.supabase.enabled;
-  const supabaseUrl = serverEnv.supabase.url;
-  const supabaseAnonKey = serverEnv.supabase.anonKey;
 
-  if (serverEnv.supabase.misconfigured) {
-    return {
-      ok: false,
-      error:
-        serverEnv.supabase.misconfigurationReason ||
-        'Supabase configuration is incomplete.',
-    };
-  }
-
-  if (serverEnv.admin.authConflict) {
-    return {
-      ok: false,
-      error:
-        'Conflicting production authentication configuration: local fallback cannot be enabled with Supabase Auth.',
-    };
+  // The reasons are for the owner, so they go to the server log and not to the visitor
+  const configProblem = serverEnv.supabase.misconfigured
+    ? serverEnv.supabase.misconfigurationReason || 'Supabase configuration is incomplete.'
+    : serverEnv.admin.authConflict
+      ? 'Conflicting production authentication configuration: local fallback cannot be enabled with Supabase Auth.'
+      : null;
+  if (configProblem) {
+    logRedactedError('admin-login', new Error(configProblem));
+    return { ok: false, error: LOGIN_REFUSED };
   }
 
   // 1. Exclusive Supabase Auth when Supabase is configured (never fall through to local fallback)
-  if (supabaseReady && supabaseUrl && supabaseAnonKey) {
-    if (!trimmedEmail) {
-      return {
-        ok: false,
-        error: 'Admin email is required for Supabase authentication.',
-      };
+  if (serverEnv.supabase.enabled) {
+    const { allowlistedEmails } = serverEnv.admin;
+    if (
+      !trimmedEmail ||
+      (allowlistedEmails.length > 0 && !allowlistedEmails.includes(trimmedEmail.toLowerCase()))
+    ) {
+      return { ok: false, error: LOGIN_REFUSED };
     }
 
     try {
-      const res = await fetch(
-        `${supabaseUrl.replace(/\/$/, '')}/auth/v1/token?grant_type=password`,
-        {
-          method: 'POST',
-          headers: {
-            apikey: supabaseAnonKey,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            email: trimmedEmail,
-            password,
-          }),
-        }
-      );
-
-      if (res.ok) {
-        const data = (await res.json()) as {
-          access_token?: string;
-          user?: {
-            email?: string;
-            app_metadata?: { role?: string };
-          };
-        };
-
-        if (data.access_token) {
-          const allowlistedEmails = getAllowlistedAdminEmails(options?.envMap);
-          const userEmail = (data.user?.email || trimmedEmail).toLowerCase();
-          const hasAdminRole = data.user?.app_metadata?.role === 'admin';
-          const emailAllowed =
-            allowlistedEmails.length === 0 ||
-            allowlistedEmails.includes(userEmail);
-          const isAdmin = hasAdminRole && emailAllowed;
-
-          if (!isAdmin) {
-            return {
-              ok: false,
-              error: 'Account does not have admin privileges.',
-            };
-          }
-
-          return {
-            ok: true,
-            session: {
-              sub: data.user?.email || trimmedEmail,
-              provider: 'supabase',
-              supabaseAccessToken: data.access_token,
-            },
-          };
-        }
+      const res = await callSupabaseAuth('token?grant_type=password', {
+        method: 'POST',
+        body: { email: trimmedEmail, password },
+        clientIp: params.clientIp,
+        envMap: options?.envMap,
+      });
+      if (res.status === 429) {
+        return { ok: false, status: 429, error: 'Too many login attempts. Please wait a few minutes.' };
       }
+      if (res.status >= 500) throw new Error(`Supabase Auth answered ${res.status}.`);
+      if (!res.ok) return { ok: false, error: LOGIN_REFUSED };
 
-      return {
-        ok: false,
-        error: 'Invalid Supabase admin email or password.',
+      const data = (await res.json()) as {
+        access_token?: string;
+        user?: { email?: string; app_metadata?: { role?: unknown } };
       };
-    } catch {
+      if (!data.access_token) return { ok: false, error: LOGIN_REFUSED };
+      if (!isSupabaseAdmin(data.user, options?.envMap)) {
+        // The password was right, so Supabase has just started a session that nobody will use
+        await endSupabaseSessions(data.access_token, 'local', options?.envMap);
+        return { ok: false, error: LOGIN_REFUSED };
+      }
       return {
-        ok: false,
-        error: 'Invalid Supabase admin email or password.',
+        ok: true,
+        session: {
+          sub: data.user!.email!,
+          provider: 'supabase',
+          supabaseAccessToken: data.access_token,
+        },
       };
+    } catch (error) {
+      logRedactedError('admin-login', error);
+      return { ok: false, status: 502, error: 'Unable to reach the login service. Please try again.' };
     }
   }
 
@@ -686,7 +662,8 @@ export async function authenticateAdminCredentials(
 
   const storedOverride = await readLocalPasswordOverride(credentialsPath);
   if (storedOverride) {
-    if (await verifyPasswordAgainstScrypt(password, storedOverride)) {
+    const { ok, upgrade } = await checkPassword(password, storedOverride, 'text');
+    if (ok) {
       if (serverEnv.isProduction && isWeakAdminPassword(password)) {
         return {
           ok: false,
@@ -694,10 +671,16 @@ export async function authenticateAdminCredentials(
             'Stored local admin password does not meet production security requirements.',
         };
       }
+      // Same password, stronger hash. Not when the password was changed in the meantime.
+      if (upgrade && (await readLocalPasswordOverride(credentialsPath))?.hash === storedOverride.hash) {
+        await writeLocalCredentials(credentialsPath, upgrade, storedOverride.session_version).catch(
+          (error) => logRedactedError('password-upgrade', error)
+        );
+      }
       return {
         ok: true,
         session: {
-          sub: trimmedEmail || 'admin@digitalhome.local',
+          sub: LOCAL_ADMIN_ID,
           provider: 'local',
           ver: storedOverride.session_version,
         },
@@ -730,7 +713,7 @@ export async function authenticateAdminCredentials(
     return {
       ok: true,
       session: {
-        sub: trimmedEmail || 'admin@digitalhome.local',
+        sub: LOCAL_ADMIN_ID,
         provider: 'local',
         ver: 1,
       },

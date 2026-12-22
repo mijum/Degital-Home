@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { MessageCircle, Send, ShieldCheck } from 'lucide-react';
 import { BrandMark } from '@/components/ui/BrandMark';
+import { LEGAL_PAGES } from '@/components/legal/LegalPage';
 import { DEFAULT_SITE_SETTINGS, PRODUCTS, formatBDT } from '@/data/products';
 import { safeExternalHref } from '@/lib/url';
 import type { Product, SiteSettings } from '@/types/store';
@@ -223,6 +224,17 @@ export function Footer({ siteSettings, products }: FooterProps) {
             {settings.footer_copyright ||
               '© 2026 Digital Home Bangladesh. All rights reserved.'}
           </p>
+          <nav aria-label="Legal" className="flex flex-wrap justify-center gap-x-4 gap-y-1">
+            {LEGAL_PAGES.map((page) => (
+              <Link
+                key={page.href}
+                href={page.href}
+                className="theme-text-secondary text-xs font-semibold transition hover:text-indigo-500"
+              >
+                {page.label}
+              </Link>
+            ))}
+          </nav>
           <p className="theme-text-muted text-xs font-medium">
             Instant WhatsApp &amp; Email delivery across all 64 districts
           </p>

@@ -10,9 +10,11 @@ import {
   Upload,
 } from 'lucide-react';
 import type { MediaAssetItem } from '@backend/services/media-library';
+import { uploadImage } from '@/lib/image-upload';
 
 interface AdminMediaClientProps {
   initialAssets: MediaAssetItem[];
+  loadFailed?: boolean;
 }
 
 function formatBytes(bytes: number): string {
@@ -21,14 +23,16 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-export function AdminMediaClient({ initialAssets }: AdminMediaClientProps) {
+export function AdminMediaClient({ initialAssets, loadFailed = false }: AdminMediaClientProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [assets, setAssets] = useState<MediaAssetItem[]>(initialAssets);
   const [filter, setFilter] = useState<'all' | 'upload' | 'builtin'>('all');
   const [uploading, setUploading] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState<string | null>(null);
   const [status, setStatus] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useState(
+    loadFailed ? 'Your pictures cannot be loaded right now. Please reload in a moment.' : ''
+  );
 
   const refreshAssets = async () => {
     const res = await fetch('/api/admin/media');
@@ -44,25 +48,11 @@ export function AdminMediaClient({ initialAssets }: AdminMediaClientProps) {
     setError('');
     setStatus('');
     try {
-      const formData = new FormData();
-      formData.append('kind', 'thumbnail');
-      formData.append('file', file);
-      const res = await fetch('/api/admin/upload', {
-        method: 'POST',
-        body: formData,
-      });
-      const json = (await res.json().catch(() => ({}))) as {
-        url?: string;
-        error?: string;
-      };
-      if (!res.ok || !json.url) {
-        setError(json.error || 'Failed to upload image.');
-        return;
-      }
+      const url = await uploadImage('thumbnail', file);
       await refreshAssets();
-      setStatus(`Uploaded asset: ${json.url}`);
-    } catch {
-      setError('Network error while uploading image.');
+      setStatus(`Uploaded asset: ${url}`);
+    } catch (err) {
+      setError((err as Error).message);
     } finally {
       setUploading(false);
     }
@@ -192,7 +182,7 @@ export function AdminMediaClient({ initialAssets }: AdminMediaClientProps) {
             No media files in this filter
           </p>
           <p className="theme-text-muted text-xs">
-            Upload a PNG, JPG, WebP, GIF, or SVG file (up to 5 MB).
+            Upload a PNG, JPG, WebP, GIF, or SVG file (up to 4 MB).
           </p>
         </div>
       ) : (

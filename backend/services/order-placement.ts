@@ -62,7 +62,7 @@ export class OrderRejectedError extends Error {
 /** Prices the order from the server's catalog, saves it as pending and seals the confirmation. */
 export async function placeOrder(
   order: OrderRequest,
-  customer: { id: string; accessToken?: string }
+  customer: { id: string }
 ): Promise<OrderConfirmation> {
   // Re-calculate item prices strictly from server-side CMS catalog (ignoring any client price/total/discount)
   let catalogProducts: Product[];
@@ -105,7 +105,6 @@ export async function placeOrder(
   const couponCode = typeof order.couponCode === 'string' ? order.couponCode.trim() : '';
   const saved = await createOrderRecord(cleanOrder, {
     customerId: customer.id,
-    customerAccessToken: customer.accessToken,
     ...(couponCode ? { couponCode } : {}),
     subtotalBdt: pricing.subtotalBdt,
   });

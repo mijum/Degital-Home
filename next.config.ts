@@ -29,6 +29,11 @@ const apiIsolationHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // The small server bundle for the VPS. Only `deploy/deploy.mjs` asks for it, because `next start` does
+  // not support it.
+  output: process.env.BUILD_STANDALONE === "true" ? "standalone" : undefined,
+  // Local shop data (orders, customers, uploads) must never travel with a build.
+  outputFileTracingExcludes: { "/*": ["./backend/data/**/*"] },
   poweredByHeader: false,
   productionBrowserSourceMaps: false,
   cacheComponents: true,

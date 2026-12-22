@@ -51,7 +51,7 @@ export async function submitOrder(request: Request) {
   }
 
   const ip = extractClientIp(request);
-  const rate = consumeRateLimit('public-orders-post', ip, 10, 10 * 60 * 1000);
+  const rate = await consumeRateLimit('public-orders-post', ip, 10, 10 * 60 * 1000);
   if (!rate.allowed) {
     return jsonError('Too many order submissions. Please wait a few minutes.', 429, {
       headers: { 'Retry-After': String(rate.retryAfterSeconds ?? 60) },
@@ -120,11 +120,7 @@ export async function submitOrder(request: Request) {
       customerId: customerSession.sub,
       clientKey: request.headers.get('idempotency-key'),
       order,
-      execute: () =>
-        placeOrder(order, {
-          id: customerSession.sub,
-          accessToken: customerSession.supabaseAccessToken,
-        }),
+      execute: () => placeOrder(order, { id: customerSession.sub }),
     });
     return NextResponse.json(result, {
       status: 201,
@@ -133,7 +129,10 @@ export async function submitOrder(request: Request) {
   } catch (err) {
     if (err instanceof OrderRejectedError) return jsonError(err.message, err.status);
     if (err instanceof IdempotencyConflictError) return jsonError(REUSED_KEY, 409);
-    if (err instanceof CmsRepositoryError && err.code === 'COUPON_EXHAUSTED') {
+    if (
+      err instanceof CmsRepositoryError &&
+      (err.code === 'COUPON_EXHAUSTED' || err.code === 'COUPON_ALREADY_USED')
+    ) {
       return jsonError(err.message, 409);
     }
     // Duplicate order, or a bKash/Nagad transaction ID already used for another order.

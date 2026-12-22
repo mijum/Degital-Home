@@ -194,12 +194,13 @@ export function fromBase64Url(b64u) {
 }
 
 /**
- * Mints an HMAC-SHA256 session token matching backend/lib/auth.ts format.
+ * Mints a session token in the format of backend/lib/session-token.ts: each kind has its own key.
  */
-export function mintSessionToken(payloadObj, secret) {
-  const payloadB64 = toBase64Url(JSON.stringify(payloadObj));
+export function mintSessionToken(payloadObj, secret, kind = 'admin') {
+  const payloadB64 = toBase64Url(JSON.stringify({ ...payloadObj, kind }));
+  const key = crypto.createHmac('sha256', secret).update(`dh-session:${kind}:v2`).digest();
   const sigB64 = crypto
-    .createHmac('sha256', secret)
+    .createHmac('sha256', key)
     .update(payloadB64)
     .digest('base64url');
   return `${payloadB64}.${sigB64}`;

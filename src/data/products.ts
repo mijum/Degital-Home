@@ -4,6 +4,7 @@ import type {
   Product,
   SiteSettings,
 } from '@/types/store';
+import { DEFAULT_BUNDLE_RUNWAY } from '@/data/bundle-runway';
 
 export const PRODUCTS: Product[] = [
   {
@@ -464,6 +465,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   show_how_it_works: true,
   show_reviews: true,
   show_popular_strip: true,
+  bundle_runway: DEFAULT_BUNDLE_RUNWAY,
   show_faq: true,
   footer_about:
     "Bangladesh's trusted liquid-glass digital subscription hub. Genuine streaming & AI plans delivered in minutes with full-term replacement protection.",

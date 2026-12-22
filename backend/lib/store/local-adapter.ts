@@ -25,6 +25,8 @@ import {
 import {
   buildSeedSnapshot,
   calculateCouponDiscount,
+  CLEARED_CUSTOMER_FIELDS,
+  COUPON_ALREADY_USED_MESSAGE,
   CmsRepositoryError,
   matchesCustomerOrderOwner,
   sanitizeSnapshot,
@@ -316,6 +318,17 @@ export class LocalCmsRepository implements CmsRepository {
           const subtotal = options?.subtotalBdt ?? cleanOrder.total_bdt;
           const discount = calculateCouponDiscount(coupon, subtotal);
           if (discount > 0) {
+            if (
+              cleanOrder.customer_id &&
+              snapshot.orders.some(
+                (o) =>
+                  o.customer_id === cleanOrder.customer_id &&
+                  o.coupon_code === rawCode &&
+                  o.status !== 'cancelled'
+              )
+            ) {
+              throw new CmsRepositoryError('COUPON_ALREADY_USED', COUPON_ALREADY_USED_MESSAGE);
+            }
             coupons[couponIdx] = {
               ...coupon,
               used_count: (coupon.used_count ?? 0) + 1,
@@ -324,6 +337,7 @@ export class LocalCmsRepository implements CmsRepository {
             finalOrder = {
               ...cleanOrder,
               total_bdt: Math.max(1, subtotal - discount),
+              coupon_code: rawCode,
             };
           }
         }
@@ -351,6 +365,19 @@ export class LocalCmsRepository implements CmsRepository {
     return snapshot.orders
       .filter((o) => matchesCustomerOrderOwner(o, query))
       .map((o) => ({ ...o, admin_note: undefined }));
+  }
+
+  async clearCustomerFromOrders(customerId: string): Promise<void> {
+    if (!customerId.trim()) return;
+    await this.mutex.run(async () => {
+      const snapshot = await this.readOrSeedUnlocked();
+      snapshot.orders = snapshot.orders.map((o) =>
+        o.customer_id === customerId
+          ? { ...o, ...CLEARED_CUSTOMER_FIELDS, customer_id: undefined, admin_note: undefined }
+          : o
+      );
+      await this.writeUnlocked(snapshot);
+    });
   }
 
   async updateOrder(
@@ -446,12 +473,14 @@ export class LocalCmsRepository implements CmsRepository {
           `Coupon code "${clean.code}" already exists.`
         );
       }
-      const exists = list.some((c) => c.id === clean.id);
-      snapshot.coupons = exists
-        ? list.map((c) => (c.id === clean.id ? clean : c))
-        : [clean, ...list];
+      const existing = list.find((c) => c.id === clean.id);
+      // Only orders may change the count, so editing a coupon cannot restart its limit
+      const saved: Coupon = existing ? { ...clean, used_count: existing.used_count } : clean;
+      snapshot.coupons = existing
+        ? list.map((c) => (c.id === clean.id ? saved : c))
+        : [saved, ...list];
       await this.writeUnlocked(snapshot);
-      return clean;
+      return saved;
     });
   }
 

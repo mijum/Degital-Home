@@ -1,118 +1,94 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { AlertCircle, CheckCircle2, Loader2 } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Loader2, UserCheck } from 'lucide-react';
 import { GlassCard } from '@/components/ui/GlassCard';
+import { getAuthErrorMessage, type AuthErrorCode } from '@/lib/auth-messages';
+
+type LinkResult = { email: string; recovery: boolean } | { error: AuthErrorCode };
+
+async function postCallback(body: object): Promise<{ email?: string } | { error: AuthErrorCode }> {
+  const res = await fetch('/api/auth/callback', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  }).catch(() => null);
+  if (!res) return { error: 'offline' };
+  if (!res.ok) {
+    return { error: res.status === 429 ? 'busy' : res.status === 401 ? 'expired' : 'failed' };
+  }
+  return (await res.json().catch(() => ({}))) as { email?: string };
+}
+
+/** Reads the link, removes its secret from the address bar, and asks the server whose account it is. */
+async function openLink(): Promise<LinkResult> {
+  const search = new URLSearchParams(window.location.search);
+  const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+  window.history.replaceState(null, '', window.location.pathname);
+
+  if ([search, hash].some((p) => p.has('error') || p.has('error_description'))) {
+    const code = search.get('error_code') || hash.get('error_code');
+    return { error: code === 'otp_expired' ? 'expired' : 'failed' };
+  }
+  const accessToken = hash.get('access_token');
+  const tokenHash = search.get('token_hash');
+  const type = hash.get('type') || search.get('type') || 'signup';
+  if (!accessToken && !tokenHash) return { error: 'incomplete' };
+
+  const result = await postCallback(
+    accessToken ? { access_token: accessToken } : { token_hash: tokenHash, type }
+  );
+  if ('error' in result) return result;
+  return result.email
+    ? { email: result.email, recovery: type === 'recovery' }
+    : { error: 'failed' };
+}
 
 export default function AuthCallbackPage() {
   const router = useRouter();
-  const [status, setStatus] = useState<'verifying' | 'success' | 'error'>(
-    'verifying'
-  );
-  const [message, setMessage] = useState(
-    'Confirming your Digital Home account...'
-  );
+  const opening = useRef<Promise<LinkResult> | null>(null);
+  const [link, setLink] = useState<{ email: string; recovery: boolean } | null>(null);
+  const [status, setStatus] = useState<'verifying' | 'confirm' | 'success' | 'error'>('verifying');
+  const [message, setMessage] = useState('Checking your link...');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
     let active = true;
-
-    async function completeCallback() {
-      const searchParams = new URLSearchParams(window.location.search);
-      const hashRaw = window.location.hash.startsWith('#')
-        ? window.location.hash.slice(1)
-        : window.location.hash;
-      const hashParams = new URLSearchParams(hashRaw);
-
-      const errorDesc =
-        searchParams.get('error_description') ||
-        hashParams.get('error_description') ||
-        searchParams.get('error') ||
-        hashParams.get('error');
-
-      if (errorDesc) {
-        const cleanErr = errorDesc.slice(0, 180);
-        if (!active) return;
+    // A link works once, and React may run this effect twice
+    opening.current ??= openLink();
+    void opening.current.then((result) => {
+      if (!active) return;
+      if ('error' in result) {
         setStatus('error');
-        setMessage(cleanErr);
-        window.setTimeout(() => {
-          router.replace(`/account?auth_error=${encodeURIComponent(cleanErr)}`);
-        }, 1200);
-        return;
+        setMessage(getAuthErrorMessage(result.error));
+      } else {
+        setLink(result);
+        setStatus('confirm');
       }
-
-      const accessToken = hashParams.get('access_token') || '';
-      const tokenHash = searchParams.get('token_hash') || '';
-      const type =
-        hashParams.get('type') || searchParams.get('type') || 'signup';
-
-      if (!accessToken && !tokenHash) {
-        if (!active) return;
-        setStatus('error');
-        setMessage('Missing confirmation token. Please sign in or request a new email.');
-        window.setTimeout(() => {
-          router.replace(
-            '/account?auth_error=' +
-              encodeURIComponent(
-                'Confirmation link is incomplete or expired. Please sign in.'
-              )
-          );
-        }, 1200);
-        return;
-      }
-
-      try {
-        const res = await fetch('/api/auth/callback', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            ...(accessToken ? { access_token: accessToken } : {}),
-            ...(tokenHash ? { token_hash: tokenHash } : {}),
-            type,
-          }),
-        });
-
-        const payload = (await res.json().catch(() => null)) as {
-          ok?: boolean;
-          error?: string;
-        } | null;
-
-        if (!res.ok || !payload?.ok) {
-          const errText =
-            payload?.error || 'Could not verify your confirmation link.';
-          if (!active) return;
-          setStatus('error');
-          setMessage(errText);
-          window.setTimeout(() => {
-            router.replace(`/account?auth_error=${encodeURIComponent(errText)}`);
-          }, 1200);
-          return;
-        }
-
-        window.dispatchEvent(new Event('digital-home-auth-updated'));
-        if (!active) return;
-        setStatus('success');
-        setMessage(
-          type === 'recovery'
-            ? 'Verified! Redirecting to set your new password...'
-            : 'Email confirmed! Redirecting to your account...'
-        );
-        const dest =
-          type === 'recovery' ? '/account?recovery=1' : '/account?verified=1';
-        router.replace(dest);
-      } catch {
-        if (!active) return;
-        setStatus('error');
-        setMessage('Network error while confirming your account.');
-      }
-    }
-
-    void completeCallback();
+    });
     return () => {
       active = false;
     };
-  }, [router]);
+  }, []);
+
+  const handleContinue = async () => {
+    if (!link || isSubmitting) return;
+    setIsSubmitting(true);
+    const result = await postCallback({ confirm_email: link.email });
+    if ('error' in result) {
+      setStatus('error');
+      setMessage(getAuthErrorMessage(result.error));
+      return;
+    }
+    window.dispatchEvent(new Event('digital-home-auth-updated'));
+    setStatus('success');
+    setMessage(
+      link.recovery ? 'Now choose your new password...' : 'Taking you to your account...'
+    );
+    router.replace(link.recovery ? '/account?recovery=1' : '/account?verified=1');
+  };
 
   return (
     <div className="mx-auto w-full max-w-md px-4 py-16 sm:px-6">
@@ -121,6 +97,11 @@ export default function AuthCallbackPage() {
           {status === 'verifying' && (
             <div className="theme-chip flex h-14 w-14 items-center justify-center rounded-full">
               <Loader2 className="h-7 w-7 animate-spin" aria-hidden="true" />
+            </div>
+          )}
+          {status === 'confirm' && (
+            <div className="theme-chip flex h-14 w-14 items-center justify-center rounded-full">
+              <UserCheck className="h-7 w-7" aria-hidden="true" />
             </div>
           )}
           {status === 'success' && (
@@ -135,22 +116,54 @@ export default function AuthCallbackPage() {
           )}
 
           <h1 className="theme-text-primary text-lg font-extrabold">
-            {status === 'verifying'
-              ? 'Verifying Your Email'
-              : status === 'success'
-                ? 'Verification Complete'
-                : 'Verification Issue'}
+            {
+              {
+                verifying: 'Checking Your Link',
+                confirm: 'Is This Your Account?',
+                success: 'You Are Signed In',
+                error: 'This Link Did Not Work',
+              }[status]
+            }
           </h1>
-          <p className="theme-text-secondary text-xs font-medium leading-relaxed">
-            {message}
-          </p>
-
-          <Link
-            href="/account"
-            className="glass-pill theme-text-primary mt-2 inline-flex min-h-10 items-center justify-center rounded-full px-5 text-xs font-bold"
-          >
-            Go to My Account
-          </Link>
+          {status === 'confirm' && link ? (
+            <>
+              <p className="theme-text-secondary text-xs font-medium leading-relaxed">
+                This link signs you in as{' '}
+                <strong className="theme-text-primary break-all">{link.email}</strong>. If that is
+                not your email address, do not continue: somebody else sent you this link.
+              </p>
+              <button
+                type="button"
+                onClick={handleContinue}
+                disabled={isSubmitting}
+                className="brand-cta mt-2 inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-6 text-xs font-bold text-white disabled:opacity-70"
+              >
+                {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+                <span>Yes, continue</span>
+              </button>
+              <Link
+                href="/"
+                className="theme-text-secondary inline-flex min-h-10 items-center px-4 text-xs font-bold hover:underline"
+              >
+                No, this is not me
+              </Link>
+            </>
+          ) : (
+            <>
+              <p
+                role={status === 'error' ? 'alert' : 'status'}
+                className="theme-text-secondary text-xs font-medium leading-relaxed"
+              >
+                {message}
+              </p>
+              <Link
+                href="/account"
+                className="glass-pill theme-text-primary mt-2 inline-flex min-h-10 items-center justify-center rounded-full px-5 text-xs font-bold"
+              >
+                Go to My Account
+              </Link>
+            </>
+          )}
         </div>
       </GlassCard>
     </div>

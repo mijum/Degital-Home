@@ -4,6 +4,7 @@ import React, { Suspense, useEffect, useId, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowLeft, Eye, EyeOff, Loader2, Lock, ShieldCheck } from 'lucide-react';
+import { TurnstileWidget } from '@/components/ui/TurnstileWidget';
 
 function sanitizeAdminNextPath(raw: string | null | undefined): string {
   if (!raw || !raw.startsWith('/')) return '/admin';
@@ -63,6 +64,16 @@ function AdminLoginForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [waitSeconds, setWaitSeconds] = useState(0);
+  const [needsBotCheck, setNeedsBotCheck] = useState(false);
+  const [botToken, setBotToken] = useState('');
+  const [botCheckRound, setBotCheckRound] = useState(0);
+
+  useEffect(() => {
+    if (waitSeconds <= 0) return;
+    const timer = setTimeout(() => setWaitSeconds(waitSeconds - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [waitSeconds]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -77,17 +88,25 @@ function AdminLoginForm() {
           email,
           password,
           ...(totpCode.trim() ? { totpCode: totpCode.trim() } : {}),
+          ...(needsBotCheck ? { turnstile_token: botToken } : {}),
         }),
       });
 
       const data = (await res.json().catch(() => ({}))) as {
         error?: string;
         totpRequired?: boolean;
+        botCheckRequired?: boolean;
+        retryAfterSeconds?: number;
       };
       if (!res.ok) {
         if (data.totpRequired) {
           setShowTotpField(true);
         }
+        setWaitSeconds(data.retryAfterSeconds ?? 0);
+        setNeedsBotCheck(Boolean(data.botCheckRequired));
+        // A token works once, so each try needs a new check
+        setBotToken('');
+        setBotCheckRound((round) => round + 1);
         setError(data.error || `Authentication failed (HTTP ${res.status}).`);
         setIsSubmitting(false);
         return;
@@ -234,15 +253,27 @@ function AdminLoginForm() {
         )}
       </div>
 
+      {needsBotCheck && (
+        <div className="mt-5">
+          <TurnstileWidget key={botCheckRound} onToken={setBotToken} />
+        </div>
+      )}
+
       <button
         type="submit"
-        disabled={isSubmitting}
+        disabled={isSubmitting || waitSeconds > 0 || (needsBotCheck && !botToken)}
         className="mt-6 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 text-sm font-bold text-white shadow-lg shadow-indigo-500/25 transition-transform duration-150 hover:from-indigo-500 hover:to-violet-500 active:scale-[0.97] disabled:opacity-60"
       >
         {isSubmitting && (
           <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
         )}
-        <span>{isSubmitting ? 'Signing in...' : 'Sign In to Admin CMS'}</span>
+        <span>
+          {isSubmitting
+            ? 'Signing in...'
+            : waitSeconds > 0
+              ? `Try again in ${waitSeconds}s`
+              : 'Sign In to Admin CMS'}
+        </span>
       </button>
 
       <div className="mt-5 flex items-center justify-between text-xs font-semibold">

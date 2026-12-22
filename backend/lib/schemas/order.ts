@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   assertNoPrototypePollution,
+  COUPON_CODE_REGEX,
   isPlainObject,
   isSafeRecordId,
   TAILWIND_GRADIENT_REGEX,
@@ -39,6 +40,7 @@ export const orderSchema = z.object({
   plan_summary: z.string(),
   items: z.array(cartItemSchema),
   total_bdt: z.number(),
+  coupon_code: z.string().optional(),
   status: orderStatusSchema,
   admin_note: z.string().optional(),
   n8n_webhook_dispatched: z.boolean().optional(),
@@ -49,6 +51,11 @@ export type PaymentMethod = z.infer<typeof paymentMethodSchema>;
 export type OrderStatus = z.infer<typeof orderStatusSchema>;
 export type CartItem = z.infer<typeof cartItemSchema>;
 export type Order = z.infer<typeof orderSchema>;
+
+function readCouponCode(raw: unknown): string | undefined {
+  const code = typeof raw === 'string' ? raw.trim().toUpperCase() : '';
+  return COUPON_CODE_REGEX.test(code) ? code : undefined;
+}
 
 const BRAND_ICON_KEYS = new Set<BrandIconKey>(brandIconKeySchema.options);
 const PAYMENT_METHODS = new Set<PaymentMethod>(paymentMethodSchema.options);
@@ -154,6 +161,7 @@ export function sanitizeOrder(raw: unknown): Order | null {
     ORDER_STATUSES.has(raw.status as OrderStatus)
       ? (raw.status as OrderStatus)
       : 'pending';
+  const coupon_code = readCouponCode(raw.coupon_code);
   const admin_note =
     typeof raw.admin_note === 'string' && raw.admin_note.trim()
       ? raw.admin_note.trim().slice(0, 1000)
@@ -180,6 +188,7 @@ export function sanitizeOrder(raw: unknown): Order | null {
     plan_summary,
     items,
     total_bdt,
+    ...(coupon_code !== undefined ? { coupon_code } : {}),
     status,
     ...(admin_note !== undefined ? { admin_note } : {}),
     ...(n8n_webhook_dispatched !== undefined ? { n8n_webhook_dispatched } : {}),
@@ -247,6 +256,7 @@ export function stripOrder(raw: unknown): Order {
     ORDER_STATUSES.has(obj.status as OrderStatus)
       ? (obj.status as OrderStatus)
       : 'pending';
+  const coupon_code = readCouponCode(obj.coupon_code);
   const admin_note =
     typeof obj.admin_note === 'string' && obj.admin_note.trim()
       ? obj.admin_note.trim().slice(0, 1000)
@@ -273,6 +283,7 @@ export function stripOrder(raw: unknown): Order {
     plan_summary,
     items,
     total_bdt,
+    ...(coupon_code !== undefined ? { coupon_code } : {}),
     status,
     ...(admin_note !== undefined ? { admin_note } : {}),
     ...(n8n_webhook_dispatched !== undefined ? { n8n_webhook_dispatched } : {}),

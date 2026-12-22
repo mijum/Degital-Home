@@ -4,7 +4,12 @@ import { getAdminCmsData } from '@/lib/cms';
 
 async function AdminPagesLoader() {
   const { data } = await getAdminCmsData();
-  return <AdminPagesClient initialSettings={data.site_settings} />;
+  return (
+    <AdminPagesClient
+      initialSettings={data.site_settings}
+      products={data.products}
+    />
+  );
 }
 
 export default function AdminPagesPage() {

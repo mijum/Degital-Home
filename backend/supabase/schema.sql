@@ -1,6 +1,6 @@
 -- Digital Home Canonical Supabase Schema & Row Level Security
 -- Canonical location: backend/supabase/schema.sql (incremental migrations in supabase/migrations/).
--- Tables: site_settings, products, orders, reviews, faqs, coupons, media, audit_events, idempotency_keys
+-- Tables: site_settings, products, orders, reviews, faqs, coupons, media, audit_events, idempotency_keys, rate_limits, auth_events
 
 create extension if not exists "pgcrypto";
 
@@ -48,6 +48,7 @@ create table if not exists public.site_settings (
   show_reviews boolean not null default true,
   show_popular_strip boolean not null default true,
   show_faq boolean not null default true,
+  bundle_runway jsonb check (bundle_runway is null or jsonb_typeof(bundle_runway) = 'object'),
   footer_about text not null default '',
   footer_copyright text not null default '',
   "activeThemeId" text not null default 'apple-pearlescent-light',
@@ -76,6 +77,7 @@ alter table public.site_settings add column if not exists show_how_it_works bool
 alter table public.site_settings add column if not exists show_reviews boolean not null default true;
 alter table public.site_settings add column if not exists show_popular_strip boolean not null default true;
 alter table public.site_settings add column if not exists show_faq boolean not null default true;
+alter table public.site_settings add column if not exists bundle_runway jsonb check (bundle_runway is null or jsonb_typeof(bundle_runway) = 'object');
 alter table public.site_settings add column if not exists footer_about text not null default '';
 alter table public.site_settings add column if not exists footer_copyright text not null default '';
 
@@ -137,6 +139,7 @@ create table if not exists public.orders (
   plan_summary text not null default '',
   items jsonb not null default '[]'::jsonb check (jsonb_typeof(items) = 'array'),
   total_bdt integer not null check (total_bdt >= 0),
+  coupon_code text,
   status text not null default 'pending' check (status in ('pending', 'delivered', 'cancelled')),
   admin_note text,
   n8n_webhook_dispatched boolean not null default false,
@@ -145,6 +148,7 @@ create table if not exists public.orders (
 );
 
 alter table public.orders add column if not exists customer_id text;
+alter table public.orders add column if not exists coupon_code text;
 
 create index if not exists idx_orders_status on public.orders (status);
 create index if not exists idx_orders_created_at on public.orders (created_at desc);
@@ -278,15 +282,10 @@ create policy "Public read media"
   to anon, authenticated
   using (true);
 
--- Public Checkout Insert Policy on orders (insert-only; zero public SELECT/UPDATE/DELETE)
+-- Orders are written by the server only (service role, via create_order_with_coupon_atomic). There is
+-- no public insert policy: it would let anybody with the public key skip the price, coupon and login checks.
 drop policy if exists "Public insert orders" on public.orders;
-create policy "Public insert orders"
-  on public.orders for insert
-  to anon, authenticated
-  with check (
-    status = 'pending'
-    and n8n_webhook_dispatched = false
-  );
+revoke insert on public.orders from anon, authenticated;
 
 -- Explicit Admin-Only Full Access Policies ((auth.jwt() -> 'app_metadata' ->> 'role') = 'admin')
 drop policy if exists "Admin all site_settings" on public.site_settings;
@@ -372,6 +371,7 @@ declare
   v_discount integer := 0;
   v_bounded_pct integer;
   v_final_total integer := greatest(1, coalesce(p_subtotal_bdt, 0));
+  v_used_code text := null;
   v_inserted public.orders%rowtype;
 begin
   if v_clean_code <> '' then
@@ -399,10 +399,22 @@ begin
         v_discount := greatest(0, least(greatest(0, p_subtotal_bdt - 1), v_discount));
 
         if v_discount > 0 then
+          -- One use per customer. The coupon row is locked above, so parallel orders cannot both pass.
+          if p_customer_id is not null and exists (
+            select 1
+              from public.orders
+             where customer_id = p_customer_id
+               and coupon_code = v_clean_code
+               and status <> 'cancelled'
+          ) then
+            raise exception 'COUPON_ALREADY_USED' using errcode = 'P0001';
+          end if;
+
           update public.coupons
              set used_count = used_count + 1
            where id = v_coupon.id;
           v_final_total := greatest(1, p_subtotal_bdt - v_discount);
+          v_used_code := v_clean_code;
         end if;
       end if;
     end if;
@@ -421,6 +433,7 @@ begin
     plan_summary,
     items,
     total_bdt,
+    coupon_code,
     status,
     admin_note,
     n8n_webhook_dispatched
@@ -437,6 +450,7 @@ begin
     coalesce(p_plan_summary, ''),
     coalesce(p_items, '[]'::jsonb),
     v_final_total,
+    v_used_code,
     'pending',
     p_admin_note,
     false
@@ -574,6 +588,9 @@ declare
   v_after jsonb := null;
   v_prev_hash text;
   v_event_hash text;
+  v_personal constant text[] := array[
+    'customer_id', 'customer_name', 'customer_email', 'whatsapp_number', 'sender_number', 'admin_note'
+  ];
 begin
   if tg_op = 'INSERT' then
     v_after := to_jsonb(new);
@@ -585,6 +602,13 @@ begin
   elsif tg_op = 'DELETE' then
     v_before := to_jsonb(old);
     v_record_id := coalesce(v_before ->> 'id', '');
+  end if;
+
+  -- The log can never be edited, so personal details must not enter it: a customer who deletes their
+  -- account would stay in it forever.
+  if tg_table_name = 'orders' then
+    v_before := v_before - v_personal;
+    v_after := v_after - v_personal;
   end if;
 
   select coalesce(
@@ -686,3 +710,255 @@ create policy "Customer read own orders"
 -- Column-Level Security: prevent anon/authenticated roles from mutating orders directly
 revoke update, delete, truncate on public.orders from anon;
 revoke delete, truncate on public.orders from authenticated;
+
+-- =============================================================================
+-- Storage and shared limits (synced from 20261222000003_storage_and_limits.sql)
+-- =============================================================================
+-- For serverless hosting (Vercel), where disk and memory do not last:
+-- 1. Uploaded pictures live in a private storage bucket.
+-- 2. Login and request limits are counted in a table that all server instances share.
+
+-- Private: only the server (service role) reads and writes it. Visitors get pictures from
+-- /api/uploads/[filename]. The limits repeat those of backend/lib/upload-security.ts.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'uploads', 'uploads', false, 4194304,
+  array['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/svg+xml']
+)
+on conflict (id) do update set
+  public = excluded.public,
+  file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
+
+-- Keys are keyed hashes, so the table holds no addresses or emails. RLS is on without any policy:
+-- nobody but the service role can read or change it.
+create table if not exists public.rate_limits (
+  key text primary key,
+  hits integer not null default 0,
+  reset_at timestamptz not null default now(),
+  blocked_until timestamptz
+);
+create index if not exists idx_rate_limits_reset_at on public.rate_limits (reset_at);
+alter table public.rate_limits enable row level security;
+revoke all on public.rate_limits from public, anon, authenticated;
+grant select, insert, update, delete on public.rate_limits to service_role;
+
+-- =============================================================================
+-- Login protection (synced from 20261222000004_login_protection.sql)
+-- =============================================================================
+-- 1. Request limits refill steadily instead of starting anew at the end of a fixed window.
+-- 2. One function limits admin and customer logins: failed tries lead to short, growing waits and a bot
+--    check, never to a long lockout that a stranger could cause on purpose.
+-- 3. A login log, because the server logs of the host are kept for a short time only.
+
+-- `reset_at` is the moment the whole allowance is back. Each request moves it one step further, and is
+-- refused if that would take it more than one window ahead.
+create or replace function public.rate_limit_hit(
+  p_key text,
+  p_max integer,
+  p_window_seconds integer
+)
+returns table (allowed boolean, remaining integer, retry_after integer)
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_now timestamptz := clock_timestamp();
+  v_step double precision := p_window_seconds::double precision / p_max;
+  v_allowed boolean;
+  v_used double precision;
+begin
+  insert into public.rate_limits as r (key, reset_at)
+  values (p_key, v_now + make_interval(secs => v_step))
+  on conflict (key) do update
+    set reset_at = greatest(r.reset_at, v_now) + make_interval(secs => v_step)
+    -- The extra millisecond makes up for rounding
+    where greatest(r.reset_at, v_now) + make_interval(secs => v_step)
+      <= v_now + make_interval(secs => p_window_seconds + 0.001)
+  returning extract(epoch from r.reset_at - v_now) into v_used;
+  v_allowed := found;
+
+  if not v_allowed then
+    select extract(epoch from r.reset_at - v_now) into v_used
+      from public.rate_limits r where r.key = p_key;
+    -- Deleted by a successful login in this very moment: nothing left to wait for
+    v_used := coalesce(v_used, 0);
+  end if;
+
+  -- Now and then, drop counters that have run out
+  if random() < 0.01 then
+    delete from public.rate_limits
+    where key in (
+      select old.key from public.rate_limits old
+      where old.reset_at < v_now - interval '1 hour'
+      limit 1000
+      for update skip locked
+    );
+  end if;
+
+  return query select
+    v_allowed,
+    case when v_allowed
+      then greatest(0, floor((p_window_seconds + 0.001 - v_used) / v_step))::integer
+      else 0
+    end,
+    greatest(1, ceil(v_used + v_step - p_window_seconds))::integer;
+end;
+$$;
+
+-- One login try, counted before the password is checked, so that parallel guesses cannot slip through.
+-- After p_free_tries failures:
+-- - p_address_key must wait 2, 4, 8, ... seconds between tries, up to p_max_wait_seconds;
+-- - the bot check is needed, also when the failures on this account came from other addresses;
+-- - the account itself waits in the same way, whoever tries, up to p_account_max_wait_seconds. With 0
+--   nobody can hold the real owner up: used for the admin, and wherever the bot check is on.
+-- A successful login deletes both counters. Same rules in backend/lib/rate-limit.ts (local mode).
+create or replace function public.login_attempt(
+  p_address_key text,
+  p_account_key text,
+  p_bot_check_passed boolean,
+  p_free_tries integer,
+  p_max_wait_seconds integer,
+  p_account_max_wait_seconds integer,
+  p_window_seconds integer
+)
+returns table (outcome text, retry_after integer, bot_check_next boolean)
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_now timestamptz;
+  v_address_hits integer;
+  v_account_hits integer;
+  v_address_blocked timestamptz;
+  v_account_blocked timestamptz;
+  v_address_wait integer := 0;
+  v_account_wait integer := 0;
+begin
+  insert into public.rate_limits (key)
+  select k from unnest(array[p_address_key, p_account_key]) as k order by k
+  on conflict (key) do nothing;
+  -- Always in the same order, so two logins cannot wait for each other
+  perform 1 from public.rate_limits r
+  where r.key in (p_address_key, p_account_key) order by r.key for update;
+
+  v_now := clock_timestamp();
+  select case when r.reset_at > v_now then r.hits else 0 end, r.blocked_until
+    into v_address_hits, v_address_blocked
+    from public.rate_limits r where r.key = p_address_key;
+  select case when r.reset_at > v_now then r.hits else 0 end, r.blocked_until
+    into v_account_hits, v_account_blocked
+    from public.rate_limits r where r.key = p_account_key;
+
+  -- greatest() skips nulls
+  if greatest(v_address_blocked, v_account_blocked) > v_now then
+    return query select
+      'wait'::text,
+      greatest(1, ceil(extract(epoch from
+        greatest(v_address_blocked, v_account_blocked) - v_now)))::integer,
+      true;
+    return;
+  end if;
+
+  if greatest(v_address_hits, v_account_hits) >= p_free_tries and not p_bot_check_passed then
+    return query select 'bot_check'::text, 0, true;
+    return;
+  end if;
+
+  v_address_hits := least(v_address_hits, 1000) + 1;
+  v_account_hits := least(v_account_hits, 1000) + 1;
+  if v_address_hits >= p_free_tries then
+    v_address_wait := least(p_max_wait_seconds,
+      power(2, least(v_address_hits - p_free_tries + 1, 20)));
+  end if;
+  if v_account_hits >= p_free_tries then
+    v_account_wait := least(p_account_max_wait_seconds,
+      power(2, least(v_account_hits - p_free_tries + 1, 20)));
+  end if;
+
+  update public.rate_limits r set
+    hits = v_address_hits,
+    reset_at = v_now + make_interval(secs => p_window_seconds),
+    blocked_until = v_now + make_interval(secs => v_address_wait)
+  where r.key = p_address_key;
+  update public.rate_limits r set
+    hits = v_account_hits,
+    reset_at = v_now + make_interval(secs => p_window_seconds),
+    blocked_until = v_now + make_interval(secs => v_account_wait)
+  where r.key = p_account_key;
+
+  return query select
+    'try'::text,
+    greatest(v_address_wait, v_account_wait),
+    greatest(v_address_hits, v_account_hits) >= p_free_tries;
+end;
+$$;
+
+-- Replaced by login_attempt
+drop function if exists public.admin_login_attempt(text, text, boolean, integer, integer, integer);
+
+-- Who tried to get in, from where. One row per hour, action, account and address, so that a flood of
+-- tries does not fill the table. Emails are shortened (na***@example.com) before they get here.
+create table if not exists public.auth_events (
+  hour timestamptz not null,
+  role text not null check (role in ('admin', 'customer')),
+  action text not null,
+  account text not null default '',
+  address text not null default '',
+  hits integer not null default 1,
+  first_at timestamptz not null default now(),
+  last_at timestamptz not null default now(),
+  primary key (hour, role, action, account, address)
+);
+create index if not exists idx_auth_events_last_at on public.auth_events (last_at desc);
+alter table public.auth_events enable row level security;
+revoke all on public.auth_events from public, anon, authenticated;
+grant select, insert, update, delete on public.auth_events to service_role;
+grant select on public.auth_events to authenticated;
+
+drop policy if exists "Admin read auth_events" on public.auth_events;
+create policy "Admin read auth_events"
+  on public.auth_events for select
+  to authenticated
+  using (((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin');
+
+create or replace function public.log_auth_event(
+  p_role text,
+  p_action text,
+  p_account text,
+  p_address text
+)
+returns void
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_now timestamptz := clock_timestamp();
+begin
+  insert into public.auth_events as e (hour, role, action, account, address, first_at, last_at)
+  values (
+    date_trunc('hour', v_now), p_role, left(p_action, 60),
+    left(coalesce(p_account, ''), 120), left(coalesce(p_address, ''), 64), v_now, v_now
+  )
+  on conflict (hour, role, action, account, address) do update
+    set hits = e.hits + 1, last_at = excluded.last_at;
+
+  -- Addresses are personal data: nothing is kept longer than 30 days (also promised on /privacy)
+  delete from public.auth_events where hour < v_now - interval '30 days';
+end;
+$$;
+
+revoke all on function public.rate_limit_hit(text, integer, integer) from public, anon, authenticated;
+grant execute on function public.rate_limit_hit(text, integer, integer) to service_role;
+revoke all on function
+  public.login_attempt(text, text, boolean, integer, integer, integer, integer)
+  from public, anon, authenticated;
+grant execute on function
+  public.login_attempt(text, text, boolean, integer, integer, integer, integer)
+  to service_role;
+revoke all on function public.log_auth_event(text, text, text, text)
+  from public, anon, authenticated;
+grant execute on function public.log_auth_event(text, text, text, text) to service_role;
