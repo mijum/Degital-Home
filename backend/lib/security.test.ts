@@ -1725,6 +1725,16 @@ describe('Unit Tests — Production Environment Configuration & Validation', () 
 describe('Unit Tests — Supabase Schema Parity, RLS & Data Layer Compatibility', () => {
   const testSecret = '9f2c8b4e1a6d3f7c0b5e9a2d4f8c1e3b7a9d5f2c8e4b6a1d';
 
+  it('schema.sql gives the server access to every table, since Supabase no longer does that by itself', async () => {
+    const sql = await fs.readFile(path.join(process.cwd(), 'backend', 'supabase', 'schema.sql'), 'utf8');
+    const tables = [...sql.matchAll(/create table if not exists (public\.\w+)/g)].map((match) => match[1]);
+    const granted = [...sql.matchAll(/^grant ([^;]+?)\s+to ([^;]+);/gm)]
+      .filter(([, , roles]) => roles.includes('service_role'))
+      .flatMap(([, what]) => what.match(/public\.\w+/g) ?? []);
+    assert.ok(tables.length >= 11);
+    assert.deepEqual(tables.filter((table) => !granted.includes(table)), []);
+  });
+
   it('keeps canonical backend/supabase/schema.sql and migrations synchronized with 7 RLS-protected tables and atomic coupon RPC', async () => {
     const legacyRootSchemaPath = path.join(process.cwd(), 'supabase', 'schema.sql');
     const backendSchemaPath = path.join(process.cwd(), 'backend', 'supabase', 'schema.sql');

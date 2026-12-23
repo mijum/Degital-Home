@@ -16,6 +16,7 @@ This document covers Milestone 3 database provisioning, migration management, ro
   - `supabase/migrations/20261222000002_orders_server_only.sql`
   - `supabase/migrations/20261222000003_storage_and_limits.sql`
   - `supabase/migrations/20261222000004_login_protection.sql`
+  - `supabase/migrations/20261222000005_table_access.sql`
 
 Besides the tables below, `public.rate_limits` counts login and request limits (only the service role can reach it), and `public.auth_events` is the login log (admins can read it, see step 6). Uploaded pictures are in the private Storage bucket `uploads`.
 
@@ -47,11 +48,15 @@ Besides the tables below, `public.rate_limits` counts login and request limits (
 Choose **one** of the following methods:
 - **Option A — Supabase CLI:**
   ```bash
-  supabase link --project-ref <project-ref>
-  supabase db push
+  npx supabase@3.7.0 login
+  npx supabase@3.7.0 link --project-ref <project-ref>
+  npx supabase@3.7.0 db push --remote --dry-run
+  npx supabase@3.7.0 db push --remote
   ```
 - **Option B — Supabase Dashboard SQL Editor:**
   Paste the contents of `backend/supabase/schema.sql` and execute cleanly in one transaction. It is fully idempotent (`create table if not exists`, `alter table ... add column if not exists`, `drop policy if exists`, `drop trigger if exists`).
+
+Stay with the method you started with. Option B keeps no list of the files it has applied, so run each new file from `supabase/migrations/` in the SQL Editor as well. If the project is linked to GitHub, "Deploy to production" (Settings -> Integrations) applies those files on every push to `main`: leave it off with option B.
 
 ### Step 3: Provision Admin User (`app_metadata.role = 'admin'`)
 Row-Level Security strictly checks `(auth.jwt() -> 'app_metadata' ->> 'role') = 'admin'` — **not** user-editable `user_metadata`.
